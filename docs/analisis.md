@@ -331,3 +331,35 @@ Otros casos a cubrir en los tests:
 - P-01. **Anticipación mínima de 30 min** para reservar (RN-30). ✅
 - P-02. **10 min de margen** después de reservar para cancelar sin que quede registrado como tarde (RN-33). ✅
 - P-03. **Recordatorio del día anterior a las 20:00**, configurable por el barbero (RN-28). ✅
+
+## 14. Ideas de referencias (para evaluar)
+
+Ideas tomadas de capturas de otra app de turnos (panel del barbero y reserva con recordatorio por WhatsApp),
+cargadas el 2026-12-01. **No están aprobadas**: cada una se decide al escribir la spec que indica y, si se
+aprueba, pasa a esa `spec.md`. Respetan `DESIGN.md` (estados con ícono y palabra, un solo botón rojo por pantalla).
+
+### Agenda de Colo
+
+| Id | Idea | Spec |
+|---|---|---|
+| I-01 | Pestañas por estado con su número: Próximos · Atendidos · Cancelados y faltas | 008 |
+| I-02 | Cada turno muestra cliente, celular, día y hora, estado y acciones; en el celular, como lista de tarjetas | 008 |
+| I-03 | Acciones por turno: **Asistió**, **No vino** (marca la falta) y **Cancelar** (la de la 004). Sin "Eliminar": borrar un turno rompe el historial, las faltas y las estadísticas | 008 |
+| I-04 | Estado del turno como etiqueta con ícono, color y palabra (pendiente, confirmado, atendido, faltó, cancelado) | 007, 008 |
+| I-05 | Marca visible de que Colo está en su panel, distinta de la vista de cliente | 004c |
+| I-06 | Todos los celulares con el mismo formato (el normalizado de la 005); tocar el número abre WhatsApp | 005 |
+
+### Reserva del cliente
+
+| Id | Idea | Spec |
+|---|---|---|
+| I-07 | Encabezado con el logo y un subtítulo que dice qué hacer en cada paso ("Elegí día y horario", "Completá tus datos") | 004c |
+| I-08 | Calendario del mes con flechas; días pasados, bloqueados o sin lugar apagados; el elegido resaltado | 004 |
+| I-09 | Horarios libres en una grilla de 3 columnas bajo "Horarios para el 12 de septiembre" | 004 |
+| I-10 | El botón dice lo que falta: deshabilitado con "Elegí día y horario", después "Continuar" (con contraste AA aun deshabilitado) | 004 |
+| I-11 | Resumen antes de confirmar (servicio, día y hora) y "Volver" sin perder lo elegido | 004 |
+| I-12 | Ejemplo de formato en el campo del celular (por ejemplo, `11 1234-5678`) | 002 |
+| I-13 | Recordatorio por WhatsApp sin API: enlace `wa.me` con el mensaje armado (día, hora y enlace del turno), como respaldo mientras no haya notificaciones | 007 |
+
+A evitar, visto en la referencia: mayúscula en cada palabra de las fechas ("Sábado 12 De Septiembre A Las 11:00 Hs");
+va solo al inicio de la oración.
