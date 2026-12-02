@@ -1,0 +1,26 @@
+# Tareas — Spec 005: Turnos manuales, enlace secreto y vinculación
+
+Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
+
+- [x] **T1. [agente] Enlace y texto de WhatsApp (funciones puras).** RF-8, RF-10, RF-14, RNF-1
+  - Hecho cuando: tests de `link-token`, `linkIsValid` (casos 3, 5, 15 en las tres zonas) y `whatsappText`.
+- [ ] **T2. [agente] Migración, tipos y variables.** RF-5, RF-9, RF-15, RF-20, RF-22b
+  - Hecho cuando: `db reset`, `db:types`, advisors limpios, tests de grants e índice único del hash;
+    `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` en `serverEnv` y en `.env.example`.
+- [ ] **T3. [agente] Arreglo 002 RF-17: un invitado solo ve los turnos de su dispositivo.** RF-24, caso 10
+  - Hecho cuando: test en memoria e integración; e2e anteriores en verde.
+- [ ] **T4. [agente] Colo carga turnos: buscar, cliente nuevo, `bookByBarber`, `shareFor`.** RF-1 a RF-10, RF-23
+  - Hecho cuando: tests en memoria (casos 1, 11, 12) e integración (caso 2).
+- [ ] **T5. [agente] Casos de uso del enlace y límite por IP.** RF-11 a RF-16, RF-24
+  - Hecho cuando: tests de los casos 3 a 6 y 15.
+- [ ] **T6. [agente] Vincular y desvincular (a mano y al registrarse).** RF-18 a RF-22b
+  - Hecho cuando: tests de los casos 7, 8, 9, 13 y 14, en memoria e integración.
+- [ ] **T7. [agente] Agenda: "Cargar turno" y "Enviar por WhatsApp".** RF-1 a RF-10
+  - Hecho cuando: tests de componentes y capturas en 360 px.
+- [ ] **T8. [agente] Página `/t` del enlace.** RF-11 a RF-17, RNF-1, RNF-2
+  - Hecho cuando: tests de componentes, cabeceras (`noindex`, `no-referrer`, CSP) y capturas.
+- [ ] **T9. [agente] Clientes: aviso, vincular y desvincular; e2e y validación.** RF-18 a RF-22b, criterios de finalización
+  - Hecho cuando: `tests/e2e/manuales.py` y los e2e anteriores en verde en local; validación RF por RF.
+- [ ] **T10. [persona] Variables en Vercel, despliegue y e2e en producción.**
+  - Hecho cuando: `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` cargadas en Production, Gonzalo aprueba el
+    deploy y `manuales.py` pasa en producción.
