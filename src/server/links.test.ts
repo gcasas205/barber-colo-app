@@ -24,4 +24,12 @@ describe("linkIssuer (spec 005, plan §2)", () => {
     expect(links.issue(ID).url).not.toBe(first.url);
     expect(first.url.startsWith("https://colo.app/t#")).toBe(true); // sin doble barra
   });
+
+  it("RF-14: el hash de un token recibido es el guardado; lo que no puede ser un token no se busca", () => {
+    const links = linkIssuer("https://colo.app", env);
+    const { hash, url } = links.issue(ID);
+    expect(links.hash(url.split("#")[1]!)).toEqual(hash);
+    expect(links.hash("inventado")).toBeNull();
+    expect(links.hash("")).toBeNull();
+  });
 });

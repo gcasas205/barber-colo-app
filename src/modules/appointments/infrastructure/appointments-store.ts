@@ -176,6 +176,47 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         .execute();
     },
 
+    async clearLink(id) {
+      await db.updateTable("app.appointments").set({ link_nonce: null, link_token_hash: null }).where("id", "=", id).execute();
+    },
+
+    async findByLinkHash(hash) {
+      const r = await db
+        .selectFrom("app.appointments as a")
+        .innerJoin("app.customers as c", "c.id", "a.customer_id")
+        .select(["a.id", "c.linked_to"])
+        .where("a.link_token_hash", "=", Buffer.from(hash))
+        .executeTakeFirst();
+      return r ? { id: r.id, linked: r.linked_to !== null } : null;
+    },
+
+    async countLinkFailures(ipHash, after) {
+      const r = await db
+        .selectFrom("app.link_attempts")
+        .select((eb) => eb.fn.countAll<string>().as("n"))
+        .where("ip_hash", "=", ipHash)
+        .where("attempted_at", ">", after)
+        .executeTakeFirstOrThrow();
+      return Number(r.n);
+    },
+
+    async recordLinkFailure(ipHash, at) {
+      await db.insertInto("app.link_attempts").values({ ip_hash: ipHash, attempted_at: at }).execute();
+    },
+
+    async lastBarberMove(appointmentId) {
+      const r = await db
+        .selectFrom("app.appointment_events")
+        .select([sql<Date>`lower(from_period)`.as("from_start"), sql<Date>`lower(to_period)`.as("to_start"), "reason"])
+        .where("appointment_id", "=", appointmentId)
+        .where("actor", "=", "barber")
+        .where("kind", "=", "rescheduled")
+        .orderBy("at", "desc")
+        .orderBy("id", "desc")
+        .executeTakeFirst();
+      return r ? { fromStart: new Date(r.from_start), toStart: new Date(r.to_start), reason: r.reason ?? "" } : null;
+    },
+
     async linkNonce(id) {
       if (!isUuid(id)) return null;
       const r = await db.selectFrom("app.appointments").select("link_nonce").where("id", "=", id).executeTakeFirst();

@@ -26,6 +26,9 @@ export function memory() {
     /** Spec 005: origen y enlace (nonce y hash) de cada turno. */
     origin: new Map<string, "customer" | "barber">(),
     links: new Map<string, { nonce: Uint8Array; hash: Uint8Array }>(),
+    /** Clientes vinculados (spec 005) y fallos de enlace por conexión (RF-15). */
+    linked: new Set<string>(),
+    failures: [] as { ipHash: string; at: Date }[],
     customers: new Map([
       ["c1", { name: "Lucas", nickname: "el de la moto", phone: "+5491138163491", isGuest: false, holderName: null as string | null, account: "u1" as string | null }],
       ["c2", { name: "Ana", nickname: null, phone: "+5491100000000", isGuest: true, holderName: null as string | null, account: null as string | null }],
@@ -69,6 +72,19 @@ export function memory() {
           return "ok";
         },
         setLink: async (id, link) => void state.links.set(id, link),
+        clearLink: async (id) => void state.links.delete(id),
+        findByLinkHash: async (hash) => {
+          const key = Buffer.from(hash).toString("hex");
+          const id = [...state.links].find(([, l]) => Buffer.from(l.hash).toString("hex") === key)?.[0];
+          if (!id) return null;
+          return { id, linked: state.linked.has(state.appts.find((a) => a.id === id)!.customerId) };
+        },
+        countLinkFailures: async (ipHash, after) => state.failures.filter((f) => f.ipHash === ipHash && f.at > after).length,
+        recordLinkFailure: async (ipHash, at) => void state.failures.push({ ipHash, at }),
+        lastBarberMove: async (id) => {
+          const e = [...state.events].reverse().find((x) => x.appointmentId === id && x.actor === "barber" && x.kind === "rescheduled");
+          return e ? { fromStart: e.from!.start, toStart: e.to!.start, reason: e.reason! } : null;
+        },
         linkNonce: async (id) => state.links.get(id)?.nonce ?? null,
         contactFor: async (id) => {
           const c = state.customers.get(id);
@@ -114,5 +130,6 @@ export const morning = at("08:00");
 export const fakeLinks: LinkIssuer = {
   issue: (id) => ({ nonce: new Uint8Array(16).fill(1), hash: new TextEncoder().encode(`hash-${id}`), url: `https://colo.test/t#tok-${id}` }),
   url: (id) => `https://colo.test/t#tok-${id}`,
+  hash: (token) => (token.startsWith("tok-") ? new TextEncoder().encode(`hash-${token.slice(4)}`) : null),
 };
 

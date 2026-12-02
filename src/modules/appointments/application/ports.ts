@@ -55,6 +55,8 @@ export type CustomerContact = { name: string; phone: string | null; hasAccount: 
 export interface LinkIssuer {
   issue(appointmentId: string): { nonce: Uint8Array; hash: Uint8Array; url: string };
   url(appointmentId: string, nonce: Uint8Array): string;
+  /** RF-14: el hash con el que se busca un token recibido; null si no puede ser un token (no se busca). */
+  hash(token: string): Uint8Array | null;
 }
 
 export type ServiceInfo = { id: string; name: string; durationMinutes: number; priceCents: number; active: boolean };
@@ -63,7 +65,8 @@ export type AppointmentEvent = {
   appointmentId: string;
   at: Date;
   actor: "customer" | "barber";
-  actorUserId: string;
+  /** null: el cliente desde el enlace del turno, sin sesión (spec 005, RF-12). */
+  actorUserId: string | null;
   kind: "booked" | "cancelled" | "rescheduled";
   from: Interval | null;
   to: Interval | null;
@@ -104,6 +107,15 @@ export interface AppointmentsTx {
   }): Promise<string | "OVERLAP">;
   /** Spec 005, RF-5: guarda el nonce y el hash del enlace (nunca el token). */
   setLink(id: string, link: { nonce: Uint8Array; hash: Uint8Array }): Promise<void>;
+  /** Spec 005, plan §2: el turno se canceló o su cliente se vinculó; el enlace deja de existir. */
+  clearLink(id: string): Promise<void>;
+  /** Spec 005, RF-14: el turno de ese hash de enlace y si su cliente ya está vinculado. */
+  findByLinkHash(hash: Uint8Array): Promise<{ id: string; linked: boolean } | null>;
+  /** Spec 005, RF-15: enlaces que no sirvieron desde esa conexión después de `after` (sin incluirlo). */
+  countLinkFailures(ipHash: string, after: Date): Promise<number>;
+  recordLinkFailure(ipHash: string, at: Date): Promise<void>;
+  /** Spec 005, RF-16: la última vez que Colo movió este turno, con su motivo. */
+  lastBarberMove(appointmentId: string): Promise<{ fromStart: Date; toStart: Date; reason: string } | null>;
   /** Spec 005, RF-9: el nonce del enlace vigente, para rearmar el mismo enlace; null si no tiene. */
   linkNonce(id: string): Promise<Uint8Array | null>;
   /** Spec 005, RF-8 y RF-10: a quién se le escribe por WhatsApp por un turno de este cliente. */

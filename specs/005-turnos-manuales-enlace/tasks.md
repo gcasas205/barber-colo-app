@@ -19,8 +19,14 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
     de Turnos pasó a `memory-deps.ts`; `isOffered` y `endOf` a `slots.ts`. CRAP < 10, sin duplicados, mutator 100%.
     **Cambio (2026-12-02, Gonzalo):** al cargar, Colo no tiene anticipación mínima ni ventana, como al mover
     (004, RF-25); el plan §4 decía "con las reglas del cliente".
-- [ ] **T5. [agente] Casos de uso del enlace y límite por IP.** RF-11 a RF-16, RF-24
+- [x] **T5. [agente] Casos de uso del enlace y límite por IP.** RF-11 a RF-16, RF-24
   - Hecho cuando: tests de los casos 3 a 6 y 15.
+  - Nota (2026-12-02): `appointments/application/link.ts` (`openLink`, `cancelByLink`, `rescheduleByLink`,
+    `linkFreeStarts`). Cancelar y reprogramar del cliente pasaron a `changes.ts` (los usan la app y el enlace);
+    los horarios libres para mover, a `slots.ts` (`freeStarts`). Cancelar borra el enlace. Ventana de fallos:
+    `at > ahora − 10 min`. Mutator 100% en `link.ts`, `changes.ts` y `slots.ts`.
+    **Para revisar:** RF-16 dice que la página muestra cuando Colo **cancela**, pero RF-14 dice que un turno
+    cancelado da "ya no es válido" sin datos. Quedó como el plan: el aviso solo cuando Colo lo **mueve**.
 - [ ] **T6. [agente] Vincular y desvincular (a mano y al registrarse).** RF-18 a RF-22b
   - Hecho cuando: tests de los casos 7, 8, 9, 13 y 14, en memoria e integración.
 - [ ] **T7. [agente] Agenda: "Cargar turno" y "Enviar por WhatsApp".** RF-1 a RF-10

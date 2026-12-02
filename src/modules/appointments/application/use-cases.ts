@@ -1,8 +1,8 @@
 import type { Actor } from "@/modules/identity";
-import { dayStarts } from "@/modules/schedule";
 import { addDays, compareLocalDate, err, instantAt, localDateOf, ok, type LocalDate, type Result } from "@/shared/kernel";
-import { changeTiming, customerCanReschedule, initialStatus, isUpcoming, validateBarberReason } from "../domain/policy";
-import { endOf, isOffered } from "./slots";
+import { initialStatus, isUpcoming, validateBarberReason } from "../domain/policy";
+import { cancelCore, rescheduleCore, type ChangeError } from "./changes";
+import { endOf, freeStarts, isOffered } from "./slots";
 import type { AgendaItem, Appointment, AppointmentsDeps, AppointmentsTx, BarberNotice } from "./ports";
 
 const MINUTE = 60_000;
@@ -143,7 +143,6 @@ export async function hasUpcomingAppointment(deps: AppointmentsDeps, customerId:
   return deps.transaction(async (tx) => !!(await tx.upcomingFor(customerId, now)));
 }
 
-type ChangeError = "NOT_ALLOWED" | "NOT_FOUND" | "STARTED" | "CONFIRM_LATE";
 
 /** Un turno activo de la cuenta (004b, RF-12 y RF-15), con la fila bloqueada. */
 async function ownActive(tx: AppointmentsTx, who: Who, id: string): Promise<Appointment | null> {
@@ -164,14 +163,7 @@ export async function cancelByCustomer(
   if (typeof who === "string") return NOT_ALLOWED;
   return deps.transaction(async (tx) => {
     const a = await ownActive(tx, who, id);
-    if (!a) return err("NOT_FOUND" as const);
-    const timing = changeTiming(a, now);
-    if (timing === "started") return err("STARTED" as const);
-    const late = timing === "late";
-    if (late && !confirmLate) return err("CONFIRM_LATE" as const); // RF-15: primero se advierte
-    await tx.setStatus(a.id, late ? "cancelled_late" : "cancelled");
-    await tx.addEvent({ appointmentId: a.id, at: now, actor: "customer", actorUserId: who.userId, kind: "cancelled", from: a, to: null, late, reason: null });
-    return ok({ late });
+    return a ? cancelCore(tx, a, who.userId, confirmLate, now) : err("NOT_FOUND" as const);
   });
 }
 
@@ -189,19 +181,7 @@ export async function rescheduleByCustomer(
   return deps.transaction(async (tx) => {
     await tx.lockScheduleShared();
     const a = await ownActive(tx, who, id);
-    if (!a) return err("NOT_FOUND" as const);
-    const can = customerCanReschedule(a, now);
-    if (!can.ok) return can;
-    const late = changeTiming(a, now) === "late";
-    if (late && !confirmLate) return err("CONFIRM_LATE" as const); // RF-17
-    const minutes = Math.round((a.end.getTime() - a.start.getTime()) / MINUTE);
-    if (!(await isOffered(tx, { start: newStart, serviceMinutes: minutes, now, exclude: a.id, forBarber: false }))) return err("SLOT_TAKEN" as const);
-    const period = endOf(newStart, minutes);
-    const status = initialStatus(newStart, now);
-    const reschedules = a.customerReschedules + 1;
-    if ((await tx.move(a.id, period, status, reschedules)) === "OVERLAP") return err("SLOT_TAKEN" as const);
-    await tx.addEvent({ appointmentId: a.id, at: now, actor: "customer", actorUserId: who.userId, kind: "rescheduled", from: a, to: period, late, reason: null });
-    return ok({ ...a, ...period, status, customerReschedules: reschedules });
+    return a ? rescheduleCore(tx, a, who.userId, newStart, confirmLate, now) : err("NOT_FOUND" as const);
   });
 }
 
@@ -315,10 +295,6 @@ export async function barberFreeStarts(
   return deps.transaction(async (tx) => {
     const a = await tx.get(id);
     if (!a || !isActive(a)) return err("NOT_FOUND" as const);
-    const ctx = await tx.slotContext({ start: instantAt(date, 0), end: instantAt(addDays(date, 1), 0) }, a.id);
-    const minutes = Math.round((a.end.getTime() - a.start.getTime()) / MINUTE);
-    const config = { ...ctx.config, minNoticeMinutes: 0, maxAdvanceDays: 3650 };
-    const starts = dayStarts({ date, ranges: ctx.ranges, config, serviceMinutes: minutes, occupations: ctx.occupations, now });
-    return ok(starts.filter((s) => s.start.getTime() !== a.start.getTime()).map((s) => ({ start: s.start, label: s.label })));
+    return ok(await freeStarts(tx, a, date, now, true));
   });
 }

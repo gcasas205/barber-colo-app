@@ -1,7 +1,7 @@
 import "server-only";
 import type { LinkIssuer } from "@/modules/appointments";
 import { linkEnv, type LinkEnv } from "@/shared/config/env";
-import { linkToken, linkTokenHash, newLinkNonce } from "@/shared/security/link-token";
+import { isLinkTokenShape, linkToken, linkTokenHash, newLinkNonce } from "@/shared/security/link-token";
 
 /**
  * Spec 005, plan §2: arma los enlaces de turno con los secretos del servidor. `origin`: la dirección de la app
@@ -17,5 +17,6 @@ export function linkIssuer(origin: string, env: LinkEnv = linkEnv()): LinkIssuer
       return { nonce, hash: linkTokenHash(env.LINK_HASH_PEPPER, token), url: `${base}/t#${token}` };
     },
     url,
+    hash: (token) => (isLinkTokenShape(token) ? linkTokenHash(env.LINK_HASH_PEPPER, token) : null),
   };
 }

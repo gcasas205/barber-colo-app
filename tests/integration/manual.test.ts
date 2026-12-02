@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { book, bookByBarber, shareFor } from "@/modules/appointments";
+import { book, bookByBarber, cancelByLink, openLink, rescheduleByBarber, rescheduleByLink, shareFor } from "@/modules/appointments";
 import { createManualCustomer, searchCustomers } from "@/modules/customers";
 import { createCustomersStore } from "@/modules/customers/infrastructure/customers-store";
 import type { Actor } from "@/modules/identity";
@@ -111,6 +111,46 @@ describe("Colo carga turnos contra la base (spec 005)", () => {
     ]);
     expect(both.filter((r) => r.ok)).toHaveLength(1);
     expect(both.find((r) => !r.ok)).toMatchObject({ ok: false, error: "SLOT_TAKEN" });
+  });
+});
+
+describe("el enlace contra la base (spec 005, T5)", () => {
+  async function linked(n: number) {
+    const juan = await manualCustomer(`Enlace Prueba ${n}`, n);
+    const r = await bookByBarber(appointmentsDeps(db), colo, { customerId: juan, serviceId: await corte(), start: at("16:00") }, now, links);
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    return { id: r.value.appointment.id, req: { token: r.value.share.text.split("/t#")[1]!, ipHash: `ip-${RUN}-${n}` } };
+  }
+
+  it("RF-11 y RF-16: abre por el hash del token y muestra el último cambio de Colo", async () => {
+    const { id, req } = await linked(10);
+    expect((await rescheduleByBarber(appointmentsDeps(db), colo, id, at("17:00"), "Se me cruzó algo", at("09:00"))).ok).toBe(true);
+    const r = await openLink(appointmentsDeps(db), links, req, at("09:30"));
+    expect(r).toMatchObject({ ok: true, value: { firstName: "Enlace", start: at("17:00"), notice: { fromStart: at("16:00"), reason: "Se me cruzó algo" } } });
+  });
+
+  it("RF-12: cambia y cancela sin sesión; al cancelar se borra el enlace y deja de servir", async () => {
+    const { id, req } = await linked(11);
+    expect((await rescheduleByLink(appointmentsDeps(db), links, req, at("18:00"), false, at("09:00"))).ok).toBe(true);
+    expect(await cancelByLink(appointmentsDeps(db), links, req, false, at("09:05"))).toEqual({ ok: true, value: { late: false } });
+    const { rows } = await admin.query("select status, link_nonce, link_token_hash from app.appointments where id = $1", [id]);
+    expect(rows[0]).toEqual({ status: "cancelled", link_nonce: null, link_token_hash: null });
+    const events = await admin.query("select actor, actor_user_id, kind from app.appointment_events where appointment_id = $1 order by id", [id]);
+    expect(events.rows.slice(1)).toEqual([
+      { actor: "customer", actor_user_id: null, kind: "rescheduled" },
+      { actor: "customer", actor_user_id: null, kind: "cancelled" },
+    ]);
+    expect(await openLink(appointmentsDeps(db), links, req, at("09:06"))).toEqual({ ok: false, error: "INVALID" });
+  });
+
+  it("RF-15: los fallos quedan en link_attempts con el hash de la IP y, con 20, se deja de buscar", async () => {
+    const { req } = await linked(12);
+    const ipHash = req.ipHash;
+    for (let i = 0; i < 20; i++) await openLink(appointmentsDeps(db), links, { token: "x".repeat(43), ipHash }, at("09:00"));
+    const { rows } = await admin.query("select count(*)::int as n from app.link_attempts where ip_hash = $1", [ipHash]);
+    expect(rows[0].n).toBe(20);
+    expect(await openLink(appointmentsDeps(db), links, req, at("09:01"))).toEqual({ ok: false, error: "INVALID" });
+    await admin.query("delete from app.link_attempts where ip_hash = $1", [ipHash]);
   });
 });
 
