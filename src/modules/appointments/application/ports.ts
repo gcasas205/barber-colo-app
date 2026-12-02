@@ -87,8 +87,8 @@ export interface AppointmentsTx {
   /** Spec 004b: el titular y sus personas a cargo activas (la cuenta), titular primero. */
   accountMembers(accountUserId: string): Promise<{ customerId: string; name: string; isHolder: boolean }[]>;
   agenda(range: Interval): Promise<AgendaItem[]>;
-  /** Cuándo vio Colo por última vez la agenda de cada día. */
-  agendaSeen(userId: string): Promise<Map<LocalDate, Date>>;
+  /** Cuándo vio Colo por última vez la agenda de cada día, desde `since` (fecha local) en adelante. */
+  agendaSeen(userId: string, since: LocalDate): Promise<Map<LocalDate, Date>>;
   setAgendaSeen(userId: string, day: LocalDate, at: Date): Promise<void>;
 }
 

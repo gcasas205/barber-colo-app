@@ -313,12 +313,12 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
       }));
     },
 
-    async agendaSeen(userId) {
+    async agendaSeen(userId, since) {
       const rows = await db
         .selectFrom("app.agenda_views")
         .select([sql<string>`to_char(day, 'YYYY-MM-DD')`.as("day"), "seen_at"])
         .where("auth_user_id", "=", userId)
-        .where("day", ">=", sql<Date>`current_date - 1`)
+        .where("day", ">=", sql<Date>`${since}::date`)
         .execute();
       return new Map(rows.map((r) => [r.day as LocalDate, new Date(r.seen_at)]));
     },
