@@ -229,7 +229,7 @@ export async function getDayAgenda(
     const [items, upcoming, seen] = await Promise.all([
       tx.agenda({ start: instantAt(date, 0), end: instantAt(addDays(date, 1), 0) }),
       tx.agenda({ start: instantAt(today, 0), end: instantAt(addDays(today, AHEAD_DAYS), 0) }),
-      tx.agendaSeen(actor.userId),
+      tx.agendaSeen(actor.userId, addDays(today, -1)),
     ]);
     const isNew = (i: AgendaItem) => isNewFor(i, seen);
     return ok({
