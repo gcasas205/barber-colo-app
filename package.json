@@ -12,7 +12,7 @@
     "test:watch": "vitest",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build",
     "prepare": "husky",
-    "test:tz": "TEST_TZ=UTC vitest run src && TEST_TZ=Asia/Tokyo vitest run src",
+    "test:tz": "node scripts/test-tz.mjs",
     "test:integration": "vitest run --config vitest.integration.config.mts",
     "db:start": "supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,studio,mailpit,postgres-meta,supavisor",
     "db:reset": "supabase db reset",
