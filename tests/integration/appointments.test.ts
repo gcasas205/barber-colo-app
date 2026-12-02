@@ -164,4 +164,17 @@ describe("personas a cargo contra la base (spec 004b)", () => {
     const { rows } = await admin.query("select full_name from app.customers where id = $1", [hijoId]);
     expect(rows[0].full_name).toBe("Cliente dado de baja"); // RF-5: el historial queda, sin datos
   });
+  it("002 RF-17 (005, T3): otro dispositivo con el mismo celular no ve, no cancela y no recibe datos del turno", async () => {
+    const ana = await customer("Ana Doce", "+5491170000012");
+    if (ana.kind !== "guest") throw new Error();
+    const otro: Actor = { kind: "guest", userId: await createAuthUser(admin, { anonymous: true }), customerId: ana.customerId };
+    const r = await book(appointmentsDeps(db), ana, { serviceId: corte, start: at("16:00") }, now);
+    if (!r.ok) throw new Error();
+    expect((await getMyAppointments(appointmentsDeps(db), otro, now)).appointments).toEqual([]);
+    expect(await cancelByCustomer(appointmentsDeps(db), otro, r.value.id, true, now)).toEqual({ ok: false, error: "NOT_FOUND" });
+    expect(await book(appointmentsDeps(db), otro, { serviceId: corte, start: at("17:00") }, now)).toEqual({ ok: false, error: "UPCOMING_ELSEWHERE" });
+    expect((await cancelByBarber(appointmentsDeps(db), colo, r.value.id, "Me enfermé", at("09:00"))).ok).toBe(true);
+    expect((await getMyAppointments(appointmentsDeps(db), otro, at("09:01"))).notice).toBeNull();
+    expect((await getMyAppointments(appointmentsDeps(db), ana, at("09:01"))).notice).toMatchObject({ kind: "cancelled" });
+  });
 });

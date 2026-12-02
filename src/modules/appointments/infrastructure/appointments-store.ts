@@ -13,6 +13,11 @@ const isOverlap = (e: unknown) => (e as { code?: string }).code === "23P01";
 
 const ACTIVE = ["reserved", "confirmed"] as const;
 
+/** 002 RF-17: el turno `a` lo sacó la sesión de invitado `userId` (su evento `booked` como cliente). */
+const bookedByIs = (userId: string) =>
+  sql<boolean>`exists (select 1 from app.appointment_events b where b.appointment_id = a.id and b.kind = 'booked'
+    and b.actor = 'customer' and b.actor_user_id = ${userId})`;
+
 type Row = {
   id: string;
   customer_id: string;
@@ -110,15 +115,28 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
       return !!row;
     },
 
-    async upcomingFor(customerId, now) {
-      if (!isUuid(customerId)) return null;
-      const row = await base()
-        .where("a.customer_id", "=", customerId)
+    async upcomingFor(customerId, now, bookedBy) {
+      if (!isUuid(customerId) || (bookedBy && !isUuid(bookedBy))) return null;
+      let q = base().where("a.customer_id", "=", customerId);
+      if (bookedBy) q = q.where(bookedByIs(bookedBy));
+      const row = await q
         .where("a.status", "in", ACTIVE)
         .where(sql<boolean>`upper(a.period) > ${now}`)
         .orderBy(sql`lower(a.period)`)
         .executeTakeFirst();
       return row ? toAppointment(row as Row) : null;
+    },
+
+    async bookedBy(appointmentId) {
+      if (!isUuid(appointmentId)) return null;
+      const row = await db
+        .selectFrom("app.appointment_events")
+        .select("actor_user_id")
+        .where("appointment_id", "=", appointmentId)
+        .where("kind", "=", "booked")
+        .where("actor", "=", "customer")
+        .executeTakeFirst();
+      return row?.actor_user_id ?? null;
     },
 
     async get(id) {
@@ -140,6 +158,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
               status: a.status,
               price_cents: a.priceCents,
               booked_at: a.bookedAt,
+              origin: a.origin,
             })
             .returning("id")
             .executeTakeFirstOrThrow();
@@ -147,6 +166,94 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         },
         (e) => (isOverlap(e) ? ("OVERLAP" as const) : undefined),
       );
+    },
+
+    async setLink(id, link) {
+      await db
+        .updateTable("app.appointments")
+        .set({ link_nonce: Buffer.from(link.nonce), link_token_hash: Buffer.from(link.hash), updated_at: new Date() })
+        .where("id", "=", id)
+        .execute();
+    },
+
+    async clearLink(id) {
+      await db.updateTable("app.appointments").set({ link_nonce: null, link_token_hash: null }).where("id", "=", id).execute();
+    },
+
+    async findByLinkHash(hash) {
+      const r = await db
+        .selectFrom("app.appointments as a")
+        .innerJoin("app.customers as c", "c.id", "a.customer_id")
+        .select(["a.id", "c.linked_to"])
+        .where("a.link_token_hash", "=", Buffer.from(hash))
+        .executeTakeFirst();
+      return r ? { id: r.id, linked: r.linked_to !== null } : null;
+    },
+
+    async countLinkFailures(ipHash, after) {
+      const r = await db
+        .selectFrom("app.link_attempts")
+        .select((eb) => eb.fn.countAll<string>().as("n"))
+        .where("ip_hash", "=", ipHash)
+        .where("attempted_at", ">", after)
+        .executeTakeFirstOrThrow();
+      return Number(r.n);
+    },
+
+    async recordLinkFailure(ipHash, at) {
+      await db.insertInto("app.link_attempts").values({ ip_hash: ipHash, attempted_at: at }).execute();
+    },
+
+    async lastBarberMove(appointmentId) {
+      const r = await db
+        .selectFrom("app.appointment_events")
+        .select([sql<Date>`lower(from_period)`.as("from_start"), sql<Date>`lower(to_period)`.as("to_start"), "reason"])
+        .where("appointment_id", "=", appointmentId)
+        .where("actor", "=", "barber")
+        .where("kind", "=", "rescheduled")
+        .orderBy("at", "desc")
+        .orderBy("id", "desc")
+        .executeTakeFirst();
+      return r ? { fromStart: new Date(r.from_start), toStart: new Date(r.to_start), reason: r.reason ?? "" } : null;
+    },
+
+    async lastBarberCancel(appointmentId) {
+      const r = await db
+        .selectFrom("app.appointment_events")
+        .select(["actor", "kind", "reason"])
+        .where("appointment_id", "=", appointmentId)
+        .orderBy("at", "desc")
+        .orderBy("id", "desc")
+        .executeTakeFirst();
+      return r && r.actor === "barber" && r.kind === "cancelled" ? r.reason : null;
+    },
+
+    async linkNonce(id) {
+      if (!isUuid(id)) return null;
+      const r = await db.selectFrom("app.appointments").select("link_nonce").where("id", "=", id).executeTakeFirst();
+      return r?.link_nonce ? new Uint8Array(r.link_nonce) : null;
+    },
+
+    /** Spec 005: de una persona a cargo, el celular y el nombre de su titular (la misma cuenta). */
+    async contactFor(customerId) {
+      if (!isUuid(customerId)) return null;
+      const r = await db
+        .selectFrom("app.customers as c")
+        .leftJoin("app.customers as h", (j) =>
+          j.onRef("h.account_user_id", "=", "c.account_user_id").on("h.role", "=", "holder").on("c.role", "=", "dependent"),
+        )
+        .select(["c.full_name", "c.phone_e164", "c.role", "h.full_name as holder_name", "h.phone_e164 as holder_phone"])
+        .where("c.id", "=", customerId)
+        .where("c.anonymized_at", "is", null)
+        .executeTakeFirst();
+      if (!r) return null;
+      const dependent = r.role === "dependent";
+      return {
+        name: r.full_name,
+        phone: dependent ? r.holder_phone : r.phone_e164,
+        hasAccount: r.role !== "guest",
+        holderName: dependent ? r.holder_name : null,
+      };
     },
 
     async move(id, period, status, customerReschedules) {
@@ -190,10 +297,10 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         .execute();
     },
 
-    async unseenBarberNotice(customerIds): Promise<BarberNotice | null> {
+    async unseenBarberNotice(customerIds, bookedBy): Promise<BarberNotice | null> {
       const ids = customerIds.filter(isUuid);
-      if (ids.length === 0) return null;
-      const row = await db
+      if (ids.length === 0 || (bookedBy && !isUuid(bookedBy))) return null;
+      let q = db
         .selectFrom("app.appointment_events as e")
         .innerJoin("app.appointments as a", "a.id", "e.appointment_id")
         .innerJoin("app.services as s", "s.id", "a.service_id")
@@ -211,7 +318,9 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         .where("a.customer_id", "in", ids)
         .where("e.actor", "=", "barber")
         .where("e.kind", "in", ["cancelled", "rescheduled"])
-        .where("e.seen_by_customer_at", "is", null)
+        .where("e.seen_by_customer_at", "is", null);
+      if (bookedBy) q = q.where(bookedByIs(bookedBy));
+      const row = await q
         .orderBy("e.at", "desc")
         .executeTakeFirst();
       if (!row || row.kind === "booked") return null;

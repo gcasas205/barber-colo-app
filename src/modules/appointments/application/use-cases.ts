@@ -1,22 +1,27 @@
 import type { Actor } from "@/modules/identity";
-import { dayStarts, type Interval } from "@/modules/schedule";
 import { addDays, compareLocalDate, err, instantAt, localDateOf, ok, type LocalDate, type Result } from "@/shared/kernel";
-import { changeTiming, customerCanReschedule, initialStatus, isUpcoming, validateBarberReason } from "../domain/policy";
+import { initialStatus, isUpcoming, validateBarberReason } from "../domain/policy";
+import { cancelCore, rescheduleCore, type ChangeError } from "./changes";
+import { endOf, freeStarts, isOffered } from "./slots";
 import type { AgendaItem, Appointment, AppointmentsDeps, AppointmentsTx, BarberNotice } from "./ports";
 
 const MINUTE = 60_000;
 const NOT_ALLOWED = err("NOT_ALLOWED" as const);
 const isActive = (a: Appointment) => a.status === "reserved" || a.status === "confirmed";
 
-type Who = { customerId: string; userId: string; account: string | null };
+/**
+ * `device`: la sesión del invitado. 002 RF-17 (arreglado en la 005, T3): un invitado solo ve y maneja los
+ * turnos que sacó desde ese dispositivo; otro puede haber cargado el mismo celular. Un titular: null (su cuenta).
+ */
+type Who = { customerId: string; userId: string; account: string | null; device: string | null };
 
 /** El cliente del actor, si ya tiene sus datos (RF-7: si no, hay que pedirlos antes de reservar). */
 function customerOf(actor: Actor): Who | "NOT_ALLOWED" | "NEEDS_CONTACT" {
   if (actor.kind === "customer") {
     if (!actor.customerId || !actor.profileComplete) return "NEEDS_CONTACT";
-    return { customerId: actor.customerId, userId: actor.userId, account: actor.userId };
+    return { customerId: actor.customerId, userId: actor.userId, account: actor.userId, device: null };
   }
-  if (actor.kind === "guest") return actor.customerId ? { customerId: actor.customerId, userId: actor.userId, account: null } : "NEEDS_CONTACT";
+  if (actor.kind === "guest") return actor.customerId ? { customerId: actor.customerId, userId: actor.userId, account: null, device: actor.userId } : "NEEDS_CONTACT";
   return "NOT_ALLOWED";
 }
 
@@ -29,42 +34,33 @@ async function membersOf(tx: AppointmentsTx, who: Who): Promise<string[]> {
 
 /** Para ver los turnos de la cuenta sin exigir los datos de contacto (un titular sin perfil puede tener hijos). */
 function viewerOf(actor: Actor): Who | null {
-  if (actor.kind === "customer" && actor.customerId) return { customerId: actor.customerId, userId: actor.userId, account: actor.userId };
-  if (actor.kind === "guest" && actor.customerId) return { customerId: actor.customerId, userId: actor.userId, account: null };
+  if (actor.kind === "customer" && actor.customerId) return { customerId: actor.customerId, userId: actor.userId, account: actor.userId, device: null };
+  if (actor.kind === "guest" && actor.customerId) return { customerId: actor.customerId, userId: actor.userId, account: null, device: actor.userId };
   return null;
 }
 
-/**
- * RF-9: ¿el servicio puede empezar en `start`? Se recalcula en el servidor con los datos de la base y el
- * mismo `dayStarts` que usa la pantalla. Para Colo (RF-25) no cuentan la anticipación mínima ni la ventana.
- */
-async function isOffered(
-  tx: AppointmentsTx,
-  q: { start: Date; serviceMinutes: number; now: Date; exclude: string | null; forBarber: boolean },
-): Promise<boolean> {
-  const date: LocalDate = localDateOf(q.start);
-  const range = { start: instantAt(date, 0), end: instantAt(addDays(date, 1), 0) };
-  const ctx = await tx.slotContext(range, q.exclude);
-  const config = q.forBarber ? { ...ctx.config, minNoticeMinutes: 0, maxAdvanceDays: 3650 } : ctx.config;
-  const starts = dayStarts({ date, ranges: ctx.ranges, config, serviceMinutes: q.serviceMinutes, occupations: ctx.occupations, now: q.now });
-  return starts.some((s) => s.start.getTime() === q.start.getTime());
-}
-
-const endOf = (start: Date, minutes: number): Interval => ({ start, end: new Date(start.getTime() + minutes * MINUTE) });
 
 /** Por qué `who` no puede reservar para `target` (otra cuenta o un turno futuro), o null. Bloquea al cliente. */
-async function bookingBlock(tx: AppointmentsTx, who: Who, target: string, now: Date): Promise<"NOT_ALLOWED" | { hasUpcoming: Appointment } | null> {
+async function bookingBlock(
+  tx: AppointmentsTx,
+  who: Who,
+  target: string,
+  now: Date,
+): Promise<"NOT_ALLOWED" | "UPCOMING_ELSEWHERE" | { hasUpcoming: Appointment } | null> {
   if (target !== who.customerId && !(await membersOf(tx, who)).includes(target)) return "NOT_ALLOWED"; // RF-15 de la 004b
   if (!(await tx.lockCustomer(target))) return "NOT_ALLOWED";
   const upcoming = await tx.upcomingFor(target, now);
-  return upcoming ? { hasUpcoming: upcoming } : null; // RF-10
+  if (!upcoming) return null;
+  // RF-10. Si el turno no es de este dispositivo, no se muestran sus datos (002 RF-17).
+  if (who.device && (await tx.bookedBy(upcoming.id)) !== who.device) return "UPCOMING_ELSEWHERE";
+  return { hasUpcoming: upcoming };
 }
 
 async function memberName(tx: AppointmentsTx, who: Who, customerId: string): Promise<string> {
   return (await tx.accountMembers(who.account ?? "")).find((m) => m.customerId === customerId)?.name ?? "";
 }
 
-export type BookError = "NOT_ALLOWED" | "NEEDS_CONTACT" | "SERVICE_UNAVAILABLE" | "SLOT_TAKEN" | { hasUpcoming: Appointment };
+export type BookError = "NOT_ALLOWED" | "NEEDS_CONTACT" | "SERVICE_UNAVAILABLE" | "SLOT_TAKEN" | "UPCOMING_ELSEWHERE" | { hasUpcoming: Appointment };
 
 /**
  * RF-8 a RF-12. Spec 004b: el titular puede reservar para una persona a cargo (`forCustomerId`); el límite de
@@ -89,7 +85,7 @@ export async function book(
     if (!ok_) return err("SLOT_TAKEN" as const);
     const period = endOf(input.start, service.durationMinutes);
     const status = initialStatus(input.start, now);
-    const id = await tx.insert({ customerId: target, serviceId: service.id, period, status, priceCents: service.priceCents, bookedAt: now });
+    const id = await tx.insert({ customerId: target, serviceId: service.id, period, status, priceCents: service.priceCents, bookedAt: now, origin: "customer" });
     if (id === "OVERLAP") return err("SLOT_TAKEN" as const); // RF-12: la base lo frenó
     await tx.addEvent({ appointmentId: id, at: now, actor: "customer", actorUserId: who.userId, kind: "booked", from: null, to: period, late: false, reason: null });
     const name = target === who.customerId ? "" : await memberName(tx, who, target);
@@ -124,7 +120,7 @@ export async function getMyAppointments(
   if (!who) return { appointments: [], notice: null };
   return deps.transaction(async (tx) => {
     const ids = await membersOf(tx, who);
-    const [list, notice] = await Promise.all([Promise.all(ids.map((id) => tx.upcomingFor(id, now))), tx.unseenBarberNotice(ids)]);
+    const [list, notice] = await Promise.all([Promise.all(ids.map((id) => tx.upcomingFor(id, now, who.device))), tx.unseenBarberNotice(ids, who.device)]);
     return {
       appointments: list
         .filter((a): a is Appointment => !!a)
@@ -147,12 +143,12 @@ export async function hasUpcomingAppointment(deps: AppointmentsDeps, customerId:
   return deps.transaction(async (tx) => !!(await tx.upcomingFor(customerId, now)));
 }
 
-type ChangeError = "NOT_ALLOWED" | "NOT_FOUND" | "STARTED" | "CONFIRM_LATE";
 
 /** Un turno activo de la cuenta (004b, RF-12 y RF-15), con la fila bloqueada. */
 async function ownActive(tx: AppointmentsTx, who: Who, id: string): Promise<Appointment | null> {
   const a = await tx.get(id);
-  return a && isActive(a) && (await membersOf(tx, who)).includes(a.customerId) ? a : null;
+  if (!a || !isActive(a) || !(await membersOf(tx, who)).includes(a.customerId)) return null;
+  return who.device && (await tx.bookedBy(a.id)) !== who.device ? null : a; // 002 RF-17
 }
 
 /** RF-14, RF-15, RF-19. */
@@ -167,14 +163,7 @@ export async function cancelByCustomer(
   if (typeof who === "string") return NOT_ALLOWED;
   return deps.transaction(async (tx) => {
     const a = await ownActive(tx, who, id);
-    if (!a) return err("NOT_FOUND" as const);
-    const timing = changeTiming(a, now);
-    if (timing === "started") return err("STARTED" as const);
-    const late = timing === "late";
-    if (late && !confirmLate) return err("CONFIRM_LATE" as const); // RF-15: primero se advierte
-    await tx.setStatus(a.id, late ? "cancelled_late" : "cancelled");
-    await tx.addEvent({ appointmentId: a.id, at: now, actor: "customer", actorUserId: who.userId, kind: "cancelled", from: a, to: null, late, reason: null });
-    return ok({ late });
+    return a ? cancelCore(tx, a, who.userId, confirmLate, now) : err("NOT_FOUND" as const);
   });
 }
 
@@ -192,19 +181,7 @@ export async function rescheduleByCustomer(
   return deps.transaction(async (tx) => {
     await tx.lockScheduleShared();
     const a = await ownActive(tx, who, id);
-    if (!a) return err("NOT_FOUND" as const);
-    const can = customerCanReschedule(a, now);
-    if (!can.ok) return can;
-    const late = changeTiming(a, now) === "late";
-    if (late && !confirmLate) return err("CONFIRM_LATE" as const); // RF-17
-    const minutes = Math.round((a.end.getTime() - a.start.getTime()) / MINUTE);
-    if (!(await isOffered(tx, { start: newStart, serviceMinutes: minutes, now, exclude: a.id, forBarber: false }))) return err("SLOT_TAKEN" as const);
-    const period = endOf(newStart, minutes);
-    const status = initialStatus(newStart, now);
-    const reschedules = a.customerReschedules + 1;
-    if ((await tx.move(a.id, period, status, reschedules)) === "OVERLAP") return err("SLOT_TAKEN" as const);
-    await tx.addEvent({ appointmentId: a.id, at: now, actor: "customer", actorUserId: who.userId, kind: "rescheduled", from: a, to: period, late, reason: null });
-    return ok({ ...a, ...period, status, customerReschedules: reschedules });
+    return a ? rescheduleCore(tx, a, who.userId, newStart, confirmLate, now) : err("NOT_FOUND" as const);
   });
 }
 
@@ -318,10 +295,6 @@ export async function barberFreeStarts(
   return deps.transaction(async (tx) => {
     const a = await tx.get(id);
     if (!a || !isActive(a)) return err("NOT_FOUND" as const);
-    const ctx = await tx.slotContext({ start: instantAt(date, 0), end: instantAt(addDays(date, 1), 0) }, a.id);
-    const minutes = Math.round((a.end.getTime() - a.start.getTime()) / MINUTE);
-    const config = { ...ctx.config, minNoticeMinutes: 0, maxAdvanceDays: 3650 };
-    const starts = dayStarts({ date, ranges: ctx.ranges, config, serviceMinutes: minutes, occupations: ctx.occupations, now });
-    return ok(starts.filter((s) => s.start.getTime() !== a.start.getTime()).map((s) => ({ start: s.start, label: s.label })));
+    return ok(await freeStarts(tx, a, date, now, true));
   });
 }

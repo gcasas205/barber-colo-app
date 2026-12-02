@@ -9,11 +9,15 @@ export type AppActorKind = "barber" | "customer";
 
 export type AppAppointmentEventKind = "booked" | "cancelled" | "rescheduled";
 
+export type AppAppointmentOrigin = "barber" | "customer";
+
 export type AppAppointmentStatus = "cancelled" | "cancelled_late" | "confirmed" | "reserved";
 
 export type AppCustomerRole = "dependent" | "guest" | "holder";
 
 export type AppDemoKind = "barber" | "client_1" | "client_2";
+
+export type AppLinkActor = "barber" | "system";
 
 export type AppRegisteredBy = "barber" | "self";
 
@@ -62,11 +66,27 @@ export interface AppAppointments {
   customer_id: string;
   customer_reschedules: Generated<number>;
   id: Generated<string>;
+  link_nonce: Buffer | null;
+  link_token_hash: Buffer | null;
+  origin: Generated<AppAppointmentOrigin>;
   period: string;
   price_cents: number;
   service_id: number;
   status: AppAppointmentStatus;
   updated_at: Generated<Timestamp>;
+}
+
+export interface AppCustomerLinks {
+  id: Generated<Int8>;
+  linked_at: Timestamp;
+  linked_by: AppLinkActor;
+  linked_by_user_id: string | null;
+  manual_customer_id: string;
+  moved_appointment_ids: Generated<string[]>;
+  seen_by_barber_at: Timestamp | null;
+  target_customer_id: string;
+  unlinked_at: Timestamp | null;
+  unlinked_by_user_id: string | null;
 }
 
 export interface AppCustomers {
@@ -103,6 +123,12 @@ export interface AppGuestDevices {
   auth_user_id: string;
   created_at: Generated<Timestamp>;
   customer_id: string;
+}
+
+export interface AppLinkAttempts {
+  attempted_at: Generated<Timestamp>;
+  id: Generated<Int8>;
+  ip_hash: string;
 }
 
 export interface AppPhoneChanges {
@@ -171,10 +197,12 @@ export interface DB {
   "app.agenda_views": AppAgendaViews;
   "app.appointment_events": AppAppointmentEvents;
   "app.appointments": AppAppointments;
+  "app.customer_links": AppCustomerLinks;
   "app.customers": AppCustomers;
   "app.demo_accounts": AppDemoAccounts;
   "app.guest_attempts": AppGuestAttempts;
   "app.guest_devices": AppGuestDevices;
+  "app.link_attempts": AppLinkAttempts;
   "app.phone_changes": AppPhoneChanges;
   "app.schedule_blocks": AppScheduleBlocks;
   "app.schedule_settings": AppScheduleSettings;

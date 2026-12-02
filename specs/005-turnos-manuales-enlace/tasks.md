@@ -1,0 +1,45 @@
+# Tareas — Spec 005: Turnos manuales, enlace secreto y vinculación
+
+Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
+
+- [x] **T1. [agente] Enlace y texto de WhatsApp (funciones puras).** RF-8, RF-10, RF-14, RNF-1
+  - Hecho cuando: tests de `link-token`, `linkIsValid` (casos 3, 5, 15 en las tres zonas) y `whatsappText`.
+- [x] **T2. [agente] Migración, tipos y variables.** RF-5, RF-9, RF-15, RF-20, RF-22b
+  - Hecho cuando: `db reset`, `db:types`, advisors limpios, tests de grants e índice único del hash;
+    `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` en `linkEnv()` y en `.env.example`.
+  - Nota (2026-12-01): migración y tests corridos contra Postgres 17 con un Supabase mínimo (sin Docker);
+    falta `npx supabase db advisors` con la base local de Supabase.
+- [x] **T3. [agente] Arreglo 002 RF-17: un invitado solo ve los turnos de su dispositivo.** RF-24, caso 10
+  - Hecho cuando: test en memoria e integración; e2e anteriores en verde.
+  - Nota (2026-12-01): tests en memoria e integración en verde; los e2e se corren en T9 (necesitan Auth de Supabase).
+- [x] **T4. [agente] Colo carga turnos: buscar, cliente nuevo, `bookByBarber`, `shareFor`.** RF-1 a RF-10, RF-23
+  - Hecho cuando: tests en memoria (casos 1, 11, 12) e integración (caso 2).
+  - Nota (2026-12-02): `customers/application/manual.ts` (`searchCustomers`, `createManualCustomer`),
+    `appointments/application/manual.ts` (`bookByBarber`, `shareFor`) y `src/server/links.ts` (`linkIssuer`). El doble
+    de Turnos pasó a `memory-deps.ts`; `isOffered` y `endOf` a `slots.ts`. CRAP < 10, sin duplicados, mutator 100%.
+    **Cambio (2026-12-02, Gonzalo):** al cargar, Colo no tiene anticipación mínima ni ventana, como al mover
+    (004, RF-25); el plan §4 decía "con las reglas del cliente".
+- [x] **T5. [agente] Casos de uso del enlace y límite por IP.** RF-11 a RF-16, RF-24
+  - Hecho cuando: tests de los casos 3 a 6 y 15.
+  - Nota (2026-12-02): `appointments/application/link.ts` (`openLink`, `cancelByLink`, `rescheduleByLink`,
+    `linkFreeStarts`). Cancelar y reprogramar del cliente pasaron a `changes.ts` (los usan la app y el enlace);
+    los horarios libres para mover, a `slots.ts` (`freeStarts`). Cancelar borra el enlace. Ventana de fallos:
+    `at > ahora − 10 min`. Mutator 100% en `link.ts`, `changes.ts` y `slots.ts`.
+    **Cambio (2026-12-02, Gonzalo):** si Colo cancela, el enlace muestra el turno cancelado con el motivo hasta
+    la hora de fin (clarificación 10).
+- [x] **T6. [agente] Vincular y desvincular (a mano y al registrarse).** RF-18 a RF-22b
+  - Hecho cuando: tests de los casos 7, 8, 9, 13 y 14, en memoria e integración.
+  - Nota (2026-12-02): `customers/application/linking.ts` (`linkCustomers`, `unlinkCustomer`, `listLinkNotices`,
+    `dismissLinkNotice`); `applyProfile` vincula con `linkInTx` (sistema). `saveProfile` y `saveContact` reciben
+    `now` (opcional). Clientes mueve los turnos en la misma transacción (plan §4). `demo:purge` ahora deshace las
+    vinculaciones con clientes de prueba (devuelve los turnos movidos) y las borra: si no, el borrado fallaba por
+    la clave foránea. Los tests que borran todos los clientes borran antes `customer_links`.
+- [ ] **T7. [agente] Agenda: "Cargar turno" y "Enviar por WhatsApp".** RF-1 a RF-10
+  - Hecho cuando: tests de componentes y capturas en 360 px.
+- [ ] **T8. [agente] Página `/t` del enlace.** RF-11 a RF-17, RNF-1, RNF-2
+  - Hecho cuando: tests de componentes, cabeceras (`noindex`, `no-referrer`, CSP) y capturas.
+- [ ] **T9. [agente] Clientes: aviso, vincular y desvincular; e2e y validación.** RF-18 a RF-22b, criterios de finalización
+  - Hecho cuando: `tests/e2e/manuales.py` y los e2e anteriores en verde en local; validación RF por RF.
+- [ ] **T10. [persona] Variables en Vercel, despliegue y e2e en producción.**
+  - Hecho cuando: `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` cargadas en Production, Gonzalo aprueba el
+    deploy y `manuales.py` pasa en producción.

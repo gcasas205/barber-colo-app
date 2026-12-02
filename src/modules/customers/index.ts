@@ -6,3 +6,5 @@ export * from "./application/use-cases";
 export * from "./application/dependents";
 export * from "./domain/dependent";
 export type * from "./application/ports";
+export * from "./application/manual";
+export * from "./application/linking";

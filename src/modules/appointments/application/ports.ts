@@ -39,13 +39,34 @@ export type AgendaItem = Appointment & {
   lastCustomerChangeAt: Date | null;
 };
 
+/** Spec 005, RF-5: el turno lo sacó el cliente o lo cargó Colo. */
+export type AppointmentOrigin = "customer" | "barber";
+
+/**
+ * Spec 005: el cliente del turno y a quién escribirle. `hasAccount`: titular o persona a cargo (sin enlace,
+ * RF-10). De una persona a cargo, `phone` es el del titular y `holderName` su nombre.
+ */
+export type CustomerContact = { name: string; phone: string | null; hasAccount: boolean; holderName: string | null };
+
+/**
+ * Spec 005, plan §2: arma el enlace del turno. Lo implementa el servidor con los secretos; los casos de uso no
+ * los conocen. `issue` crea uno nuevo (nonce al azar); `url` rearma el de un nonce guardado (RF-9).
+ */
+export interface LinkIssuer {
+  issue(appointmentId: string): { nonce: Uint8Array; hash: Uint8Array; url: string };
+  url(appointmentId: string, nonce: Uint8Array): string;
+  /** RF-14: el hash con el que se busca un token recibido; null si no puede ser un token (no se busca). */
+  hash(token: string): Uint8Array | null;
+}
+
 export type ServiceInfo = { id: string; name: string; durationMinutes: number; priceCents: number; active: boolean };
 
 export type AppointmentEvent = {
   appointmentId: string;
   at: Date;
   actor: "customer" | "barber";
-  actorUserId: string;
+  /** null: el cliente desde el enlace del turno, sin sesión (spec 005, RF-12). */
+  actorUserId: string | null;
   kind: "booked" | "cancelled" | "rescheduled";
   from: Interval | null;
   to: Interval | null;
@@ -65,19 +86,47 @@ export interface AppointmentsTx {
   /** Franjas, configuración y lapsos ocupados (bloqueos y turnos activos, menos `exclude`) en `range`. */
   slotContext(range: Interval, exclude: string | null): Promise<SlotContext>;
   service(id: string): Promise<ServiceInfo | null>;
-  /** El turno activo del cliente que todavía no terminó, si hay. */
-  upcomingFor(customerId: string, now: Date): Promise<Appointment | null>;
+  /**
+   * El turno activo del cliente que todavía no terminó, si hay. Con `bookedBy`, solo uno que sacó esa sesión
+   * de invitado (002 RF-17).
+   */
+  upcomingFor(customerId: string, now: Date, bookedBy?: string | null): Promise<Appointment | null>;
+  /** La sesión del cliente que sacó el turno (evento `booked` del cliente), o null si lo cargó Colo. */
+  bookedBy(appointmentId: string): Promise<string | null>;
   /** Con la fila bloqueada. */
   get(id: string): Promise<Appointment | null>;
-  /** "OVERLAP" si la restricción de exclusión de la base lo frenó (RF-12). */
-  insert(a: { customerId: string; serviceId: string; period: Interval; status: ActiveStatus; priceCents: number; bookedAt: Date }): Promise<
-    string | "OVERLAP"
-  >;
+  /** "OVERLAP" si la restricción de exclusión de la base lo frenó (RF-12). Spec 005: `origin` = quién lo cargó. */
+  insert(a: {
+    customerId: string;
+    serviceId: string;
+    period: Interval;
+    status: ActiveStatus;
+    priceCents: number;
+    bookedAt: Date;
+    origin: AppointmentOrigin;
+  }): Promise<string | "OVERLAP">;
+  /** Spec 005, RF-5: guarda el nonce y el hash del enlace (nunca el token). */
+  setLink(id: string, link: { nonce: Uint8Array; hash: Uint8Array }): Promise<void>;
+  /** Spec 005, plan §2: el turno se canceló o su cliente se vinculó; el enlace deja de existir. */
+  clearLink(id: string): Promise<void>;
+  /** Spec 005, RF-14: el turno de ese hash de enlace y si su cliente ya está vinculado. */
+  findByLinkHash(hash: Uint8Array): Promise<{ id: string; linked: boolean } | null>;
+  /** Spec 005, RF-15: enlaces que no sirvieron desde esa conexión después de `after` (sin incluirlo). */
+  countLinkFailures(ipHash: string, after: Date): Promise<number>;
+  recordLinkFailure(ipHash: string, at: Date): Promise<void>;
+  /** Spec 005, RF-16: la última vez que Colo movió este turno, con su motivo. */
+  lastBarberMove(appointmentId: string): Promise<{ fromStart: Date; toStart: Date; reason: string } | null>;
+  /** Spec 005, RF-16: el motivo, si lo último que pasó con el turno es que Colo lo canceló; si no, null. */
+  lastBarberCancel(appointmentId: string): Promise<string | null>;
+  /** Spec 005, RF-9: el nonce del enlace vigente, para rearmar el mismo enlace; null si no tiene. */
+  linkNonce(id: string): Promise<Uint8Array | null>;
+  /** Spec 005, RF-8 y RF-10: a quién se le escribe por WhatsApp por un turno de este cliente. */
+  contactFor(customerId: string): Promise<CustomerContact | null>;
   move(id: string, period: Interval, status: ActiveStatus, customerReschedules: number): Promise<"ok" | "OVERLAP">;
   setStatus(id: string, status: AppointmentStatus): Promise<void>;
   addEvent(e: AppointmentEvent): Promise<void>;
   /** Lo último que hizo Colo con un turno de estos clientes y no se vio. */
-  unseenBarberNotice(customerIds: string[]): Promise<BarberNotice | null>;
+  unseenBarberNotice(customerIds: string[], bookedBy?: string | null): Promise<BarberNotice | null>;
   markNoticeSeen(eventId: string, customerIds: string[], at: Date): Promise<void>;
   /** Spec 004b: el titular y sus personas a cargo activas (la cuenta), titular primero. */
   accountMembers(accountUserId: string): Promise<{ customerId: string; name: string; isHolder: boolean }[]>;

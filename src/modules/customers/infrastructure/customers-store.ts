@@ -18,6 +18,7 @@ function toRow(r: Selectable<AppCustomers>): CustomerRow {
     nickname: r.nickname,
     isDemo: r.is_demo,
     createdAt: new Date(r.created_at),
+    linkedTo: r.linked_to,
   };
 }
 
@@ -181,6 +182,137 @@ function tx(db: Database): CustomersTx {
         .limit(1)
         .executeTakeFirst();
       return !!r;
+    },
+    async lockCustomers(ids) {
+      const valid = ids.filter((id) => UUID.test(id));
+      if (valid.length === 0) return [];
+      const rows = await db.selectFrom("app.customers").selectAll().where("id", "in", valid).where("anonymized_at", "is", null).orderBy("id").forUpdate().execute();
+      return rows.map(toRow);
+    },
+    async moveAppointments(fromId, toId) {
+      // Spec 005, plan §4: escribe en la tabla de Turnos, en la misma transacción que la vinculación.
+      const rows = await db
+        .updateTable("app.appointments")
+        .set({ customer_id: toId, link_nonce: null, link_token_hash: null, updated_at: sql`now()` })
+        .where("customer_id", "=", fromId)
+        .returning("id")
+        .execute();
+      return rows.map((r) => r.id).sort();
+    },
+    async moveAppointmentsBack(ids, fromId, toId) {
+      if (ids.length === 0) return;
+      await db
+        .updateTable("app.appointments")
+        .set({ customer_id: toId, updated_at: sql`now()` })
+        .where("id", "in", ids)
+        .where("customer_id", "=", fromId)
+        .execute();
+    },
+    async reissueLinks(customerId, now, newLink) {
+      const rows = await db
+        .selectFrom("app.appointments")
+        .select("id")
+        .where("customer_id", "=", customerId)
+        .where("status", "in", ["reserved", "confirmed"])
+        .where(sql<boolean>`upper(period) > ${now}`)
+        .execute();
+      for (const { id } of rows) {
+        const { nonce, hash } = newLink(id);
+        await db.updateTable("app.appointments").set({ link_nonce: Buffer.from(nonce), link_token_hash: Buffer.from(hash) }).where("id", "=", id).execute();
+      }
+    },
+    async unlinkCustomer(id) {
+      try {
+        await db.updateTable("app.customers").set({ linked_to: null, updated_at: sql`now()` }).where("id", "=", id).execute();
+      } catch (e) {
+        if (isUniqueViolation(e)) throw new PhoneConflictError();
+        throw e;
+      }
+    },
+    async recordLinking(l) {
+      await db
+        .insertInto("app.customer_links")
+        .values({
+          manual_customer_id: l.manualId,
+          target_customer_id: l.targetId,
+          linked_at: l.at,
+          linked_by: l.by,
+          linked_by_user_id: l.userId,
+          moved_appointment_ids: l.movedAppointmentIds,
+        })
+        .execute();
+    },
+    async openLinkingOf(manualId) {
+      if (!UUID.test(manualId)) return null;
+      const r = await db
+        .selectFrom("app.customer_links")
+        .select(["id", "manual_customer_id", "target_customer_id", "moved_appointment_ids"])
+        .where("manual_customer_id", "=", manualId)
+        .where("unlinked_at", "is", null)
+        .executeTakeFirst();
+      return r ? { id: String(r.id), manualId: r.manual_customer_id, targetId: r.target_customer_id, movedAppointmentIds: r.moved_appointment_ids } : null;
+    },
+    async closeLinking(id, at, userId) {
+      await db.updateTable("app.customer_links").set({ unlinked_at: at, unlinked_by_user_id: userId }).where("id", "=", id).execute();
+    },
+    async unseenLinkNotices() {
+      const rows = await db
+        .selectFrom("app.customer_links as l")
+        .innerJoin("app.customers as m", "m.id", "l.manual_customer_id")
+        .innerJoin("app.customers as t", "t.id", "l.target_customer_id")
+        .select(["l.id", "m.full_name as manual_name", "t.full_name as target_name", "l.linked_at"])
+        .where("l.linked_by", "=", "system")
+        .where("l.unlinked_at", "is", null)
+        .where("l.seen_by_barber_at", "is", null)
+        .orderBy("l.linked_at", "desc")
+        .orderBy("l.id", "desc")
+        .execute();
+      return rows.map((r) => ({ id: String(r.id), manualName: r.manual_name, targetName: r.target_name, linkedAt: new Date(r.linked_at) }));
+    },
+    async markLinkNoticeSeen(id, at) {
+      if (!/^\d+$/.test(id)) return;
+      await db.updateTable("app.customer_links").set({ seen_by_barber_at: at }).where("id", "=", id).execute();
+    },
+    async searchCustomers(q, limit) {
+      // Sin la extensión unaccent: translate saca las tildes comunes; después, minúsculas (como `searchQuery`).
+      const plain = sql<string>`lower(regexp_replace(translate(c.full_name, 'ÁÉÍÓÚÜÑÀÈÌÒÙáéíóúüñàèìòù', 'AEIOUUNAEIOUaeiouunaeiou'), '\\s+', ' ', 'g'))`;
+      let query = db
+        .selectFrom("app.customers as c")
+        .leftJoin("app.customers as h", (j) =>
+          j
+            .onRef("h.account_user_id", "=", "c.account_user_id")
+            .on("h.role", "=", "holder")
+            .on("c.role", "=", "dependent")
+            .on("h.anonymized_at", "is", null),
+        )
+        .select(["c.id", "c.role", "c.full_name", "c.nickname", "c.phone_e164", "h.full_name as holder_name", "h.phone_e164 as holder_phone"])
+        .where("c.linked_to", "is", null)
+        .where("c.anonymized_at", "is", null);
+      if (q.name) query = query.where(plain, "like", `%${q.name}%`);
+      else if (q.digits) query = query.where(sql<string>`coalesce(h.phone_e164, c.phone_e164)`, "like", `%${q.digits}%`);
+      else return [];
+      const rows = await query.orderBy("c.full_name").orderBy("c.id").limit(limit).execute();
+      return rows.map((r) => ({
+        id: r.id,
+        kind: r.role,
+        name: r.full_name,
+        nickname: r.nickname,
+        phone: (r.role === "dependent" ? r.holder_phone : r.phone_e164) as PhoneE164 | null,
+        holderName: r.role === "dependent" ? r.holder_name : null,
+      }));
+    },
+    async createManualCustomer(c) {
+      try {
+        const r = await db
+          .insertInto("app.customers")
+          .values({ role: "guest", registered_by: "barber", full_name: c.fullName, phone_e164: c.phone, is_demo: c.isDemo })
+          .returning("id")
+          .executeTakeFirstOrThrow();
+        return r.id;
+      } catch (e) {
+        if (isUniqueViolation(e)) throw new PhoneConflictError();
+        throw e;
+      }
     },
     async anonymize(id) {
       // RNF-2 de la 004b: el historial queda, sin datos personales. "(demo)" se mantiene por el check de la base.

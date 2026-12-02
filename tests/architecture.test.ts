@@ -24,7 +24,8 @@ describe("lectura del código", () => {
       mkdirSync(path.join(real, "kernel"));
       writeFileSync(path.join(real, "kernel", "a.ts"), 'import "date-fns";');
       mkdirSync(path.join(copy, "src"));
-      symlinkSync(path.join(real, "kernel"), path.join(copy, "src", "kernel"));
+      // "junction": en Windows no pide permisos de administrador; en Mac y Linux se ignora.
+      symlinkSync(path.join(real, "kernel"), path.join(copy, "src", "kernel"), "junction");
       expect(readSources(copy)).toEqual([{ file: "src/kernel/a.ts", imports: ["date-fns"] }]);
     } finally {
       rmSync(real, { recursive: true, force: true });
