@@ -46,6 +46,7 @@ function memory() {
     config: { stepMinutes: 15, minNoticeMinutes: 30, maxAdvanceDays: 30 },
   };
   const active = (a: Appointment) => a.status === "reserved" || a.status === "confirmed";
+  const bookedBy = (id: string) => state.events.find((e) => e.appointmentId === id && e.kind === "booked" && e.actor === "customer")?.actorUserId ?? null;
   const deps: AppointmentsDeps = {
     transaction: (fn) =>
       fn({
@@ -57,7 +58,9 @@ function memory() {
           occupations: [...state.blocks, ...state.appts.filter((a) => active(a) && a.id !== exclude)].filter((o) => overlaps(o, range)),
         }),
         service: async (id) => services.find((s) => s.id === id) ?? null,
-        upcomingFor: async (c, now) => state.appts.find((a) => a.customerId === c && active(a) && a.end > now) ?? null,
+        upcomingFor: async (c, now, by) =>
+          state.appts.find((a) => a.customerId === c && active(a) && a.end > now && (!by || bookedBy(a.id) === by)) ?? null,
+        bookedBy: async (id) => bookedBy(id),
         get: async (id) => {
           const a = state.appts.find((x) => x.id === id);
           return a ? { ...a } : null;
@@ -76,8 +79,10 @@ function memory() {
         },
         setStatus: async (id, status) => void (state.appts.find((x) => x.id === id)!.status = status),
         addEvent: async (e) => void state.events.push({ ...e, id: String(state.events.length + 1) }),
-        unseenBarberNotice: async (ids) => {
-          const e = [...state.events].reverse().find((x) => x.actor === "barber" && !x.seen && ids.includes(state.appts.find((a) => a.id === x.appointmentId)!.customerId));
+        unseenBarberNotice: async (ids, by) => {
+          const e = [...state.events]
+            .reverse()
+            .find((x) => x.actor === "barber" && !x.seen && ids.includes(state.appts.find((a) => a.id === x.appointmentId)!.customerId) && (!by || bookedBy(x.appointmentId) === by));
           if (!e || e.kind === "booked") return null;
           const a = state.appts.find((x) => x.id === e.appointmentId)!;
           return { eventId: e.id, customerId: a.customerId, customerName: a.customerName, kind: e.kind, serviceName: a.serviceName, fromStart: e.from!.start, toStart: e.to?.start ?? null, reason: e.reason! };
@@ -496,3 +501,45 @@ describe("lo que se guarda y lo que se le pide a la base (ub-mode)", () => {
   });
 });
 
+
+describe("002 RF-17 (arreglo en la 005, T3): un invitado solo ve y maneja los turnos que sacó desde su dispositivo", () => {
+  // Otro dispositivo que cargó el mismo celular que Ana: es el mismo cliente (c2), otra sesión.
+  const otro: Actor = { kind: "guest", userId: "g2", customerId: "c2" };
+
+  it("caso 10: desde otro dispositivo no ve el turno, no lo cancela ni lo cambia", async () => {
+    const { deps, appt } = await booked(memory(), ana);
+    expect((await getMyAppointments(deps, otro, morning)).appointments).toEqual([]);
+    expect(await cancelByCustomer(deps, otro, appt.id, true, morning)).toEqual({ ok: false, error: "NOT_FOUND" });
+    expect(await rescheduleByCustomer(deps, otro, appt.id, at("17:00"), true, morning)).toEqual({ ok: false, error: "NOT_FOUND" });
+    // Ana, desde su dispositivo, sigue viéndolo y manejándolo.
+    expect((await getMyAppointments(deps, ana, morning)).appointments.map((a) => a.id)).toEqual([appt.id]);
+    expect((await cancelByCustomer(deps, ana, appt.id, false, morning)).ok).toBe(true);
+  });
+
+  it("no puede reservar otro (un turno por cliente), pero el error no trae los datos del turno ajeno", async () => {
+    const { deps } = await booked(memory(), ana);
+    expect(await book(deps, otro, { serviceId: "1", start: at("17:00") }, morning)).toEqual({ ok: false, error: "UPCOMING_ELSEWHERE" });
+  });
+
+  it("tampoco ve el aviso de Colo sobre un turno que sacó otro dispositivo", async () => {
+    const { deps, appt } = await booked(memory(), ana);
+    expect((await cancelByBarber(deps, colo, appt.id, "Me enfermé", morning)).ok).toBe(true);
+    expect((await getMyAppointments(deps, otro, morning)).notice).toBeNull();
+    expect((await getMyAppointments(deps, ana, morning)).notice).toMatchObject({ kind: "cancelled", reason: "Me enfermé" });
+  });
+
+  it("un turno que no sacó ningún dispositivo del cliente (lo cargó Colo, spec 005) no lo ve ningún invitado", async () => {
+    const m = memory();
+    m.state.appts.push({ id: "a9", customerId: "c2", customerName: "Ana", serviceId: "1", serviceName: "Corte", start: at("16:00"), end: at("16:30"), status: "reserved", priceCents: 1_800_000, customerReschedules: 0, bookedAt: morning });
+    m.state.events.push({ id: "9", appointmentId: "a9", at: morning, actor: "barber", actorUserId: "colo", kind: "booked", from: null, to: null, late: false, reason: null });
+    expect((await getMyAppointments(m.deps, ana, morning)).appointments).toEqual([]);
+    expect(await cancelByCustomer(m.deps, ana, "a9", true, morning)).toEqual({ ok: false, error: "NOT_FOUND" });
+  });
+
+  it("los titulares no cambian: ven los turnos de su cuenta aunque los haya cargado otro", async () => {
+    const m = memory();
+    m.state.appts.push({ id: "a9", customerId: "c1", customerName: "Lucas", serviceId: "1", serviceName: "Corte", start: at("16:00"), end: at("16:30"), status: "reserved", priceCents: 1_800_000, customerReschedules: 0, bookedAt: morning });
+    m.state.events.push({ id: "9", appointmentId: "a9", at: morning, actor: "barber", actorUserId: "colo", kind: "booked", from: null, to: null, late: false, reason: null });
+    expect((await getMyAppointments(m.deps, lucas, morning)).appointments.map((a) => a.id)).toEqual(["a9"]);
+  });
+});

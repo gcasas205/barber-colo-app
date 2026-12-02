@@ -65,8 +65,13 @@ export interface AppointmentsTx {
   /** Franjas, configuración y lapsos ocupados (bloqueos y turnos activos, menos `exclude`) en `range`. */
   slotContext(range: Interval, exclude: string | null): Promise<SlotContext>;
   service(id: string): Promise<ServiceInfo | null>;
-  /** El turno activo del cliente que todavía no terminó, si hay. */
-  upcomingFor(customerId: string, now: Date): Promise<Appointment | null>;
+  /**
+   * El turno activo del cliente que todavía no terminó, si hay. Con `bookedBy`, solo uno que sacó esa sesión
+   * de invitado (002 RF-17).
+   */
+  upcomingFor(customerId: string, now: Date, bookedBy?: string | null): Promise<Appointment | null>;
+  /** La sesión del cliente que sacó el turno (evento `booked` del cliente), o null si lo cargó Colo. */
+  bookedBy(appointmentId: string): Promise<string | null>;
   /** Con la fila bloqueada. */
   get(id: string): Promise<Appointment | null>;
   /** "OVERLAP" si la restricción de exclusión de la base lo frenó (RF-12). */
@@ -77,7 +82,7 @@ export interface AppointmentsTx {
   setStatus(id: string, status: AppointmentStatus): Promise<void>;
   addEvent(e: AppointmentEvent): Promise<void>;
   /** Lo último que hizo Colo con un turno de estos clientes y no se vio. */
-  unseenBarberNotice(customerIds: string[]): Promise<BarberNotice | null>;
+  unseenBarberNotice(customerIds: string[], bookedBy?: string | null): Promise<BarberNotice | null>;
   markNoticeSeen(eventId: string, customerIds: string[], at: Date): Promise<void>;
   /** Spec 004b: el titular y sus personas a cargo activas (la cuenta), titular primero. */
   accountMembers(accountUserId: string): Promise<{ customerId: string; name: string; isHolder: boolean }[]>;

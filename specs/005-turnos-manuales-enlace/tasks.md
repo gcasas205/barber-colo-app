@@ -9,8 +9,9 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
     `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` en `linkEnv()` y en `.env.example`.
   - Nota (2026-12-01): migración y tests corridos contra Postgres 17 con un Supabase mínimo (sin Docker);
     falta `npx supabase db advisors` con la base local de Supabase.
-- [ ] **T3. [agente] Arreglo 002 RF-17: un invitado solo ve los turnos de su dispositivo.** RF-24, caso 10
+- [x] **T3. [agente] Arreglo 002 RF-17: un invitado solo ve los turnos de su dispositivo.** RF-24, caso 10
   - Hecho cuando: test en memoria e integración; e2e anteriores en verde.
+  - Nota (2026-12-01): tests en memoria e integración en verde; los e2e se corren en T9 (necesitan Auth de Supabase).
 - [ ] **T4. [agente] Colo carga turnos: buscar, cliente nuevo, `bookByBarber`, `shareFor`.** RF-1 a RF-10, RF-23
   - Hecho cuando: tests en memoria (casos 1, 11, 12) e integración (caso 2).
 - [ ] **T5. [agente] Casos de uso del enlace y límite por IP.** RF-11 a RF-16, RF-24

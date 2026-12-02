@@ -8,15 +8,19 @@ const MINUTE = 60_000;
 const NOT_ALLOWED = err("NOT_ALLOWED" as const);
 const isActive = (a: Appointment) => a.status === "reserved" || a.status === "confirmed";
 
-type Who = { customerId: string; userId: string; account: string | null };
+/**
+ * `device`: la sesión del invitado. 002 RF-17 (arreglado en la 005, T3): un invitado solo ve y maneja los
+ * turnos que sacó desde ese dispositivo; otro puede haber cargado el mismo celular. Un titular: null (su cuenta).
+ */
+type Who = { customerId: string; userId: string; account: string | null; device: string | null };
 
 /** El cliente del actor, si ya tiene sus datos (RF-7: si no, hay que pedirlos antes de reservar). */
 function customerOf(actor: Actor): Who | "NOT_ALLOWED" | "NEEDS_CONTACT" {
   if (actor.kind === "customer") {
     if (!actor.customerId || !actor.profileComplete) return "NEEDS_CONTACT";
-    return { customerId: actor.customerId, userId: actor.userId, account: actor.userId };
+    return { customerId: actor.customerId, userId: actor.userId, account: actor.userId, device: null };
   }
-  if (actor.kind === "guest") return actor.customerId ? { customerId: actor.customerId, userId: actor.userId, account: null } : "NEEDS_CONTACT";
+  if (actor.kind === "guest") return actor.customerId ? { customerId: actor.customerId, userId: actor.userId, account: null, device: actor.userId } : "NEEDS_CONTACT";
   return "NOT_ALLOWED";
 }
 
@@ -29,8 +33,8 @@ async function membersOf(tx: AppointmentsTx, who: Who): Promise<string[]> {
 
 /** Para ver los turnos de la cuenta sin exigir los datos de contacto (un titular sin perfil puede tener hijos). */
 function viewerOf(actor: Actor): Who | null {
-  if (actor.kind === "customer" && actor.customerId) return { customerId: actor.customerId, userId: actor.userId, account: actor.userId };
-  if (actor.kind === "guest" && actor.customerId) return { customerId: actor.customerId, userId: actor.userId, account: null };
+  if (actor.kind === "customer" && actor.customerId) return { customerId: actor.customerId, userId: actor.userId, account: actor.userId, device: null };
+  if (actor.kind === "guest" && actor.customerId) return { customerId: actor.customerId, userId: actor.userId, account: null, device: actor.userId };
   return null;
 }
 
@@ -53,18 +57,26 @@ async function isOffered(
 const endOf = (start: Date, minutes: number): Interval => ({ start, end: new Date(start.getTime() + minutes * MINUTE) });
 
 /** Por qué `who` no puede reservar para `target` (otra cuenta o un turno futuro), o null. Bloquea al cliente. */
-async function bookingBlock(tx: AppointmentsTx, who: Who, target: string, now: Date): Promise<"NOT_ALLOWED" | { hasUpcoming: Appointment } | null> {
+async function bookingBlock(
+  tx: AppointmentsTx,
+  who: Who,
+  target: string,
+  now: Date,
+): Promise<"NOT_ALLOWED" | "UPCOMING_ELSEWHERE" | { hasUpcoming: Appointment } | null> {
   if (target !== who.customerId && !(await membersOf(tx, who)).includes(target)) return "NOT_ALLOWED"; // RF-15 de la 004b
   if (!(await tx.lockCustomer(target))) return "NOT_ALLOWED";
   const upcoming = await tx.upcomingFor(target, now);
-  return upcoming ? { hasUpcoming: upcoming } : null; // RF-10
+  if (!upcoming) return null;
+  // RF-10. Si el turno no es de este dispositivo, no se muestran sus datos (002 RF-17).
+  if (who.device && (await tx.bookedBy(upcoming.id)) !== who.device) return "UPCOMING_ELSEWHERE";
+  return { hasUpcoming: upcoming };
 }
 
 async function memberName(tx: AppointmentsTx, who: Who, customerId: string): Promise<string> {
   return (await tx.accountMembers(who.account ?? "")).find((m) => m.customerId === customerId)?.name ?? "";
 }
 
-export type BookError = "NOT_ALLOWED" | "NEEDS_CONTACT" | "SERVICE_UNAVAILABLE" | "SLOT_TAKEN" | { hasUpcoming: Appointment };
+export type BookError = "NOT_ALLOWED" | "NEEDS_CONTACT" | "SERVICE_UNAVAILABLE" | "SLOT_TAKEN" | "UPCOMING_ELSEWHERE" | { hasUpcoming: Appointment };
 
 /**
  * RF-8 a RF-12. Spec 004b: el titular puede reservar para una persona a cargo (`forCustomerId`); el límite de
@@ -124,7 +136,7 @@ export async function getMyAppointments(
   if (!who) return { appointments: [], notice: null };
   return deps.transaction(async (tx) => {
     const ids = await membersOf(tx, who);
-    const [list, notice] = await Promise.all([Promise.all(ids.map((id) => tx.upcomingFor(id, now))), tx.unseenBarberNotice(ids)]);
+    const [list, notice] = await Promise.all([Promise.all(ids.map((id) => tx.upcomingFor(id, now, who.device))), tx.unseenBarberNotice(ids, who.device)]);
     return {
       appointments: list
         .filter((a): a is Appointment => !!a)
@@ -152,7 +164,8 @@ type ChangeError = "NOT_ALLOWED" | "NOT_FOUND" | "STARTED" | "CONFIRM_LATE";
 /** Un turno activo de la cuenta (004b, RF-12 y RF-15), con la fila bloqueada. */
 async function ownActive(tx: AppointmentsTx, who: Who, id: string): Promise<Appointment | null> {
   const a = await tx.get(id);
-  return a && isActive(a) && (await membersOf(tx, who)).includes(a.customerId) ? a : null;
+  if (!a || !isActive(a) || !(await membersOf(tx, who)).includes(a.customerId)) return null;
+  return who.device && (await tx.bookedBy(a.id)) !== who.device ? null : a; // 002 RF-17
 }
 
 /** RF-14, RF-15, RF-19. */

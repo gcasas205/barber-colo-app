@@ -13,6 +13,11 @@ const isOverlap = (e: unknown) => (e as { code?: string }).code === "23P01";
 
 const ACTIVE = ["reserved", "confirmed"] as const;
 
+/** 002 RF-17: el turno `a` lo sacó la sesión de invitado `userId` (su evento `booked` como cliente). */
+const bookedByIs = (userId: string) =>
+  sql<boolean>`exists (select 1 from app.appointment_events b where b.appointment_id = a.id and b.kind = 'booked'
+    and b.actor = 'customer' and b.actor_user_id = ${userId})`;
+
 type Row = {
   id: string;
   customer_id: string;
@@ -110,15 +115,28 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
       return !!row;
     },
 
-    async upcomingFor(customerId, now) {
-      if (!isUuid(customerId)) return null;
-      const row = await base()
-        .where("a.customer_id", "=", customerId)
+    async upcomingFor(customerId, now, bookedBy) {
+      if (!isUuid(customerId) || (bookedBy && !isUuid(bookedBy))) return null;
+      let q = base().where("a.customer_id", "=", customerId);
+      if (bookedBy) q = q.where(bookedByIs(bookedBy));
+      const row = await q
         .where("a.status", "in", ACTIVE)
         .where(sql<boolean>`upper(a.period) > ${now}`)
         .orderBy(sql`lower(a.period)`)
         .executeTakeFirst();
       return row ? toAppointment(row as Row) : null;
+    },
+
+    async bookedBy(appointmentId) {
+      if (!isUuid(appointmentId)) return null;
+      const row = await db
+        .selectFrom("app.appointment_events")
+        .select("actor_user_id")
+        .where("appointment_id", "=", appointmentId)
+        .where("kind", "=", "booked")
+        .where("actor", "=", "customer")
+        .executeTakeFirst();
+      return row?.actor_user_id ?? null;
     },
 
     async get(id) {
@@ -190,10 +208,10 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         .execute();
     },
 
-    async unseenBarberNotice(customerIds): Promise<BarberNotice | null> {
+    async unseenBarberNotice(customerIds, bookedBy): Promise<BarberNotice | null> {
       const ids = customerIds.filter(isUuid);
-      if (ids.length === 0) return null;
-      const row = await db
+      if (ids.length === 0 || (bookedBy && !isUuid(bookedBy))) return null;
+      let q = db
         .selectFrom("app.appointment_events as e")
         .innerJoin("app.appointments as a", "a.id", "e.appointment_id")
         .innerJoin("app.services as s", "s.id", "a.service_id")
@@ -211,7 +229,9 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         .where("a.customer_id", "in", ids)
         .where("e.actor", "=", "barber")
         .where("e.kind", "in", ["cancelled", "rescheduled"])
-        .where("e.seen_by_customer_at", "is", null)
+        .where("e.seen_by_customer_at", "is", null);
+      if (bookedBy) q = q.where(bookedByIs(bookedBy));
+      const row = await q
         .orderBy("e.at", "desc")
         .executeTakeFirst();
       if (!row || row.kind === "booked") return null;
