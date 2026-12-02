@@ -17,8 +17,8 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
   - Nota (2026-12-02): `customers/application/manual.ts` (`searchCustomers`, `createManualCustomer`),
     `appointments/application/manual.ts` (`bookByBarber`, `shareFor`) y `src/server/links.ts` (`linkIssuer`). El doble
     de Turnos pasó a `memory-deps.ts`; `isOffered` y `endOf` a `slots.ts`. CRAP < 10, sin duplicados, mutator 100%.
-    **Para revisar:** como dice el plan, la carga de Colo usa la anticipación mínima y la ventana del cliente
-    (no puede cargar un turno para dentro de 20 min).
+    **Cambio (2026-12-02, Gonzalo):** al cargar, Colo no tiene anticipación mínima ni ventana, como al mover
+    (004, RF-25); el plan §4 decía "con las reglas del cliente".
 - [ ] **T5. [agente] Casos de uso del enlace y límite por IP.** RF-11 a RF-16, RF-24
   - Hecho cuando: tests de los casos 3 a 6 y 15.
 - [ ] **T6. [agente] Vincular y desvincular (a mano y al registrarse).** RF-18 a RF-22b

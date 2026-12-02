@@ -90,8 +90,8 @@ Desvincular: lo inverso con `moved_appointment_ids` (solo los que siguen en el d
 para los futuros activos.
 
 **Turnos (`appointments/application/manual.ts` y `link.ts`)**
-- `bookByBarber(actor, { customerId, serviceId, start })`: como `book` (bloqueos, `isOffered` con las reglas
-  del cliente, exclusión, precio congelado, un turno futuro: devuelve `{ hasUpcoming }`, RF-7) con
+- `bookByBarber(actor, { customerId, serviceId, start })`: como `book` (bloqueos, `isOffered` como cuando Colo
+  mueve un turno: sin anticipación mínima ni ventana, cambio del 2026-12-02, exclusión, precio congelado, un turno futuro: devuelve `{ hasUpcoming }`, RF-7) con
   `origin = 'barber'`, evento `booked` del barbero y, si el cliente no tiene cuenta, nonce + hash (RF-1, RF-5).
   Devuelve el texto de WhatsApp y el celular a usar (el del titular si es persona a cargo).
 - `shareFor(actor, appointmentId)`: barbero; rearma texto y enlace de un turno activo (RF-9, RF-10).

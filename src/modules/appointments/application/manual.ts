@@ -54,8 +54,8 @@ export async function bookByBarber(
     if (upcoming) return err({ hasUpcoming: upcoming });
     const service = await tx.service(input.serviceId);
     if (!service?.active) return err("SERVICE_UNAVAILABLE" as const);
-    // Plan §4: con las reglas del cliente (anticipación y ventana), como pide RF-1.
-    if (!(await isOffered(tx, { start: input.start, serviceMinutes: service.durationMinutes, now, exclude: null, forBarber: false }))) {
+    // Como cuando Colo mueve un turno (004, RF-25): sin anticipación mínima ni ventana (decisión del 2026-12-02).
+    if (!(await isOffered(tx, { start: input.start, serviceMinutes: service.durationMinutes, now, exclude: null, forBarber: true }))) {
       return err("SLOT_TAKEN" as const);
     }
     const period = endOf(input.start, service.durationMinutes);

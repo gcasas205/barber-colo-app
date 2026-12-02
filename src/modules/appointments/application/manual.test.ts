@@ -48,13 +48,19 @@ describe("Colo carga un turno (spec 005, RF-1 a RF-7)", () => {
     expect(m.state.appts).toHaveLength(1);
   });
 
-  it("RF-1: solo horarios libres y con las mismas reglas que una reserva (ocupado, fuera de franja, anticipación)", async () => {
+  it("RF-1: solo horarios libres dentro de las franjas (ocupado o entre franjas, no)", async () => {
     const m = memory();
     await load(m, "c1");
     expect(await load(m, "c2", at("16:15"))).toEqual({ ok: false, error: "SLOT_TAKEN" });
     expect(await load(m, "c2", at("13:00"))).toEqual({ ok: false, error: "SLOT_TAKEN" }); // entre franjas
-    expect(await load(m, "c2", at("10:15"), at("10:00"))).toEqual({ ok: false, error: "SLOT_TAKEN" }); // menos de 30 min
     expect(m.state.appts).toHaveLength(1);
+  });
+
+  it("como cuando mueve un turno: sin anticipación mínima ni ventana, pero no en el pasado", async () => {
+    const m = memory();
+    expect((await load(m, "c2", at("10:15"), at("10:00"))).ok).toBe(true); // a 15 min (el cliente necesita 30)
+    expect((await load(m, "c1", at("16:00", "2027-01-20"), at("10:00"))).ok).toBe(true); // más allá de los 30 días
+    expect(await load(m, "c3", at("09:45"), at("10:00"))).toEqual({ ok: false, error: "SLOT_TAKEN" }); // ya pasó
   });
 
   it("servicio que ya no se ofrece o cliente que no existe: no se crea", async () => {
