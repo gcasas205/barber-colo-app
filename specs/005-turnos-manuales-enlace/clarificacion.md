@@ -29,3 +29,8 @@ Revisión del borrador (2026-12-01) con las respuestas de Gonzalo. Las resolucio
    devolvérselos al desvincular.
 6. **No hay texto previo.** El plan propone uno y Gonzalo lo revisa en la validación.
 7. **Siempre**, abajo y discreta, sin obligar.
+
+Dos reglas que surgieron al resolver 4 y 5, propuestas en la revisión y aprobadas por Gonzalo (2026-12-01):
+
+- Al vincular, el enlace del turno manual deja de servir (el turno pasa a verse en la app).
+- Al desvincular, los turnos futuros manuales reciben un enlace **nuevo**; el viejo no se reactiva.
