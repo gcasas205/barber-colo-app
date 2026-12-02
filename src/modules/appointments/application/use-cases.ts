@@ -1,7 +1,8 @@
 import type { Actor } from "@/modules/identity";
-import { dayStarts, type Interval } from "@/modules/schedule";
+import { dayStarts } from "@/modules/schedule";
 import { addDays, compareLocalDate, err, instantAt, localDateOf, ok, type LocalDate, type Result } from "@/shared/kernel";
 import { changeTiming, customerCanReschedule, initialStatus, isUpcoming, validateBarberReason } from "../domain/policy";
+import { endOf, isOffered } from "./slots";
 import type { AgendaItem, Appointment, AppointmentsDeps, AppointmentsTx, BarberNotice } from "./ports";
 
 const MINUTE = 60_000;
@@ -38,23 +39,6 @@ function viewerOf(actor: Actor): Who | null {
   return null;
 }
 
-/**
- * RF-9: ¿el servicio puede empezar en `start`? Se recalcula en el servidor con los datos de la base y el
- * mismo `dayStarts` que usa la pantalla. Para Colo (RF-25) no cuentan la anticipación mínima ni la ventana.
- */
-async function isOffered(
-  tx: AppointmentsTx,
-  q: { start: Date; serviceMinutes: number; now: Date; exclude: string | null; forBarber: boolean },
-): Promise<boolean> {
-  const date: LocalDate = localDateOf(q.start);
-  const range = { start: instantAt(date, 0), end: instantAt(addDays(date, 1), 0) };
-  const ctx = await tx.slotContext(range, q.exclude);
-  const config = q.forBarber ? { ...ctx.config, minNoticeMinutes: 0, maxAdvanceDays: 3650 } : ctx.config;
-  const starts = dayStarts({ date, ranges: ctx.ranges, config, serviceMinutes: q.serviceMinutes, occupations: ctx.occupations, now: q.now });
-  return starts.some((s) => s.start.getTime() === q.start.getTime());
-}
-
-const endOf = (start: Date, minutes: number): Interval => ({ start, end: new Date(start.getTime() + minutes * MINUTE) });
 
 /** Por qué `who` no puede reservar para `target` (otra cuenta o un turno futuro), o null. Bloquea al cliente. */
 async function bookingBlock(
@@ -101,7 +85,7 @@ export async function book(
     if (!ok_) return err("SLOT_TAKEN" as const);
     const period = endOf(input.start, service.durationMinutes);
     const status = initialStatus(input.start, now);
-    const id = await tx.insert({ customerId: target, serviceId: service.id, period, status, priceCents: service.priceCents, bookedAt: now });
+    const id = await tx.insert({ customerId: target, serviceId: service.id, period, status, priceCents: service.priceCents, bookedAt: now, origin: "customer" });
     if (id === "OVERLAP") return err("SLOT_TAKEN" as const); // RF-12: la base lo frenó
     await tx.addEvent({ appointmentId: id, at: now, actor: "customer", actorUserId: who.userId, kind: "booked", from: null, to: period, late: false, reason: null });
     const name = target === who.customerId ? "" : await memberName(tx, who, target);

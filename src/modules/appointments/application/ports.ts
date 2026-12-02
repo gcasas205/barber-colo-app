@@ -39,6 +39,24 @@ export type AgendaItem = Appointment & {
   lastCustomerChangeAt: Date | null;
 };
 
+/** Spec 005, RF-5: el turno lo sacó el cliente o lo cargó Colo. */
+export type AppointmentOrigin = "customer" | "barber";
+
+/**
+ * Spec 005: el cliente del turno y a quién escribirle. `hasAccount`: titular o persona a cargo (sin enlace,
+ * RF-10). De una persona a cargo, `phone` es el del titular y `holderName` su nombre.
+ */
+export type CustomerContact = { name: string; phone: string | null; hasAccount: boolean; holderName: string | null };
+
+/**
+ * Spec 005, plan §2: arma el enlace del turno. Lo implementa el servidor con los secretos; los casos de uso no
+ * los conocen. `issue` crea uno nuevo (nonce al azar); `url` rearma el de un nonce guardado (RF-9).
+ */
+export interface LinkIssuer {
+  issue(appointmentId: string): { nonce: Uint8Array; hash: Uint8Array; url: string };
+  url(appointmentId: string, nonce: Uint8Array): string;
+}
+
 export type ServiceInfo = { id: string; name: string; durationMinutes: number; priceCents: number; active: boolean };
 
 export type AppointmentEvent = {
@@ -74,10 +92,22 @@ export interface AppointmentsTx {
   bookedBy(appointmentId: string): Promise<string | null>;
   /** Con la fila bloqueada. */
   get(id: string): Promise<Appointment | null>;
-  /** "OVERLAP" si la restricción de exclusión de la base lo frenó (RF-12). */
-  insert(a: { customerId: string; serviceId: string; period: Interval; status: ActiveStatus; priceCents: number; bookedAt: Date }): Promise<
-    string | "OVERLAP"
-  >;
+  /** "OVERLAP" si la restricción de exclusión de la base lo frenó (RF-12). Spec 005: `origin` = quién lo cargó. */
+  insert(a: {
+    customerId: string;
+    serviceId: string;
+    period: Interval;
+    status: ActiveStatus;
+    priceCents: number;
+    bookedAt: Date;
+    origin: AppointmentOrigin;
+  }): Promise<string | "OVERLAP">;
+  /** Spec 005, RF-5: guarda el nonce y el hash del enlace (nunca el token). */
+  setLink(id: string, link: { nonce: Uint8Array; hash: Uint8Array }): Promise<void>;
+  /** Spec 005, RF-9: el nonce del enlace vigente, para rearmar el mismo enlace; null si no tiene. */
+  linkNonce(id: string): Promise<Uint8Array | null>;
+  /** Spec 005, RF-8 y RF-10: a quién se le escribe por WhatsApp por un turno de este cliente. */
+  contactFor(customerId: string): Promise<CustomerContact | null>;
   move(id: string, period: Interval, status: ActiveStatus, customerReschedules: number): Promise<"ok" | "OVERLAP">;
   setStatus(id: string, status: AppointmentStatus): Promise<void>;
   addEvent(e: AppointmentEvent): Promise<void>;

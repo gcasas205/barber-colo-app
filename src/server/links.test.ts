@@ -1,0 +1,27 @@
+import { describe, expect, it, vi } from "vitest";
+import { linkToken, linkTokenHash } from "@/shared/security/link-token";
+
+vi.mock("server-only", () => ({}));
+const { linkIssuer } = await import("./links");
+
+const env = { LINK_TOKEN_SECRET: "s".repeat(32), LINK_HASH_PEPPER: "p".repeat(32) };
+const ID = "11111111-1111-4111-8111-111111111111";
+
+describe("linkIssuer (spec 005, plan §2)", () => {
+  it("el enlace lleva el token después de #; la base recibe el nonce y el hash del token, nunca el token", () => {
+    const links = linkIssuer("https://colo.app", env);
+    const { nonce, hash, url } = links.issue(ID);
+    const token = linkToken(env.LINK_TOKEN_SECRET, ID, nonce);
+    expect(url).toBe(`https://colo.app/t#${token}`);
+    expect(hash).toEqual(linkTokenHash(env.LINK_HASH_PEPPER, token));
+    expect(nonce).toHaveLength(16);
+  });
+
+  it("RF-9: con el nonce guardado se rearma el mismo enlace; cada enlace nuevo es distinto", () => {
+    const links = linkIssuer("https://colo.app/", env);
+    const first = links.issue(ID);
+    expect(links.url(ID, first.nonce)).toBe(first.url);
+    expect(links.issue(ID).url).not.toBe(first.url);
+    expect(first.url.startsWith("https://colo.app/t#")).toBe(true); // sin doble barra
+  });
+});

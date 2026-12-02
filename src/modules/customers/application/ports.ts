@@ -17,6 +17,22 @@ export type CustomerRow = {
 export type CustomerListItem = Pick<CustomerRow, "id" | "role" | "fullName" | "phone" | "nickname" | "isDemo" | "createdAt">;
 export type ListCursor = { createdAt: Date; id: string };
 
+/**
+ * Spec 005, RF-2: un cliente que encuentra Colo al cargar un turno. De una persona a cargo, `phone` es el del
+ * titular y `holderName` su nombre (para reconocerla).
+ */
+export type CustomerMatch = {
+  id: string;
+  kind: CustomerRow["role"];
+  name: string;
+  nickname: string | null;
+  phone: PhoneE164 | null;
+  holderName: string | null;
+};
+
+/** Spec 005: qué buscar. `name` ya sin tildes ni mayúsculas; `digits`, parte del celular. */
+export type CustomerQuery = { name: string | null; digits: string | null };
+
 /** Operaciones de clientes dentro de una transacción. */
 export interface CustomersTx {
   /** Dueño activo del teléfono, con la fila bloqueada hasta el final de la transacción. */
@@ -49,6 +65,10 @@ export interface CustomersTx {
    * tiene una sola conexión (ADR-02): pedir otra desde adentro se traba.
    */
   hasUpcomingAppointment(customerId: string, now: Date): Promise<boolean>;
+  /** Spec 005, RF-2: clientes activos (titulares, personas a cargo y sin cuenta), por nombre o celular. */
+  searchCustomers(query: CustomerQuery, limit: number): Promise<CustomerMatch[]>;
+  /** Spec 005, RF-3: cliente sin cuenta cargado por Colo (`guest` con `registered_by = 'barber'`). */
+  createManualCustomer(c: { fullName: string; phone: PhoneE164; isDemo: boolean }): Promise<string>;
 }
 
 export interface CustomersStore {

@@ -158,6 +158,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
               status: a.status,
               price_cents: a.priceCents,
               booked_at: a.bookedAt,
+              origin: a.origin,
             })
             .returning("id")
             .executeTakeFirstOrThrow();
@@ -165,6 +166,42 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         },
         (e) => (isOverlap(e) ? ("OVERLAP" as const) : undefined),
       );
+    },
+
+    async setLink(id, link) {
+      await db
+        .updateTable("app.appointments")
+        .set({ link_nonce: Buffer.from(link.nonce), link_token_hash: Buffer.from(link.hash), updated_at: new Date() })
+        .where("id", "=", id)
+        .execute();
+    },
+
+    async linkNonce(id) {
+      if (!isUuid(id)) return null;
+      const r = await db.selectFrom("app.appointments").select("link_nonce").where("id", "=", id).executeTakeFirst();
+      return r?.link_nonce ? new Uint8Array(r.link_nonce) : null;
+    },
+
+    /** Spec 005: de una persona a cargo, el celular y el nombre de su titular (la misma cuenta). */
+    async contactFor(customerId) {
+      if (!isUuid(customerId)) return null;
+      const r = await db
+        .selectFrom("app.customers as c")
+        .leftJoin("app.customers as h", (j) =>
+          j.onRef("h.account_user_id", "=", "c.account_user_id").on("h.role", "=", "holder").on("c.role", "=", "dependent"),
+        )
+        .select(["c.full_name", "c.phone_e164", "c.role", "h.full_name as holder_name", "h.phone_e164 as holder_phone"])
+        .where("c.id", "=", customerId)
+        .where("c.anonymized_at", "is", null)
+        .executeTakeFirst();
+      if (!r) return null;
+      const dependent = r.role === "dependent";
+      return {
+        name: r.full_name,
+        phone: dependent ? r.holder_phone : r.phone_e164,
+        hasAccount: r.role !== "guest",
+        holderName: dependent ? r.holder_name : null,
+      };
     },
 
     async move(id, period, status, customerReschedules) {

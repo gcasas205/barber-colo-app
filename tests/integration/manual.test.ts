@@ -1,0 +1,119 @@
+import type { Client } from "pg";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { book, bookByBarber, shareFor } from "@/modules/appointments";
+import { createManualCustomer, searchCustomers } from "@/modules/customers";
+import { createCustomersStore } from "@/modules/customers/infrastructure/customers-store";
+import type { Actor } from "@/modules/identity";
+import { appointmentsDeps } from "@/server/appointments";
+import { createDatabase, type Database } from "@/shared/db/client";
+import { linkTokenHash } from "@/shared/security/link-token";
+import { connect, createAuthUser, TEST_DATABASE_URL } from "./db";
+
+vi.mock("server-only", () => ({}));
+const { linkIssuer } = await import("@/server/links");
+
+// Spec 005, T4: Colo carga turnos contra la base real, como `app_server`.
+const APP_URL = TEST_DATABASE_URL.replace("postgres:postgres@", "app_server:local-test-only@");
+const DAY = "2026-11-26";
+const at = (hhmm: string) => new Date(`${DAY}T${hhmm}:00-03:00`);
+const now = at("08:00");
+const env = { LINK_TOKEN_SECRET: "s".repeat(32), LINK_HASH_PEPPER: "p".repeat(32) };
+const links = linkIssuer("https://colo.test", env);
+const RUN = String(Date.now()).slice(-4);
+/** Celular único por corrida (los clientes quedan en la base). */
+const phone = (n: number) => `+5491171${RUN}${String(n).padStart(2, "0")}`;
+
+let admin: Client;
+let db: Database;
+let other: Database;
+let colo: Extract<Actor, { kind: "barber" }>;
+let holder: { userId: string; customerId: string };
+
+/** Borra los turnos del día de prueba (y su historial). */
+async function clean() {
+  const day = "lower(period) >= $1::timestamptz and lower(period) < $1::timestamptz + interval '1 day'";
+  await admin.query(`delete from app.appointment_events where appointment_id in (select id from app.appointments where ${day})`, [`${DAY}T00:00-03:00`]);
+  await admin.query(`delete from app.appointments where ${day}`, [`${DAY}T00:00-03:00`]);
+}
+
+beforeAll(async () => {
+  admin = await connect();
+  await admin.query("alter role app_server password 'local-test-only'");
+  db = createDatabase(APP_URL);
+  other = createDatabase(APP_URL);
+  colo = { kind: "barber", userId: await createAuthUser(admin, { email: `colo-m-${RUN}@example.com` }), demo: false };
+  const userId = await createAuthUser(admin, { email: `titular-m-${RUN}@example.com` });
+  const { rows } = await admin.query(
+    "insert into app.customers (role, account_user_id, full_name, phone_e164) values ('holder', $1, 'Lucía Peña', $2) returning id",
+    [userId, phone(1)],
+  );
+  holder = { userId, customerId: rows[0].id };
+});
+beforeEach(clean);
+afterAll(async () => {
+  await clean();
+  await db.destroy();
+  await other.destroy();
+  await admin.end();
+});
+
+async function manualCustomer(name: string, n: number): Promise<string> {
+  const r = await createManualCustomer({ store: createCustomersStore(db) }, colo, { name, phone: phone(n) });
+  if (!r.ok) throw new Error(JSON.stringify(r.error));
+  return r.value.id;
+}
+
+describe("Colo carga turnos contra la base (spec 005)", () => {
+  it("RF-3 y caso 1: el cliente queda sin cuenta y cargado por Colo; con un celular ocupado, devuelve el que existe", async () => {
+    const id = await manualCustomer("Juan Gómez", 2);
+    const { rows } = await admin.query("select role, registered_by, is_demo from app.customers where id = $1", [id]);
+    expect(rows[0]).toEqual({ role: "guest", registered_by: "barber", is_demo: false });
+    const again = await createManualCustomer({ store: createCustomersStore(db) }, colo, { name: "Otro", phone: phone(1) });
+    expect(again).toMatchObject({ ok: false, error: { existing: { id: holder.customerId, kind: "holder" } } });
+  });
+
+  it("RF-2: busca por nombre sin tildes y por parte del celular", async () => {
+    const id = await manualCustomer("Álvaro Núñez", 3);
+    const store = { store: createCustomersStore(db) };
+    expect((await searchCustomers(store, colo, "alvaro nun")).map((c) => c.id)).toContain(id);
+    expect((await searchCustomers(store, colo, `${RUN}03`)).map((c) => c.id)).toEqual([id]);
+  });
+
+  it("RF-5: guarda origen, evento de Colo y el hash del token del enlace; RF-9 rearma el mismo enlace", async () => {
+    const juan = await manualCustomer("Juan Pérez", 4);
+    const r = await bookByBarber(appointmentsDeps(db), colo, { customerId: juan, serviceId: await corte(), start: at("16:00") }, now, links);
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    const id = r.value.appointment.id;
+    const { rows } = await admin.query("select origin, link_nonce, link_token_hash from app.appointments where id = $1", [id]);
+    const token = r.value.share.text.split("/t#")[1]!;
+    expect(rows[0].origin).toBe("barber");
+    expect(new Uint8Array(rows[0].link_token_hash)).toEqual(linkTokenHash(env.LINK_HASH_PEPPER, token));
+    const events = await admin.query("select actor, actor_user_id from app.appointment_events where appointment_id = $1", [id]);
+    expect(events.rows).toEqual([{ actor: "barber", actor_user_id: colo.userId }]);
+    expect(await shareFor(appointmentsDeps(db), colo, id, at("09:00"), links)).toEqual({ ok: true, value: r.value.share });
+  });
+
+  it("caso 12: para el titular, sin enlace en la base", async () => {
+    const r = await bookByBarber(appointmentsDeps(db), colo, { customerId: holder.customerId, serviceId: await corte(), start: at("16:00") }, now, links);
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    const { rows } = await admin.query("select link_nonce from app.appointments where id = $1", [r.value.appointment.id]);
+    expect(rows[0].link_nonce).toBeNull();
+    expect(r.value.share).toEqual({ phone: phone(1), text: expect.stringMatching(/^Hola Lucía! .*\nLo ves en la app\.$/) });
+  });
+
+  it("caso 2: Colo carga y un cliente reserva el mismo horario a la vez: queda uno solo", async () => {
+    const juan = await manualCustomer("Juan Ruiz", 5);
+    const titular: Actor = { kind: "customer", userId: holder.userId, customerId: holder.customerId, profileComplete: true, demo: false };
+    const service = await corte();
+    const both = await Promise.all([
+      bookByBarber(appointmentsDeps(db), colo, { customerId: juan, serviceId: service, start: at("17:00") }, now, links),
+      book(appointmentsDeps(other), titular, { serviceId: service, start: at("17:00") }, now),
+    ]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    expect(both.find((r) => !r.ok)).toMatchObject({ ok: false, error: "SLOT_TAKEN" });
+  });
+});
+
+async function corte(): Promise<string> {
+  return (await admin.query("select id::text from app.services where name = 'Corte'")).rows[0].id;
+}

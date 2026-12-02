@@ -1,10 +1,10 @@
 import type { DemoKind } from "@/modules/identity";
-import type { CustomerRow, CustomersStore, CustomersTx, ListCursor } from "./ports";
+import type { CustomerMatch, CustomerRow, CustomersStore, CustomersTx, ListCursor } from "./ports";
 import { PhoneConflictError } from "./ports";
 
 /** Implementación en memoria para los tests de los casos de uso. Imita las reglas de la base. */
 export function memoryStore() {
-  const customers = new Map<string, CustomerRow & { linkedTo: string | null; anonymized?: boolean }>();
+  const customers = new Map<string, CustomerRow & { linkedTo: string | null; anonymized?: boolean; registeredBy?: "self" | "barber" }>();
   const devices = new Map<string, string>();
   const demo = new Map<string, { kind: DemoKind; customerId: string | null }>();
   const attempts: { ipHash: string; at: Date }[] = [];
@@ -15,6 +15,13 @@ export function memoryStore() {
   const nextId = () => `c${++seq}`;
 
   const active = () => [...customers.values()].filter((c) => !c.linkedTo && !c.anonymized);
+  /** Como la base: sin tildes ni mayúsculas. */
+  const key = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const holderOf = (c: CustomerRow) => (c.role === "dependent" ? active().find((h) => h.role === "holder" && h.accountUserId === c.accountUserId) ?? null : null);
+  const toMatch = (c: CustomerRow): CustomerMatch => {
+    const holder = holderOf(c);
+    return { id: c.id, kind: c.role, name: c.fullName, nickname: c.nickname, phone: holder ? holder.phone : c.phone, holderName: holder?.fullName ?? null };
+  };
   const tx: CustomersTx = {
     lockPhoneOwner: async (phone) => active().find((c) => c.phone === phone) ?? null,
     getCustomer: async (id) => customers.get(id) ?? null,
@@ -62,6 +69,17 @@ export function memoryStore() {
     updateDependent: async (id, d) => void Object.assign(customers.get(id)!, { fullName: d.fullName, birthday: d.birthday }),
     lockDependent: async (account, id) => active().find((c) => c.id === id && c.role === "dependent" && c.accountUserId === account) ?? null,
     hasUpcomingAppointment: async (id) => upcoming.has(id),
+    searchCustomers: async (q, limit) =>
+      active()
+        .map(toMatch)
+        .filter((c) => (q.name ? key(c.name).includes(q.name) : (c.phone ?? "").includes(q.digits ?? "\u0000")))
+        .slice(0, limit),
+    createManualCustomer: async ({ fullName, phone, isDemo }) => {
+      if (active().some((c) => c.phone === phone)) throw new PhoneConflictError();
+      const id = nextId();
+      customers.set(id, { id, role: "guest", accountUserId: null, fullName, phone, birthday: null, nickname: null, isDemo, createdAt: new Date(clock++), linkedTo: null, registeredBy: "barber" });
+      return id;
+    },
     anonymize: async (id) => void Object.assign(customers.get(id)!, { anonymized: true, fullName: "Cliente dado de baja", birthday: null, nickname: null }),
   };
   const store: CustomersStore = { transaction: (fn) => fn(tx) };

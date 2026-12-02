@@ -12,8 +12,13 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
 - [x] **T3. [agente] Arreglo 002 RF-17: un invitado solo ve los turnos de su dispositivo.** RF-24, caso 10
   - Hecho cuando: test en memoria e integración; e2e anteriores en verde.
   - Nota (2026-12-01): tests en memoria e integración en verde; los e2e se corren en T9 (necesitan Auth de Supabase).
-- [ ] **T4. [agente] Colo carga turnos: buscar, cliente nuevo, `bookByBarber`, `shareFor`.** RF-1 a RF-10, RF-23
+- [x] **T4. [agente] Colo carga turnos: buscar, cliente nuevo, `bookByBarber`, `shareFor`.** RF-1 a RF-10, RF-23
   - Hecho cuando: tests en memoria (casos 1, 11, 12) e integración (caso 2).
+  - Nota (2026-12-02): `customers/application/manual.ts` (`searchCustomers`, `createManualCustomer`),
+    `appointments/application/manual.ts` (`bookByBarber`, `shareFor`) y `src/server/links.ts` (`linkIssuer`). El doble
+    de Turnos pasó a `memory-deps.ts`; `isOffered` y `endOf` a `slots.ts`. CRAP < 10, sin duplicados, mutator 100%.
+    **Para revisar:** como dice el plan, la carga de Colo usa la anticipación mínima y la ventana del cliente
+    (no puede cargar un turno para dentro de 20 min).
 - [ ] **T5. [agente] Casos de uso del enlace y límite por IP.** RF-11 a RF-16, RF-24
   - Hecho cuando: tests de los casos 3 a 6 y 15.
 - [ ] **T6. [agente] Vincular y desvincular (a mano y al registrarse).** RF-18 a RF-22b

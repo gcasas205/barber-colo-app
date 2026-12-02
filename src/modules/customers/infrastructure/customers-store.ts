@@ -182,6 +182,47 @@ function tx(db: Database): CustomersTx {
         .executeTakeFirst();
       return !!r;
     },
+    async searchCustomers(q, limit) {
+      // Sin la extensión unaccent: translate saca las tildes comunes; después, minúsculas (como `searchQuery`).
+      const plain = sql<string>`lower(regexp_replace(translate(c.full_name, 'ÁÉÍÓÚÜÑÀÈÌÒÙáéíóúüñàèìòù', 'AEIOUUNAEIOUaeiouunaeiou'), '\\s+', ' ', 'g'))`;
+      let query = db
+        .selectFrom("app.customers as c")
+        .leftJoin("app.customers as h", (j) =>
+          j
+            .onRef("h.account_user_id", "=", "c.account_user_id")
+            .on("h.role", "=", "holder")
+            .on("c.role", "=", "dependent")
+            .on("h.anonymized_at", "is", null),
+        )
+        .select(["c.id", "c.role", "c.full_name", "c.nickname", "c.phone_e164", "h.full_name as holder_name", "h.phone_e164 as holder_phone"])
+        .where("c.linked_to", "is", null)
+        .where("c.anonymized_at", "is", null);
+      if (q.name) query = query.where(plain, "like", `%${q.name}%`);
+      else if (q.digits) query = query.where(sql<string>`coalesce(h.phone_e164, c.phone_e164)`, "like", `%${q.digits}%`);
+      else return [];
+      const rows = await query.orderBy("c.full_name").orderBy("c.id").limit(limit).execute();
+      return rows.map((r) => ({
+        id: r.id,
+        kind: r.role,
+        name: r.full_name,
+        nickname: r.nickname,
+        phone: (r.role === "dependent" ? r.holder_phone : r.phone_e164) as PhoneE164 | null,
+        holderName: r.role === "dependent" ? r.holder_name : null,
+      }));
+    },
+    async createManualCustomer(c) {
+      try {
+        const r = await db
+          .insertInto("app.customers")
+          .values({ role: "guest", registered_by: "barber", full_name: c.fullName, phone_e164: c.phone, is_demo: c.isDemo })
+          .returning("id")
+          .executeTakeFirstOrThrow();
+        return r.id;
+      } catch (e) {
+        if (isUniqueViolation(e)) throw new PhoneConflictError();
+        throw e;
+      }
+    },
     async anonymize(id) {
       // RNF-2 de la 004b: el historial queda, sin datos personales. "(demo)" se mantiene por el check de la base.
       await db

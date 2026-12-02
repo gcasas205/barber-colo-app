@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Actor } from "@/modules/identity";
-import type { Interval, WeeklyRange } from "@/modules/schedule";
 import { localDate } from "@/shared/kernel";
-import type { AgendaItem, Appointment, AppointmentEvent, AppointmentsDeps, ServiceInfo } from "./ports";
+import { ana, at, colo, lucas, memory, morning } from "./memory-deps";
+import type { AppointmentsDeps } from "./ports";
 import {
   barberFreeStarts,
   book,
@@ -16,102 +16,7 @@ import {
   rescheduleByCustomer,
 } from "./use-cases";
 
-const at = (hhmm: string, day = "2026-11-25") => new Date(`${day}T${hhmm}:00-03:00`);
-const ranges: WeeklyRange[] = [1, 2, 3, 4, 5, 6].flatMap((d) => [
-  { weekday: d as WeeklyRange["weekday"], opensAt: 600, closesAt: 780 },
-  { weekday: d as WeeklyRange["weekday"], opensAt: 840, closesAt: 1200 },
-]);
-const services: ServiceInfo[] = [
-  { id: "1", name: "Corte", durationMinutes: 30, priceCents: 1_800_000, active: true },
-  { id: "3", name: "Claritos", durationMinutes: 120, priceCents: 7_000_000, active: true },
-  { id: "9", name: "Viejo", durationMinutes: 30, priceCents: 100, active: false },
-];
-
-const overlaps = (a: Interval, b: Interval) => a.start < b.end && b.start < a.end;
-
-/** Turnos en memoria, con la misma garantía que la restricción de exclusión de la base. */
-function memory() {
-  const state = {
-    appts: [] as Appointment[],
-    events: [] as (AppointmentEvent & { id: string; seen?: Date })[],
-    blocks: [] as Interval[],
-    seen: new Map<string, Map<string, Date>>(),
-    customers: new Map([
-      ["c1", { name: "Lucas", nickname: "el de la moto", phone: "+5491138163491", isGuest: false, holderName: null as string | null, account: "u1" as string | null }],
-      ["c2", { name: "Ana", nickname: null, phone: "+5491100000000", isGuest: true, holderName: null as string | null, account: null as string | null }],
-      // Spec 004b: Tomi, a cargo de Lucas (cuenta u1); Juana, de otra cuenta.
-      ["c3", { name: "Tomi", nickname: null, phone: null as string | null, isGuest: false, holderName: "Lucas" as string | null, account: "u1" as string | null }],
-      ["c4", { name: "Juana", nickname: null, phone: null as string | null, isGuest: false, holderName: "Otro" as string | null, account: "u9" as string | null }],
-    ]),
-    config: { stepMinutes: 15, minNoticeMinutes: 30, maxAdvanceDays: 30 },
-  };
-  const active = (a: Appointment) => a.status === "reserved" || a.status === "confirmed";
-  const bookedBy = (id: string) => state.events.find((e) => e.appointmentId === id && e.kind === "booked" && e.actor === "customer")?.actorUserId ?? null;
-  const deps: AppointmentsDeps = {
-    transaction: (fn) =>
-      fn({
-        lockScheduleShared: async () => {},
-        lockCustomer: async (id) => state.customers.has(id),
-        slotContext: async (range, exclude) => ({
-          ranges,
-          config: state.config,
-          occupations: [...state.blocks, ...state.appts.filter((a) => active(a) && a.id !== exclude)].filter((o) => overlaps(o, range)),
-        }),
-        service: async (id) => services.find((s) => s.id === id) ?? null,
-        upcomingFor: async (c, now, by) =>
-          state.appts.find((a) => a.customerId === c && active(a) && a.end > now && (!by || bookedBy(a.id) === by)) ?? null,
-        bookedBy: async (id) => bookedBy(id),
-        get: async (id) => {
-          const a = state.appts.find((x) => x.id === id);
-          return a ? { ...a } : null;
-        },
-        insert: async (a) => {
-          if (state.appts.some((x) => active(x) && overlaps(x, a.period))) return "OVERLAP";
-          const id = `a${state.appts.length + 1}`;
-          const s = services.find((x) => x.id === a.serviceId)!;
-          state.appts.push({ id, customerId: a.customerId, customerName: state.customers.get(a.customerId)!.name, serviceId: a.serviceId, serviceName: s.name, ...a.period, status: a.status, priceCents: a.priceCents, customerReschedules: 0, bookedAt: a.bookedAt });
-          return id;
-        },
-        move: async (id, period, status, n) => {
-          if (state.appts.some((x) => x.id !== id && active(x) && overlaps(x, period))) return "OVERLAP";
-          Object.assign(state.appts.find((x) => x.id === id)!, { ...period, status, customerReschedules: n });
-          return "ok";
-        },
-        setStatus: async (id, status) => void (state.appts.find((x) => x.id === id)!.status = status),
-        addEvent: async (e) => void state.events.push({ ...e, id: String(state.events.length + 1) }),
-        unseenBarberNotice: async (ids, by) => {
-          const e = [...state.events]
-            .reverse()
-            .find((x) => x.actor === "barber" && !x.seen && ids.includes(state.appts.find((a) => a.id === x.appointmentId)!.customerId) && (!by || bookedBy(x.appointmentId) === by));
-          if (!e || e.kind === "booked") return null;
-          const a = state.appts.find((x) => x.id === e.appointmentId)!;
-          return { eventId: e.id, customerId: a.customerId, customerName: a.customerName, kind: e.kind, serviceName: a.serviceName, fromStart: e.from!.start, toStart: e.to?.start ?? null, reason: e.reason! };
-        },
-        accountMembers: async (account) =>
-          [...state.customers.entries()].filter(([, c]) => c.account === account).map(([id, c]) => ({ customerId: id, name: c.name, isHolder: !c.holderName })),
-        markNoticeSeen: async (id, _c, when) => void (state.events.find((e) => e.id === id)!.seen = when),
-        agenda: async (range) =>
-          state.appts
-            .filter((a) => overlaps(a, range))
-            .map((a): AgendaItem => {
-              const last = [...state.events].reverse().find((e) => e.appointmentId === a.id && e.actor === "customer" && e.kind !== "cancelled");
-              const { name, nickname, phone, isGuest, holderName } = state.customers.get(a.customerId)!;
-              const holderPhone = holderName ? [...state.customers.values()].find((c) => c.name === holderName)?.phone ?? null : null;
-              return { ...a, customer: { name, nickname, phone: phone ?? holderPhone, isGuest, holderName }, lastCustomerChangeAt: last?.at ?? null };
-            }),
-        agendaSeen: async (u) => new Map(state.seen.get(u) ?? []) as never,
-        setAgendaSeen: async (u, day, when) => void state.seen.set(u, new Map(state.seen.get(u) ?? []).set(day, when)),
-      }),
-  };
-  return { state, deps };
-}
-
-const lucas: Actor = { kind: "customer", userId: "u1", customerId: "c1", profileComplete: true, demo: true };
-const ana: Actor = { kind: "guest", userId: "g1", customerId: "c2" };
-const colo: Actor = { kind: "barber", userId: "colo", demo: true };
-const morning = at("08:00");
-
-async function booked(m = memory(), actor = lucas, start = at("16:00"), serviceId = "1", now = morning) {
+async function booked(m = memory(), actor: Actor = lucas, start = at("16:00"), serviceId = "1", now = morning) {
   const r = await book(m.deps, actor, { serviceId, start }, now);
   if (!r.ok) throw new Error(JSON.stringify(r.error));
   return { ...m, appt: r.value };
