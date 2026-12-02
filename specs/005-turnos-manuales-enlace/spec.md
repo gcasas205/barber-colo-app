@@ -1,6 +1,6 @@
 # Spec 005 — Turnos manuales, enlace secreto y vinculación
 
-Estado: clarificada (2026-12-01, ver `clarificacion.md`); falta el plan
+Estado: clarificada (2026-12-01, ver `clarificacion.md`); plan aprobado
 
 Origen: `docs/analisis.md` (RN-25 a RN-27, RN-34, RF-14 a RF-18, RNF-06, RNF-07, D-07, D-19),
 `docs/casos-de-uso.md` (CU-09, CU-15, CU-21), `docs/dominio.md` (P-08, P-14, P-16, I-10, I-11),
@@ -60,7 +60,7 @@ crear cuenta. Si más adelante ese cliente se registra, Colo puede **vincular** 
 - RF-17. EL SISTEMA muestra siempre en la página, abajo y discreta, una invitación opcional a crear cuenta.
 
 **Vincular cliente (CU-21, RF-18 del análisis)**
-- RF-18. CUANDO un cliente con cuenta completa su perfil con un celular que coincide con el de un cliente manual activo, EL SISTEMA le propone al barbero vincularlos (no vincula solo).
+- RF-18. CUANDO un cliente con cuenta completa su perfil con un celular que coincide con el de un cliente manual activo, EL SISTEMA los vincula (como la 002, RF-12) y le muestra al barbero un aviso "<nombre> creó su cuenta y quedó vinculado" con la opción de desvincular (RF-22b). *(Cambio aprobado el 2026-12-01: el celular es único entre clientes no vinculados (I-10), así que esperar a Colo dejaba al cliente sin poder guardar su número.)*
 - RF-19. EL SISTEMA permite además al barbero vincular a mano un cliente manual con un titular o con una persona a cargo (P-16), buscándolos por nombre o celular.
 - RF-20. CUANDO el barbero vincula, EL SISTEMA marca el cliente manual como vinculado; sus turnos pasados y futuros pasan a contar para el cliente de la cuenta, y el celular deja de ocupar el índice único.
 - RF-21. SI el cliente manual ya está vinculado, o se intenta vincular un cliente consigo mismo, ENTONCES EL SISTEMA no cambia nada (I-11).
@@ -86,7 +86,7 @@ crear cuenta. Si más adelante ese cliente se registra, Colo puede **vincular** 
 4. El cliente reprograma desde el enlace dos veces; la tercera no se ofrece. El enlace sigue siendo el mismo.
 5. Un token inventado, uno de un turno cancelado y uno de un turno pasado dan la misma página, sin datos.
 6. Muchos tokens al azar desde una IP: después de N fallos, se rechazan sin consultar la base.
-7. Un cliente manual se registra con su celular: Colo ve la propuesta de vincular; hasta que acepta, siguen separados.
+7. Un cliente manual se registra con su celular: quedan vinculados en el acto y Colo ve el aviso con "Desvincular"; el enlace del turno manual deja de servir.
 8. Colo vincula al chico cargado a mano como persona a cargo de su padre (P-16).
 9. Intentar vincular un cliente ya vinculado: no cambia nada.
 10. Un cliente invitado (sesión anónima, spec 002) no puede usar el enlace de otro para ver sus datos fuera de ese turno.

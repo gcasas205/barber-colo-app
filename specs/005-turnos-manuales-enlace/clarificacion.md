@@ -34,3 +34,10 @@ Dos reglas que surgieron al resolver 4 y 5, propuestas en la revisión y aprobad
 
 - Al vincular, el enlace del turno manual deja de servir (el turno pasa a verse en la app).
 - Al desvincular, los turnos futuros manuales reciben un enlace **nuevo**; el viejo no se reactiva.
+
+## Cambio durante el plan (2026-12-01)
+
+8. **Vincular al registrarse (RF-18).** El celular es único entre clientes activos no vinculados (I-10): si
+   el sistema esperaba a que Colo aprobara, el cliente no podía guardar su número al crear la cuenta.
+   **Decisión de Gonzalo:** se vinculan solos, igual que un invitado en la 002 (RF-12), y Colo ve un aviso
+   con "Desvincular". Cambian RF-18 y el caso límite 7.
