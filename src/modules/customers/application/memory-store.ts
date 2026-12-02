@@ -1,5 +1,5 @@
 import type { DemoKind } from "@/modules/identity";
-import type { CustomerMatch, CustomerRow, CustomersStore, CustomersTx, ListCursor } from "./ports";
+import type { CustomerMatch, CustomerRow, CustomersStore, CustomersTx, Linking, ListCursor } from "./ports";
 import { PhoneConflictError } from "./ports";
 
 /** Implementación en memoria para los tests de los casos de uso. Imita las reglas de la base. */
@@ -10,6 +10,9 @@ export function memoryStore() {
   const attempts: { ipHash: string; at: Date }[] = [];
   const phoneChanges: { customerId: string; oldPhone: string | null; newPhone: string; changedBy: string }[] = [];
   const upcoming = new Set<string>(); // ids con turno futuro (lo arma el test)
+  /** Spec 005: turnos (solo lo que mira Clientes) y vinculaciones. */
+  const appts = new Map<string, { customerId: string; active: boolean; end: Date; link: string | null }>();
+  const linkings: (Linking & { at: Date; by: "system" | "barber"; closedAt: Date | null; seenAt: Date | null })[] = [];
   let seq = 0;
   let clock = Date.parse("2026-11-21T12:00:00Z");
   const nextId = () => `c${++seq}`;
@@ -80,8 +83,35 @@ export function memoryStore() {
       customers.set(id, { id, role: "guest", accountUserId: null, fullName, phone, birthday: null, nickname: null, isDemo, createdAt: new Date(clock++), linkedTo: null, registeredBy: "barber" });
       return id;
     },
+    lockCustomers: async (ids) => [...ids].sort().flatMap((id) => (customers.has(id) && !customers.get(id)!.anonymized ? [customers.get(id)!] : [])),
+    moveAppointments: async (from, to) => {
+      const moved = [...appts].filter(([, a]) => a.customerId === from).map(([id]) => id);
+      for (const id of moved) Object.assign(appts.get(id)!, { customerId: to, link: null });
+      return moved;
+    },
+    moveAppointmentsBack: async (ids, from, to) => {
+      for (const id of ids) if (appts.get(id)?.customerId === from) appts.get(id)!.customerId = to;
+    },
+    reissueLinks: async (customerId, now, newLink) => {
+      for (const [id, a] of appts) if (a.customerId === customerId && a.active && a.end > now) a.link = Buffer.from(newLink(id).hash).toString("hex");
+    },
+    unlinkCustomer: async (id) => {
+      const c = customers.get(id)!;
+      if (active().some((o) => o.id !== id && o.phone && o.phone === c.phone)) throw new PhoneConflictError();
+      c.linkedTo = null;
+    },
+    recordLinking: async (l) =>
+      void linkings.push({ id: `l${linkings.length + 1}`, manualId: l.manualId, targetId: l.targetId, movedAppointmentIds: l.movedAppointmentIds, at: l.at, by: l.by, closedAt: null, seenAt: null }),
+    openLinkingOf: async (manualId) => linkings.find((l) => l.manualId === manualId && !l.closedAt) ?? null,
+    closeLinking: async (id, at) => void (linkings.find((l) => l.id === id)!.closedAt = at),
+    unseenLinkNotices: async () =>
+      linkings
+        .filter((l) => l.by === "system" && !l.closedAt && !l.seenAt)
+        .reverse()
+        .map((l) => ({ id: l.id, manualName: customers.get(l.manualId)!.fullName, targetName: customers.get(l.targetId)!.fullName, linkedAt: l.at })),
+    markLinkNoticeSeen: async (id, at) => void (linkings.find((l) => l.id === id)!.seenAt = at),
     anonymize: async (id) => void Object.assign(customers.get(id)!, { anonymized: true, fullName: "Cliente dado de baja", birthday: null, nickname: null }),
   };
   const store: CustomersStore = { transaction: (fn) => fn(tx) };
-  return { store, customers, devices, demo, attempts, phoneChanges, tx, upcoming };
+  return { store, customers, devices, demo, attempts, phoneChanges, tx, upcoming, appts, linkings };
 }

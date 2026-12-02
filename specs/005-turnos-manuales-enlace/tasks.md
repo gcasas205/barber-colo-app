@@ -27,8 +27,13 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
     `at > ahora − 10 min`. Mutator 100% en `link.ts`, `changes.ts` y `slots.ts`.
     **Cambio (2026-12-02, Gonzalo):** si Colo cancela, el enlace muestra el turno cancelado con el motivo hasta
     la hora de fin (clarificación 10).
-- [ ] **T6. [agente] Vincular y desvincular (a mano y al registrarse).** RF-18 a RF-22b
+- [x] **T6. [agente] Vincular y desvincular (a mano y al registrarse).** RF-18 a RF-22b
   - Hecho cuando: tests de los casos 7, 8, 9, 13 y 14, en memoria e integración.
+  - Nota (2026-12-02): `customers/application/linking.ts` (`linkCustomers`, `unlinkCustomer`, `listLinkNotices`,
+    `dismissLinkNotice`); `applyProfile` vincula con `linkInTx` (sistema). `saveProfile` y `saveContact` reciben
+    `now` (opcional). Clientes mueve los turnos en la misma transacción (plan §4). `demo:purge` ahora deshace las
+    vinculaciones con clientes de prueba (devuelve los turnos movidos) y las borra: si no, el borrado fallaba por
+    la clave foránea. Los tests que borran todos los clientes borran antes `customer_links`.
 - [ ] **T7. [agente] Agenda: "Cargar turno" y "Enviar por WhatsApp".** RF-1 a RF-10
   - Hecho cuando: tests de componentes y capturas en 360 px.
 - [ ] **T8. [agente] Página `/t` del enlace.** RF-11 a RF-17, RNF-1, RNF-2

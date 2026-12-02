@@ -1,7 +1,7 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { book, bookByBarber, cancelByBarber, cancelByLink, openLink, rescheduleByBarber, rescheduleByLink, shareFor } from "@/modules/appointments";
-import { createManualCustomer, searchCustomers } from "@/modules/customers";
+import { createManualCustomer, linkCustomers, listLinkNotices, saveProfile, searchCustomers, unlinkCustomer } from "@/modules/customers";
 import { createCustomersStore } from "@/modules/customers/infrastructure/customers-store";
 import type { Actor } from "@/modules/identity";
 import { appointmentsDeps } from "@/server/appointments";
@@ -52,6 +52,8 @@ beforeAll(async () => {
 beforeEach(clean);
 afterAll(async () => {
   await clean();
+  // Las vinculaciones apuntan a clientes: sin borrarlas, el borrado general de clientes de otros tests falla.
+  await admin.query("delete from app.customer_links");
   await db.destroy();
   await other.destroy();
   await admin.end();
@@ -158,6 +160,65 @@ describe("el enlace contra la base (spec 005, T5)", () => {
     expect(rows[0].n).toBe(20);
     expect(await openLink(appointmentsDeps(db), links, req, at("09:01"))).toEqual({ ok: false, error: "INVALID" });
     await admin.query("delete from app.link_attempts where ip_hash = $1", [ipHash]);
+  });
+});
+
+describe("vincular y desvincular contra la base (spec 005, T6)", () => {
+  const newLink = (id: string) => links.issue(id);
+
+  async function withAppointment(name: string, n: number) {
+    const manual = await manualCustomer(name, n);
+    const r = await bookByBarber(appointmentsDeps(db), colo, { customerId: manual, serviceId: await corte(), start: at("16:00") }, now, links);
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    return { manual, appointmentId: r.value.appointment.id };
+  }
+  async function account(n: number, name: string) {
+    const userId = await createAuthUser(admin, { email: `cuenta-${RUN}-${n}@example.com` });
+    const { rows } = await admin.query("insert into app.customers (role, account_user_id, full_name) values ('holder', $1, $2) returning id", [userId, name]);
+    return { userId, customerId: rows[0].id as string };
+  }
+
+  it("caso 7 (RF-18): una cuenta que carga el celular del cliente sin cuenta se vincula sola, con su turno, y Colo ve el aviso", async () => {
+    const { manual, appointmentId } = await withAppointment("Juan Siete", 20);
+    const cuenta = await account(20, "Juan Cuenta");
+    const actor: Actor = { kind: "customer", userId: cuenta.userId, customerId: cuenta.customerId, profileComplete: false, demo: false };
+    expect(await saveProfile({ store: createCustomersStore(db) }, actor, { name: "Juan Siete", phone: phone(20), birthday: null }, now)).toEqual({ ok: true, value: { merged: true } });
+    const { rows } = await admin.query("select customer_id, link_token_hash from app.appointments where id = $1", [appointmentId]);
+    expect(rows[0]).toEqual({ customer_id: cuenta.customerId, link_token_hash: null });
+    const notices = await listLinkNotices({ store: createCustomersStore(db) }, colo);
+    expect(notices).toContainEqual(expect.objectContaining({ manualName: "Juan Siete", targetName: "Juan Siete" }));
+    const link = await admin.query("select linked_by, moved_appointment_ids from app.customer_links where manual_customer_id = $1", [manual]);
+    expect(link.rows).toEqual([{ linked_by: "system", moved_appointment_ids: [appointmentId] }]);
+  });
+
+  it("casos 13 y 14: Colo vincula (el enlace deja de servir) y desvincula (enlace nuevo; el viejo no vuelve)", async () => {
+    const { manual, appointmentId } = await withAppointment("Juan Trece", 21);
+    const oldToken = (await shareFor(appointmentsDeps(db), colo, appointmentId, now, links));
+    const oldReq = { token: oldToken.ok ? oldToken.value.text.split("/t#")[1]! : "", ipHash: `ip-${RUN}-21` };
+    const cuenta = await account(21, "Lucía Trece");
+    const store = { store: createCustomersStore(db), newLink };
+    expect(await linkCustomers(store, colo, manual, cuenta.customerId, now)).toEqual({ ok: true, value: undefined });
+    expect(await openLink(appointmentsDeps(db), links, oldReq, at("09:00"))).toEqual({ ok: false, error: "INVALID" });
+    expect(await unlinkCustomer(store, colo, manual, at("09:05"))).toEqual({ ok: true, value: undefined });
+    const { rows } = await admin.query("select customer_id, link_token_hash is not null as has_link from app.appointments where id = $1", [appointmentId]);
+    expect(rows[0]).toEqual({ customer_id: manual, has_link: true });
+    expect(await openLink(appointmentsDeps(db), links, oldReq, at("09:06"))).toEqual({ ok: false, error: "INVALID" });
+    const again = await shareFor(appointmentsDeps(db), colo, appointmentId, at("09:06"), links);
+    const newReq = { token: again.ok ? again.value.text.split("/t#")[1]! : "", ipHash: `ip-${RUN}-21b` };
+    expect((await openLink(appointmentsDeps(db), links, newReq, at("09:07"))).ok).toBe(true);
+  });
+
+  it("RNF-3: el mismo cliente vinculado a dos cuentas a la vez: queda una sola vinculación", async () => {
+    const manual = await manualCustomer("Juan Doble", 22);
+    const [a, b] = [await account(22, "Cuenta A"), await account(23, "Cuenta B")];
+    const both = await Promise.all([
+      linkCustomers({ store: createCustomersStore(db) }, colo, manual, a.customerId, now),
+      linkCustomers({ store: createCustomersStore(other) }, colo, manual, b.customerId, now),
+    ]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    expect(both.find((r) => !r.ok)).toEqual({ ok: false, error: "NOT_LINKABLE" });
+    const { rows } = await admin.query("select count(*)::int as n from app.customer_links where manual_customer_id = $1", [manual]);
+    expect(rows[0].n).toBe(1);
   });
 });
 

@@ -16,7 +16,8 @@ let db: Database;
 let store: ReturnType<typeof createCustomersStore>;
 
 async function clean() {
-  await admin.query(`delete from app.appointments; delete from app.agenda_views; delete from app.phone_changes; delete from app.guest_devices; delete from app.user_activity;
+  // Spec 005: las vinculaciones apuntan a clientes; van antes.
+  await admin.query(`delete from app.customer_links; delete from app.appointments; delete from app.agenda_views; delete from app.phone_changes; delete from app.guest_devices; delete from app.user_activity;
     delete from app.demo_accounts; delete from app.customers where linked_to is not null; delete from app.customers; delete from app.guest_attempts;
     delete from auth.users where email is null or email like '%@x.test'`);
 }
@@ -112,6 +113,12 @@ describe("borrado de la demo (RF-25)", () => {
   it("borra solo lo de prueba; un invitado real unido a un cliente de prueba recupera su teléfono", async () => {
     await guest("Real Uno", "1111112222");
     const realGuest = await guest("Real Dos", "1133334444");
+    // Spec 005: Real Dos tiene un turno; al unirse a la cuenta de prueba, el turno se mueve con él.
+    const turno = await admin.query(
+      `insert into app.appointments (customer_id, service_id, period, status, price_cents)
+       select $1, id, '[2026-12-20 10:00-03, 2026-12-20 10:30-03)', 'reserved', 1800000 from app.services where name = 'Corte' returning id`,
+      [realGuest.ok ? realGuest.value.customerId : ""],
+    );
     const me = await demoClient();
     await saveProfile({ store }, me, { name: "Cliente de prueba 1 (demo)", phone: "1133334444", birthday: null }); // se une Real Dos
     const colo = await createAuthUser(admin, { email: "colo@x.test" });
@@ -125,5 +132,9 @@ describe("borrado de la demo (RF-25)", () => {
       { full_name: "Real Uno", phone_e164: "+5491111112222", linked_to: null, is_demo: false },
     ]);
     expect(realGuest.ok).toBe(true);
+    // Spec 005: la vinculación con el cliente de prueba se deshace y el turno vuelve a Real Dos.
+    const real = await admin.query("select a.customer_id = c.id as back from app.appointments a, app.customers c where a.id = $1 and c.full_name = 'Real Dos'", [turno.rows[0].id]);
+    expect(real.rows).toEqual([{ back: true }]);
+    expect((await admin.query("select count(*)::int as n from app.customer_links")).rows[0].n).toBe(0);
   });
 });
