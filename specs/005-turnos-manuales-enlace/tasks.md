@@ -4,9 +4,11 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
 
 - [x] **T1. [agente] Enlace y texto de WhatsApp (funciones puras).** RF-8, RF-10, RF-14, RNF-1
   - Hecho cuando: tests de `link-token`, `linkIsValid` (casos 3, 5, 15 en las tres zonas) y `whatsappText`.
-- [ ] **T2. [agente] Migración, tipos y variables.** RF-5, RF-9, RF-15, RF-20, RF-22b
+- [x] **T2. [agente] Migración, tipos y variables.** RF-5, RF-9, RF-15, RF-20, RF-22b
   - Hecho cuando: `db reset`, `db:types`, advisors limpios, tests de grants e índice único del hash;
-    `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` en `serverEnv` y en `.env.example`.
+    `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` en `linkEnv()` y en `.env.example`.
+  - Nota (2026-12-01): migración y tests corridos contra Postgres 17 con un Supabase mínimo (sin Docker);
+    falta `npx supabase db advisors` con la base local de Supabase.
 - [ ] **T3. [agente] Arreglo 002 RF-17: un invitado solo ve los turnos de su dispositivo.** RF-24, caso 10
   - Hecho cuando: test en memoria e integración; e2e anteriores en verde.
 - [ ] **T4. [agente] Colo carga turnos: buscar, cliente nuevo, `bookByBarber`, `shareFor`.** RF-1 a RF-10, RF-23

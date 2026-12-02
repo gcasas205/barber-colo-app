@@ -48,3 +48,22 @@ export type AuthEnv = z.infer<typeof authSchema>;
 export function authEnv(source: Record<string, string | undefined> = process.env): AuthEnv {
   return parseEnv(authSchema, source);
 }
+
+/**
+ * Enlace secreto del turno (spec 005, plan §2). Aparte de serverEnv: hasta que se cargan en Vercel, el resto de
+ * la app sigue andando y solo fallan las pantallas del enlace.
+ */
+const linkSchema = z
+  .object({
+    /** Arma el token: HMAC(secreto, turno + nonce). Cambiarlo invalida todos los enlaces. */
+    LINK_TOKEN_SECRET: z.string().min(32),
+    /** Hashea el token para guardarlo y buscarlo en la base (DB-04). */
+    LINK_HASH_PEPPER: z.string().min(32),
+  })
+  .refine((v) => v.LINK_TOKEN_SECRET !== v.LINK_HASH_PEPPER, { path: ["LINK_HASH_PEPPER"], message: "distinto del secreto" });
+
+export type LinkEnv = z.infer<typeof linkSchema>;
+
+export function linkEnv(source: Record<string, string | undefined> = process.env): LinkEnv {
+  return parseEnv(linkSchema, source);
+}

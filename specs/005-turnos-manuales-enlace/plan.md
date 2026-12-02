@@ -44,8 +44,8 @@ linkTokenHash(pepper: string, token: string): Uint8Array    // HMAC-SHA256(peppe
   ruta de cada pedido.
 - La búsqueda es por hash (índice único): no hay comparación de cadenas en la app que pueda filtrar
   tiempos.
-- Variables nuevas (solo servidor): `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` (32+ caracteres cada una) en
-  `serverEnv`.
+- Variables nuevas (solo servidor): `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` (32+ caracteres cada una,
+  distintas) en `linkEnv()`, aparte de `serverEnv`: hasta que se cargan en Vercel solo falla el enlace.
 
 ## 3. Dominio de Turnos (`appointments/domain/link.ts`)
 

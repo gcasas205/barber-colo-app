@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { authEnv, serverEnv } from "./env";
+import { authEnv, linkEnv, serverEnv } from "./env";
 
 describe("serverEnv", () => {
   it("acepta una URL de Postgres", () => {
@@ -46,5 +46,23 @@ describe("authEnv", () => {
     expect(() => authEnv({ ...base, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "corta" })).toThrow(/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
     expect(() => authEnv({ ...base, IP_HASH_PEPPER: "pimienta-secreta" })).toThrow(/IP_HASH_PEPPER/);
     expect(() => authEnv({ ...base, IP_HASH_PEPPER: "pimienta-secreta" })).not.toThrow(/pimienta/);
+  });
+});
+
+describe("linkEnv (spec 005, enlace del turno)", () => {
+  const ok = { LINK_TOKEN_SECRET: "s".repeat(32), LINK_HASH_PEPPER: "p".repeat(32) };
+
+  it("exige las dos variables, de 32 caracteres o más", () => {
+    expect(linkEnv(ok)).toEqual({ LINK_TOKEN_SECRET: ok.LINK_TOKEN_SECRET, LINK_HASH_PEPPER: ok.LINK_HASH_PEPPER });
+    expect(() => linkEnv({ LINK_HASH_PEPPER: ok.LINK_HASH_PEPPER })).toThrow(/LINK_TOKEN_SECRET/);
+    expect(() => linkEnv({ ...ok, LINK_HASH_PEPPER: "corta" })).toThrow(/LINK_HASH_PEPPER/);
+  });
+
+  it("no acepta el mismo valor para las dos (si se filtra uno, no sirve para el otro)", () => {
+    expect(() => linkEnv({ LINK_TOKEN_SECRET: ok.LINK_TOKEN_SECRET, LINK_HASH_PEPPER: ok.LINK_TOKEN_SECRET })).toThrow(/LINK_HASH_PEPPER/);
+  });
+
+  it("nunca muestra los valores en el error", () => {
+    expect(() => linkEnv({ LINK_TOKEN_SECRET: "secreto-corto" })).not.toThrow(/secreto-corto/);
   });
 });
