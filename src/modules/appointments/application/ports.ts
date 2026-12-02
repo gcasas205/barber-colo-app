@@ -116,6 +116,8 @@ export interface AppointmentsTx {
   recordLinkFailure(ipHash: string, at: Date): Promise<void>;
   /** Spec 005, RF-16: la última vez que Colo movió este turno, con su motivo. */
   lastBarberMove(appointmentId: string): Promise<{ fromStart: Date; toStart: Date; reason: string } | null>;
+  /** Spec 005, RF-16: el motivo, si lo último que pasó con el turno es que Colo lo canceló; si no, null. */
+  lastBarberCancel(appointmentId: string): Promise<string | null>;
   /** Spec 005, RF-9: el nonce del enlace vigente, para rearmar el mismo enlace; null si no tiene. */
   linkNonce(id: string): Promise<Uint8Array | null>;
   /** Spec 005, RF-8 y RF-10: a quién se le escribe por WhatsApp por un turno de este cliente. */

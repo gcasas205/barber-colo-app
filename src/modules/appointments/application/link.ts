@@ -23,22 +23,35 @@ export type LinkView = {
   canReschedule: boolean;
   /** Cancelar o cambiar ahora sería tarde (menos de 4 h): la página lo advierte antes. */
   changeIsLate: boolean;
-  /** RF-16: la última vez que Colo lo movió, con su motivo. */
-  notice: { fromStart: Date; toStart: Date; reason: string } | null;
+  /** RF-16: Colo lo movió (la última vez) o lo canceló, con su motivo. */
+  notice: { kind: "rescheduled"; fromStart: Date; toStart: Date; reason: string } | { kind: "cancelled"; reason: string } | null;
 };
 
+type Found = { a: Appointment; linked: boolean } | null;
+
 /**
- * RF-14 y RF-15: el turno activo (con la fila bloqueada) del enlace, o null. Con 20 fallos en 10 minutos desde
- * esa conexión no se busca nada. Inventado, de nadie, cancelado, terminado o de un cliente vinculado: la misma
- * respuesta, y se anota el fallo.
+ * RF-15: con 20 fallos en 10 minutos desde esa conexión no se busca nada ("BLOCKED", y no se anota). Si no, el
+ * turno del token (con la fila bloqueada) o null.
  */
-async function resolve(tx: AppointmentsTx, links: LinkIssuer, req: LinkRequest, now: Date): Promise<Appointment | null> {
+async function lookup(tx: AppointmentsTx, links: LinkIssuer, req: LinkRequest, now: Date): Promise<Found | "BLOCKED"> {
   const after = new Date(now.getTime() - LINK_POLICY.windowMinutes * MINUTE);
-  if ((await tx.countLinkFailures(req.ipHash, after)) >= LINK_POLICY.failuresPerWindow) return null;
+  if ((await tx.countLinkFailures(req.ipHash, after)) >= LINK_POLICY.failuresPerWindow) return "BLOCKED";
   const hash = links.hash(req.token);
   const found = hash ? await tx.findByLinkHash(hash) : null;
   const a = found ? await tx.get(found.id) : null;
-  if (a && linkIsValid({ status: a.status, end: a.end, linked: found!.linked }, now)) return a;
+  return a ? { a, linked: found!.linked } : null;
+}
+
+/**
+ * RF-14: el turno activo del enlace, o null. Inventado, de nadie, cancelado, terminado o de un cliente vinculado:
+ * la misma respuesta, y se anota el fallo.
+ */
+const isOpen = (found: Found, now: Date) => !!found && linkIsValid({ status: found.a.status, end: found.a.end, linked: found.linked }, now);
+
+async function resolve(tx: AppointmentsTx, links: LinkIssuer, req: LinkRequest, now: Date): Promise<Appointment | null> {
+  const found = await lookup(tx, links, req, now);
+  if (found === "BLOCKED") return null;
+  if (isOpen(found, now)) return found!.a;
   await tx.recordLinkFailure(req.ipHash, now);
   return null;
 }
@@ -53,15 +66,37 @@ async function viewOf(tx: AppointmentsTx, a: Appointment, now: Date): Promise<Li
     priceCents: a.priceCents,
     canReschedule: customerCanReschedule(a, now).ok,
     changeIsLate: changeTiming(a, now) === "late",
-    notice: await tx.lastBarberMove(a.id),
+    notice: await movedNotice(tx, a.id),
   };
+}
+
+async function movedNotice(tx: AppointmentsTx, id: string): Promise<LinkView["notice"]> {
+  const moved = await tx.lastBarberMove(id);
+  return moved ? { kind: "rescheduled", ...moved } : null;
+}
+
+/**
+ * RF-16 (cambio del 2026-12-02): si Colo canceló el turno, el enlace lo dice con el motivo hasta la hora de fin,
+ * sin poder cambiarlo. Si lo canceló el cliente, el enlace ya no existe.
+ */
+async function cancelledByBarber(tx: AppointmentsTx, found: Found, now: Date): Promise<LinkView | null> {
+  if (!found || found.linked || found.a.status !== "cancelled" || now.getTime() >= found.a.end.getTime()) return null;
+  const reason = await tx.lastBarberCancel(found.a.id);
+  if (reason === null) return null;
+  const { a } = found;
+  return { firstName: firstName(a.customerName), serviceName: a.serviceName, start: a.start, end: a.end, status: a.status, priceCents: a.priceCents, canReschedule: false, changeIsLate: false, notice: { kind: "cancelled", reason } };
 }
 
 /** Spec 005, RF-11, RF-14 a RF-16: abrir el enlace. */
 export async function openLink(deps: AppointmentsDeps, links: LinkIssuer, req: LinkRequest, now: Date): Promise<Result<LinkView, "INVALID">> {
   return deps.transaction(async (tx) => {
-    const a = await resolve(tx, links, req, now);
-    return a ? ok(await viewOf(tx, a, now)) : INVALID;
+    const found = await lookup(tx, links, req, now);
+    if (found === "BLOCKED") return INVALID;
+    if (isOpen(found, now)) return ok(await viewOf(tx, found!.a, now));
+    const cancelled = await cancelledByBarber(tx, found, now);
+    if (cancelled) return ok(cancelled);
+    await tx.recordLinkFailure(req.ipHash, now);
+    return INVALID;
   });
 }
 

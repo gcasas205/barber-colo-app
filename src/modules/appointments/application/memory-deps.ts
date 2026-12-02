@@ -85,6 +85,10 @@ export function memory() {
           const e = [...state.events].reverse().find((x) => x.appointmentId === id && x.actor === "barber" && x.kind === "rescheduled");
           return e ? { fromStart: e.from!.start, toStart: e.to!.start, reason: e.reason! } : null;
         },
+        lastBarberCancel: async (id) => {
+          const e = [...state.events].reverse().find((x) => x.appointmentId === id);
+          return e && e.actor === "barber" && e.kind === "cancelled" ? e.reason : null;
+        },
         linkNonce: async (id) => state.links.get(id)?.nonce ?? null,
         contactFor: async (id) => {
           const c = state.customers.get(id);

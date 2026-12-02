@@ -217,6 +217,17 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
       return r ? { fromStart: new Date(r.from_start), toStart: new Date(r.to_start), reason: r.reason ?? "" } : null;
     },
 
+    async lastBarberCancel(appointmentId) {
+      const r = await db
+        .selectFrom("app.appointment_events")
+        .select(["actor", "kind", "reason"])
+        .where("appointment_id", "=", appointmentId)
+        .orderBy("at", "desc")
+        .orderBy("id", "desc")
+        .executeTakeFirst();
+      return r && r.actor === "barber" && r.kind === "cancelled" ? r.reason : null;
+    },
+
     async linkNonce(id) {
       if (!isUuid(id)) return null;
       const r = await db.selectFrom("app.appointments").select("link_nonce").where("id", "=", id).executeTakeFirst();

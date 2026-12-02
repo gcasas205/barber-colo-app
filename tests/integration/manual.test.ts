@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { book, bookByBarber, cancelByLink, openLink, rescheduleByBarber, rescheduleByLink, shareFor } from "@/modules/appointments";
+import { book, bookByBarber, cancelByBarber, cancelByLink, openLink, rescheduleByBarber, rescheduleByLink, shareFor } from "@/modules/appointments";
 import { createManualCustomer, searchCustomers } from "@/modules/customers";
 import { createCustomersStore } from "@/modules/customers/infrastructure/customers-store";
 import type { Actor } from "@/modules/identity";
@@ -127,6 +127,13 @@ describe("el enlace contra la base (spec 005, T5)", () => {
     expect((await rescheduleByBarber(appointmentsDeps(db), colo, id, at("17:00"), "Se me cruzó algo", at("09:00"))).ok).toBe(true);
     const r = await openLink(appointmentsDeps(db), links, req, at("09:30"));
     expect(r).toMatchObject({ ok: true, value: { firstName: "Enlace", start: at("17:00"), notice: { fromStart: at("16:00"), reason: "Se me cruzó algo" } } });
+  });
+
+  it("RF-16: si Colo lo cancela, el enlace muestra el motivo y no deja cambiarlo", async () => {
+    const { id, req } = await linked(13);
+    expect((await cancelByBarber(appointmentsDeps(db), colo, id, "Me enfermé", at("09:00"))).ok).toBe(true);
+    expect(await openLink(appointmentsDeps(db), links, req, at("09:30"))).toMatchObject({ ok: true, value: { status: "cancelled", notice: { kind: "cancelled", reason: "Me enfermé" } } });
+    expect(await cancelByLink(appointmentsDeps(db), links, req, false, at("09:31"))).toEqual({ ok: false, error: "INVALID" });
   });
 
   it("RF-12: cambia y cancela sin sesión; al cancelar se borra el enlace y deja de servir", async () => {

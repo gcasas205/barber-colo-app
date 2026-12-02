@@ -3,7 +3,7 @@ import { localDate } from "@/shared/kernel";
 import { cancelByLink, linkFreeStarts, openLink, rescheduleByLink } from "./link";
 import { bookByBarber } from "./manual";
 import { at, colo, fakeLinks, memory, morning } from "./memory-deps";
-import { rescheduleByBarber } from "./use-cases";
+import { cancelByBarber, rescheduleByBarber } from "./use-cases";
 
 // Spec 005, T5: el enlace del turno (RF-11 a RF-16, RF-24). Colo carga el turno de Ana (sin cuenta) a las 16:00.
 const IP = "ip-1";
@@ -69,7 +69,31 @@ describe("abrir el enlace (RF-11, RF-14)", () => {
     const { m, req, id } = await loaded();
     expect((await rescheduleByBarber(m.deps, colo, id, at("17:00"), "Se me cruzó algo", at("09:00"))).ok).toBe(true);
     const r = await openLink(m.deps, fakeLinks, req, at("09:30"));
-    expect(r.ok && r.value).toMatchObject({ start: at("17:00"), notice: { fromStart: at("16:00"), toStart: at("17:00"), reason: "Se me cruzó algo" } });
+    expect(r.ok && r.value).toMatchObject({ start: at("17:00"), notice: { kind: "rescheduled", fromStart: at("16:00"), toStart: at("17:00"), reason: "Se me cruzó algo" } });
+  });
+
+  it("RF-16 (cambio del 2026-12-02): si Colo lo canceló, lo dice con el motivo hasta la hora de fin, sin poder cambiarlo", async () => {
+    const { m, req, id } = await loaded();
+    expect((await cancelByBarber(m.deps, colo, id, "Me enfermé", at("09:00"))).ok).toBe(true);
+    expect(await openLink(m.deps, fakeLinks, req, at("09:30"))).toEqual({
+      ok: true,
+      value: {
+        firstName: "Ana",
+        serviceName: "Corte",
+        start: at("16:00"),
+        end: at("16:30"),
+        status: "cancelled",
+        priceCents: 1_800_000,
+        canReschedule: false,
+        changeIsLate: false,
+        notice: { kind: "cancelled", reason: "Me enfermé" },
+      },
+    });
+    expect(await cancelByLink(m.deps, fakeLinks, req, false, at("09:31"))).toEqual(INVALID);
+    expect(await rescheduleByLink(m.deps, fakeLinks, req, at("17:00"), false, at("09:31"))).toEqual(INVALID);
+    expect(await openLink(m.deps, fakeLinks, req, at("16:30"))).toEqual(INVALID);
+    m.state.linked.add("c2");
+    expect(await openLink(m.deps, fakeLinks, req, at("09:32"))).toEqual(INVALID);
   });
 
   it("dice si cambiarlo ahora sería tarde (menos de 4 h) y si todavía puede cambiarlo", async () => {

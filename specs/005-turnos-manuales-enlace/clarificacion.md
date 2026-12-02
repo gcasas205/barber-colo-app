@@ -41,3 +41,10 @@ Dos reglas que surgieron al resolver 4 y 5, propuestas en la revisión y aprobad
    el sistema esperaba a que Colo aprobara, el cliente no podía guardar su número al crear la cuenta.
    **Decisión de Gonzalo:** se vinculan solos, igual que un invitado en la 002 (RF-12), y Colo ve un aviso
    con "Desvincular". Cambian RF-18 y el caso límite 7.
+
+## Cambios durante la implementación (2026-12-02)
+
+9. **Colo carga sin anticipación mínima ni ventana** (T4), como cuando mueve un turno (004, RF-25). Decisión de Gonzalo.
+10. **RF-14 contra RF-16.** RF-14 daba "no válido" para cualquier turno cancelado; RF-16 pedía mostrar la
+    cancelación de Colo. **Decisión de Gonzalo:** si Colo lo canceló, el enlace muestra el turno cancelado y el
+    motivo hasta la hora de fin. Revela que el enlace era válido; el riesgo es bajo porque el token no se adivina.

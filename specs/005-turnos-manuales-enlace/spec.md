@@ -54,9 +54,9 @@ crear cuenta. Si más adelante ese cliente se registra, Colo puede **vincular** 
 - RF-11. CUANDO alguien abre un enlace válido, EL SISTEMA muestra día, hora, servicio, precio, estado y el nombre de pila del cliente; nunca el celular ni el historial (RNF-07).
 - RF-12. EL SISTEMA permite desde el enlace cancelar y reprogramar el turno con los mismos plazos y límites que la 004 (P-14: hasta 2 reprogramaciones; cancelación tarde con menos de 4 h). Reprogramar conserva el mismo enlace.
 - RF-13. La confirmación del turno desde el enlace (pedido de confirmación, RN-34) llega con las specs 006 y 007; en esta spec la página no la ofrece.
-- RF-14. SI el enlace no existe, el turno se canceló, ya pasó su hora de fin (inicio + duración) o el cliente fue vinculado, ENTONCES EL SISTEMA muestra "Este enlace ya no es válido", sin ningún dato del turno, y la misma respuesta en los tres casos.
+- RF-14. SI el enlace no existe, el cliente canceló el turno, ya pasó su hora de fin (inicio + duración) o el cliente fue vinculado, ENTONCES EL SISTEMA muestra "Este enlace ya no es válido", sin ningún dato del turno, y la misma respuesta en todos esos casos.
 - RF-15. SI una misma IP falla más de N intentos en 10 minutos, ENTONCES EL SISTEMA deja de validar enlaces desde esa IP hasta que pase la ventana (N a definir en el plan).
-- RF-16. CUANDO Colo cancela o mueve un turno manual, EL SISTEMA lo muestra en la página del enlace, con el motivo si lo hay.
+- RF-16. CUANDO Colo cancela o mueve un turno manual, EL SISTEMA lo muestra en la página del enlace, con el motivo. Si lo canceló, la página muestra el turno cancelado (día, hora, servicio y motivo, sin poder cambiarlo) hasta la hora de fin (cambio del 2026-12-02).
 - RF-17. EL SISTEMA muestra siempre en la página, abajo y discreta, una invitación opcional a crear cuenta.
 
 **Vincular cliente (CU-21, RF-18 del análisis)**

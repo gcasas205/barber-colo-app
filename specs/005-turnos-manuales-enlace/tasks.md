@@ -25,8 +25,8 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
     `linkFreeStarts`). Cancelar y reprogramar del cliente pasaron a `changes.ts` (los usan la app y el enlace);
     los horarios libres para mover, a `slots.ts` (`freeStarts`). Cancelar borra el enlace. Ventana de fallos:
     `at > ahora − 10 min`. Mutator 100% en `link.ts`, `changes.ts` y `slots.ts`.
-    **Para revisar:** RF-16 dice que la página muestra cuando Colo **cancela**, pero RF-14 dice que un turno
-    cancelado da "ya no es válido" sin datos. Quedó como el plan: el aviso solo cuando Colo lo **mueve**.
+    **Cambio (2026-12-02, Gonzalo):** si Colo cancela, el enlace muestra el turno cancelado con el motivo hasta
+    la hora de fin (clarificación 10).
 - [ ] **T6. [agente] Vincular y desvincular (a mano y al registrarse).** RF-18 a RF-22b
   - Hecho cuando: tests de los casos 7, 8, 9, 13 y 14, en memoria e integración.
 - [ ] **T7. [agente] Agenda: "Cargar turno" y "Enviar por WhatsApp".** RF-1 a RF-10
