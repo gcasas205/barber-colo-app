@@ -36,8 +36,20 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
     la clave foránea. Los tests que borran todos los clientes borran antes `customer_links`.
 - [ ] **T7. [agente] Agenda: "Cargar turno" y "Enviar por WhatsApp".** RF-1 a RF-10
   - Hecho cuando: tests de componentes y capturas en 360 px.
-- [ ] **T8. [agente] Página `/t` del enlace.** RF-11 a RF-17, RNF-1, RNF-2
+- [x] **T8. [agente] Página `/t` del enlace.** RF-11 a RF-17, RNF-1, RNF-2
   - Hecho cuando: tests de componentes, cabeceras (`noindex`, `no-referrer`, CSP) y capturas.
+  - Nota (2026-12-14): `src/app/t/` (`page.tsx` bloqueante con CSP con nonce, `LinkClient` lee el token de
+    `location.hash` y lo manda en el cuerpo de `actions.ts`; `LinkContent` dibuja cada estado). Cabeceras en
+    `src/shared/security/link-page.ts`: `Referrer-Policy: no-referrer` y `X-Robots-Tag: noindex, nofollow` (más
+    los `<meta>`); el proxy pone la CSP pero no crea sesión en `/t`. Capturas en 360 px (claro y oscuro) y 1280 px
+    con la app local: válido, cancelar (a tiempo y tarde), cambiar horario, Colo canceló, Colo movió, no válido;
+    sin bloqueos de CSP. El e2e completo queda para `manuales.py` (T9).
+    **Asumido** (Gonzalo delegó las dudas): (1) el selector de horario es el de Reservar, con la foto de la
+    agenda (el servidor vuelve a verificar); la foto viaja solo si se puede cambiar. `linkFreeStarts` (T5) no
+    lo usa la página. (2) Con 2 cambios: "Si necesitás otro horario, cancelalo y escribile a Colo" (sin cuenta
+    no hay "reservar de nuevo"). (3) "Creá tu cuenta" lleva al ingreso (`/`). (4) El token queda en la barra
+    de direcciones para poder volver a abrirlo. (5) Sin token, "ya no es válido" sin consultar al servidor.
+    Igual que en Reservar, el horario actual figura como libre: elegirlo gasta un cambio (pendiente de decidir).
 - [ ] **T9. [agente] Clientes: aviso, vincular y desvincular; e2e y validación.** RF-18 a RF-22b, criterios de finalización
   - Hecho cuando: `tests/e2e/manuales.py` y los e2e anteriores en verde en local; validación RF por RF.
 - [ ] **T10. [persona] Variables en Vercel, despliegue y e2e en producción.**

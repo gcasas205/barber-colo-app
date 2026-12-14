@@ -1,0 +1,113 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { LinkContent, type LinkApi, type LinkState } from "./LinkContent";
+import type { LinkTurno } from "./link-view";
+
+const at = (hhmm: string, day = "17") => new Date(`2026-12-${day}T${hhmm}:00-03:00`).getTime();
+const turno: LinkTurno = {
+  firstName: "Juan",
+  serviceName: "Corte",
+  start: at("16:00"),
+  end: at("16:30"),
+  status: "reserved",
+  priceCents: 1_800_000,
+  canReschedule: true,
+  changeIsLate: false,
+  started: false,
+  notice: null,
+};
+const api: LinkApi = { retry: vi.fn(), cancel: vi.fn(), reschedule: vi.fn() };
+const render = (state: LinkState) => renderToStaticMarkup(<LinkContent state={state} whatsapp="+5491138163491" api={api} />);
+const open = (t: Partial<LinkTurno> = {}, message: string | null = null): LinkState => ({ kind: "open", open: { turno: { ...turno, ...t }, snapshot: null }, message });
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+describe("página del enlace (spec 005)", () => {
+  it("mientras busca el turno, lo dice (el token se lee en el dispositivo)", () => {
+    expect(render({ kind: "loading" })).toMatch(/role="status"[\s\S]*Buscando tu turno…/);
+  });
+
+  it("RF-11: día, hora, servicio, precio, estado y el nombre de pila; nada más del cliente", () => {
+    const t = text(render(open()));
+    expect(t).toContain("Hola, Juan");
+    expect(t).toContain("Jue 17 · 16:00");
+    expect(t).toContain("Reservado");
+    expect(t).toContain("Corte · 16:00 a 16:30");
+    expect(t).toMatch(/\$\s?18\.000/);
+    expect(t).not.toMatch(/\d{2} ?\d{4}-?\d{4}/); // ningún celular
+  });
+
+  it("el estado confirmado se muestra con su palabra", () => {
+    expect(text(render(open({ status: "confirmed" })))).toContain("Confirmado");
+  });
+
+  it("RF-12: deja cambiar el horario y cancelar; RF-13: no ofrece confirmar (llega con la 006 y la 007)", () => {
+    const html = render(open());
+    expect(html).toMatch(/<button[^>]*>.*Cambiar horario<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Cancelar turno<\/button>/);
+    expect(html).not.toMatch(/>\s*Confirmar/);
+  });
+
+  it("RF-12, caso 4: después de dos cambios no ofrece un tercero, pero sí cancelar", () => {
+    const html = render(open({ canReschedule: false }));
+    expect(html).not.toContain("Cambiar horario");
+    expect(text(html)).toContain("Ya cambiaste este turno 2 veces. Si necesitás otro horario, cancelalo y escribile a Colo.");
+    expect(html).toContain("Cancelar turno");
+  });
+
+  it("si el turno ya empezó, no se cambia ni se cancela desde acá", () => {
+    const html = render(open({ started: true, canReschedule: false }));
+    expect(html).not.toContain("Cambiar horario");
+    expect(html).not.toContain("Cancelar turno");
+    expect(text(html)).toContain("El turno ya empezó: no se puede cambiar desde acá. Escribile a Colo.");
+  });
+
+  it("RF-16: si Colo lo movió, lo dice con el motivo", () => {
+    const t = text(render(open({ notice: { kind: "rescheduled", fromStart: at("15:00", "16"), toStart: at("16:00"), reason: "Tengo un turno médico" } })));
+    expect(t).toContain("Colo pasó tu turno al jueves 17 de diciembre a las 16:00. Antes era el miércoles 16 de diciembre a las 15:00.");
+    expect(t).toContain("Motivo: Tengo un turno médico");
+  });
+
+  it("RF-16 (cambio del 2026-12-02): si Colo lo canceló, muestra el turno cancelado con el motivo, sin poder cambiarlo", () => {
+    const html = render(open({ status: "cancelled", canReschedule: false, notice: { kind: "cancelled", reason: "Me enfermé" } }));
+    const t = text(html);
+    expect(t).toContain("Colo canceló tu turno.");
+    expect(t).toContain("Motivo: Me enfermé");
+    expect(t).toContain("Cancelado");
+    expect(t).toContain("Jue 17 · 16:00");
+    expect(html).not.toContain("Cambiar horario");
+    expect(html).not.toContain("Cancelar turno");
+    expect(html).toContain("wa.me");
+  });
+
+  it("después de cambiarlo, el mensaje de listo", () => {
+    expect(render(open({}, "Listo: tu turno pasó al jueves 17 de diciembre, 16:00."))).toMatch(/role="status"[^>]*>.*Listo: tu turno pasó/);
+  });
+
+  it("RF-14: no válido, sin ningún dato del turno, con el WhatsApp de Colo", () => {
+    const html = render({ kind: "invalid" });
+    expect(text(html)).toContain("Este enlace ya no es válido");
+    expect(html).not.toContain("Corte");
+    expect(html).not.toContain("Juan");
+    expect(html).toContain("wa.me/5491138163491");
+  });
+
+  it("RF-12, caso 3: después de cancelar lo confirma (y si fue tarde, lo dice)", () => {
+    expect(text(render({ kind: "cancelled", late: false }))).toContain("Cancelaste tu turno.");
+    expect(text(render({ kind: "cancelled", late: true }))).toContain("Cancelaste tu turno. Quedó registrado como cancelación tarde.");
+  });
+
+  it("error de red: lo dice y deja probar de nuevo", () => {
+    const html = render({ kind: "error" });
+    expect(text(html)).toContain("No pudimos abrir tu turno");
+    expect(html).toMatch(/<button[^>]*>Probar de nuevo<\/button>/);
+  });
+
+  it("RF-17: siempre, abajo y discreta, la invitación a crear cuenta", () => {
+    const states: LinkState[] = [{ kind: "loading" }, { kind: "invalid" }, { kind: "error" }, { kind: "cancelled", late: false }, open()];
+    for (const s of states) expect(render(s)).toMatch(/href="\/"[^>]*>Creá tu cuenta<\/a>/);
+  });
+
+  it("ninguna pantalla usa el botón rojo para algo que no sea la acción principal (DESIGN.md)", () => {
+    for (const s of [open(), { kind: "invalid" } as LinkState]) expect(render(s)).not.toContain("bg-poste");
+  });
+});

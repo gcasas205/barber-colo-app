@@ -57,6 +57,14 @@ describe("BookingView", () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*>.{0,200}Corte</);
   });
 
+  it("spec 005: un servicio sin descripción (el turno del enlace) muestra solo la duración", () => {
+    const html = renderToStaticMarkup(
+      <BookingView services={[]} service={{ ...corte, description: "" }} availability={base} today={d("2026-11-24")} actions={actions} serviceLocked />,
+    );
+    expect(html).toMatch(/>30 min</);
+    expect(html).not.toContain(" · 30 min");
+  });
+
   it("no usa enlaces: elegir no cambia la dirección (RF-15)", () => {
     expect(render()).not.toContain("<a ");
   });
