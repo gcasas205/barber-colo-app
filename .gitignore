@@ -48,3 +48,4 @@ next-env.d.ts
 /tools/_to_delete/
 /.metrics/
 /target/
+.claude/worktrees/
