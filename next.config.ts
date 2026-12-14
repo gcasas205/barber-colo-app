@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const isDev = process.env.NODE_ENV === "development";
 
 import { publicCsp, STATIC_ROUTES } from "./src/shared/security/csp";
+import { LINK_PAGE, LINK_PAGE_HEADERS } from "./src/shared/security/link-page";
 
 /**
  * CSP fija para el prototipo estático. Las pantallas reciben otra, con un nonce por pedido, desde
@@ -43,6 +44,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/(.*)", headers: securityHeaders },
       { source: STATIC_PAGES, headers: [{ key: "Content-Security-Policy", value: csp }] },
+      // Spec 005, RNF-1: va después de las comunes; con la misma clave, manda la última (Referrer-Policy).
+      { source: LINK_PAGE, headers: [...LINK_PAGE_HEADERS] },
     ];
   },
 };

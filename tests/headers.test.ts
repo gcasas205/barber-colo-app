@@ -27,6 +27,18 @@ describe("cabeceras de seguridad (S-5)", () => {
     }
   });
 
+  it("spec 005, RNF-1: el enlace del turno no se indexa y no manda Referer; lo demás sigue igual", async () => {
+    const t = await headersFor("/t");
+    expect(t["referrer-policy"]).toBe("no-referrer");
+    expect(t["x-robots-tag"]).toBe("noindex, nofollow");
+    expect(t["content-security-policy"]).toBeUndefined(); // la suya, con nonce, la pone el proxy
+    expect(t["x-frame-options"]).toBe("DENY");
+    for (const path of ["/", "/turnos", "/tarifas"]) {
+      expect((await headersFor(path))["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+      expect((await headersFor(path))["x-robots-tag"]).toBeUndefined();
+    }
+  });
+
   it("la CSP solo permite recursos propios y nadie puede embeber la app", async () => {
     const csp = (await headersFor("/prototipo/reservar"))["content-security-policy"] ?? "";
     for (const directive of [

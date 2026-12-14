@@ -82,7 +82,7 @@ export function BookingView({
                   <span className="flex flex-col">
                     <span className="text-[18px] font-bold">{s.name}</span>
                     <span className={cx("text-[15px]", selected ? "text-sobre-esmalte-suave" : "text-tinta-suave")}>
-                      {s.description} · {formatDuration(s.durationMinutes)}
+                      {[s.description, formatDuration(s.durationMinutes)].filter(Boolean).join(" · ")}
                     </span>
                   </span>
                   <span className="cifra shrink-0 text-[19px]">{formatPesos(s.priceCents)}</span>
