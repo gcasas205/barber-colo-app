@@ -67,3 +67,40 @@ export type LinkEnv = z.infer<typeof linkSchema>;
 export function linkEnv(source: Record<string, string | undefined> = process.env): LinkEnv {
   return parseEnv(linkSchema, source);
 }
+
+const base64url = (min: number, max: number) => z.string().regex(new RegExp(`^[A-Za-z0-9_-]{${min},${max}}$`));
+
+/** Avisos por push (spec 006, plan §5). La clave pública la pasa el servidor a la tarjeta (no es NEXT_PUBLIC_). */
+const pushSchema = z.object({
+  /** Clave pública VAPID (punto P-256 sin comprimir, base64url: 87 caracteres). */
+  VAPID_PUBLIC_KEY: base64url(80, 100),
+  /** Clave privada VAPID (base64url: 43 caracteres). */
+  VAPID_PRIVATE_KEY: base64url(40, 50),
+  /** Contacto para los servicios de push: "mailto:" o "https:". */
+  VAPID_SUBJECT: z.string().regex(/^(mailto:\S+@\S+|https:\/\/\S+)$/),
+  /** Firma los tokens de las acciones directas (RF-40). */
+  ACTION_TOKEN_SECRET: z.string().min(32),
+});
+
+export type PushEnv = z.infer<typeof pushSchema>;
+
+/**
+ * Claves del push. null si no se cargó ninguna (caso 18: sin push ni "Activar avisos"; la bandeja anda igual).
+ * Si están a medio cargar o alguna es inválida, falla nombrando las variables.
+ */
+export function pushEnv(source: Record<string, string | undefined> = process.env): PushEnv | null {
+  if (Object.keys(pushSchema.shape).every((name) => !source[name])) return null;
+  return parseEnv(pushSchema, source);
+}
+
+/** Reloj de cada minuto (spec 006, DA-19). Aparte de pushEnv: sin claves de push el reloj corre igual (caso 23). */
+const cronSchema = z.object({
+  /** Lo manda Supabase Cron en la cabecera x-cron-secret (mismo valor en Vault). */
+  CRON_SECRET: z.string().min(32),
+});
+
+export type CronEnv = z.infer<typeof cronSchema>;
+
+export function cronEnv(source: Record<string, string | undefined> = process.env): CronEnv {
+  return parseEnv(cronSchema, source);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { authEnv, linkEnv, serverEnv } from "./env";
+import { authEnv, cronEnv, linkEnv, pushEnv, serverEnv } from "./env";
 
 describe("serverEnv", () => {
   it("acepta una URL de Postgres", () => {
@@ -64,5 +64,43 @@ describe("linkEnv (spec 005, enlace del turno)", () => {
 
   it("nunca muestra los valores en el error", () => {
     expect(() => linkEnv({ LINK_TOKEN_SECRET: "secreto-corto" })).not.toThrow(/secreto-corto/);
+  });
+});
+
+describe("pushEnv (spec 006, avisos por push)", () => {
+  const ok = {
+    VAPID_PUBLIC_KEY: "B".repeat(87),
+    VAPID_PRIVATE_KEY: "p".repeat(43),
+    VAPID_SUBJECT: "mailto:colo@example.com",
+    ACTION_TOKEN_SECRET: "a".repeat(32),
+  };
+
+  it("con las cuatro variables, el push está listo", () => {
+    expect(pushEnv(ok)).toEqual(ok);
+  });
+
+  it("caso 18: sin ninguna variable, no hay push (null), y la app sigue andando", () => {
+    expect(pushEnv({})).toBeNull();
+  });
+
+  it("acepta un sujeto https además de mailto", () => {
+    expect(pushEnv({ ...ok, VAPID_SUBJECT: "https://barber-colo.vercel.app" })?.VAPID_SUBJECT).toMatch(/^https:/);
+    expect(() => pushEnv({ ...ok, VAPID_SUBJECT: "colo@example.com" })).toThrow(/VAPID_SUBJECT/);
+  });
+
+  it("si está a medio cargar o algo es inválido, lo dice sin mostrar valores", () => {
+    expect(() => pushEnv({ ...ok, VAPID_PRIVATE_KEY: undefined })).toThrow(/VAPID_PRIVATE_KEY/);
+    expect(() => pushEnv({ ...ok, ACTION_TOKEN_SECRET: "secreto-corto" })).toThrow(/ACTION_TOKEN_SECRET/);
+    expect(() => pushEnv({ ...ok, ACTION_TOKEN_SECRET: "secreto-corto" })).not.toThrow(/secreto-corto/);
+    expect(() => pushEnv({ ...ok, VAPID_PUBLIC_KEY: "corta" })).toThrow(/VAPID_PUBLIC_KEY/);
+  });
+});
+
+describe("cronEnv (spec 006, reloj de cada minuto)", () => {
+  it("exige CRON_SECRET de 32 caracteres o más, aparte de las claves de push (DA-19)", () => {
+    expect(cronEnv({ CRON_SECRET: "c".repeat(32) })).toEqual({ CRON_SECRET: "c".repeat(32) });
+    expect(() => cronEnv({})).toThrow(/CRON_SECRET/);
+    expect(() => cronEnv({ CRON_SECRET: "reloj-corto" })).toThrow(/CRON_SECRET/);
+    expect(() => cronEnv({ CRON_SECRET: "reloj-corto" })).not.toThrow(/reloj-corto/);
   });
 });

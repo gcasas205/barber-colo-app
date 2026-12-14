@@ -19,6 +19,10 @@ export type AppDemoKind = "barber" | "client_1" | "client_2";
 
 export type AppLinkActor = "barber" | "system";
 
+export type AppNoticeAudience = "barber" | "customer";
+
+export type AppPushStatus = "expired" | "failed" | "pending" | "sent" | "skipped";
+
 export type AppRegisteredBy = "barber" | "self";
 
 export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
@@ -131,6 +135,30 @@ export interface AppLinkAttempts {
   ip_hash: string;
 }
 
+export interface AppNotifications {
+  action_used_at: Timestamp | null;
+  actions: Generated<string[]>;
+  appointment_id: string | null;
+  attempts: Generated<number>;
+  audience: AppNoticeAudience;
+  body: string;
+  created_at: Timestamp;
+  customer_id: string | null;
+  dedupe_key: string;
+  expires_at: Timestamp | null;
+  id: Generated<Int8>;
+  kind: string;
+  last_error: string | null;
+  next_attempt_at: Timestamp | null;
+  push_status: AppPushStatus;
+  read_at: Timestamp | null;
+  recipient_user_id: string | null;
+  sent_at: Timestamp | null;
+  title: string;
+  urgent: Generated<boolean>;
+  url: string;
+}
+
 export interface AppPhoneChanges {
   changed_at: Generated<Timestamp>;
   changed_by: string | null;
@@ -138,6 +166,18 @@ export interface AppPhoneChanges {
   id: Generated<Int8>;
   new_phone: string | null;
   old_phone: string | null;
+}
+
+export interface AppPushSubscriptions {
+  audience: AppNoticeAudience;
+  auth_secret: string;
+  auth_user_id: string;
+  created_at: Generated<Timestamp>;
+  endpoint: string;
+  failure_count: Generated<number>;
+  id: Generated<Int8>;
+  last_success_at: Timestamp | null;
+  p256dh: string;
 }
 
 export interface AppScheduleBlocks {
@@ -203,7 +243,9 @@ export interface DB {
   "app.guest_attempts": AppGuestAttempts;
   "app.guest_devices": AppGuestDevices;
   "app.link_attempts": AppLinkAttempts;
+  "app.notifications": AppNotifications;
   "app.phone_changes": AppPhoneChanges;
+  "app.push_subscriptions": AppPushSubscriptions;
   "app.schedule_blocks": AppScheduleBlocks;
   "app.schedule_settings": AppScheduleSettings;
   "app.services": AppServices;

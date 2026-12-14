@@ -35,12 +35,20 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
     (h) `pushSetupState`: sin claves → "off" antes que todo; permiso dado sin suscripción → "can_activate".
     **Pendiente:** crapper, dryer y mutator no se corrieron (no están clonados en `tools/ub/` en este entorno);
     se revisaron a mano los mutantes de bordes y condiciones, y se sacó el código que ningún test distinguía.
-- [ ] **T2. [agente] Migración de avisos, tipos y variables.** RF-13, RF-20, RF-23, RF-40, RF-45
+- [x] **T2. [agente] Migración de avisos, tipos y variables.** RF-13, RF-20, RF-23, RF-40, RF-45
   - Hecho cuando: `supabase db reset` aplica `20261215100000_notifications.sql` (tablas, índices, grants y
     `avisos-retencion`; el reloj va en T5); `db:types` actualizado; tests de integración de grants, `check` de
     audiencia, `dedupe_key` y `endpoint` únicos y cascada al borrar un usuario de Auth; `supabase db advisors` sin
     avisos nuevos; `pushEnv()` y `cronEnv()` con sus tests y las cinco variables en `.env.example` (sin valores
     reales). Pedir aprobación antes de crear la migración (AGENTS.md: cambio de esquema).
+  - Nota (2026-12-14): cambio de esquema aprobado por Gonzalo. `db reset` aplica la migración; `db:types`
+    actualizado; `tests/integration/notifications-schema.test.ts`; `db advisors` sin avisos de nivel WARN (solo
+    "índice sin usar", INFO, por ser tablas nuevas). **Asumido:** (a) `customer_id` con `on delete cascade` (el plan
+    no lo decía): si se borra un cliente (tests, `demo:purge`), sus avisos no sirven; (b) checks extra: `url` no
+    puede empezar con `//` (sería otro sitio) y hasta 300 caracteres, `dedupe_key` hasta 200, `p256dh` y
+    `auth_secret` con largo máximo, y un `pending` siempre tiene `next_attempt_at`; (c) `pushEnv()` devuelve `null`
+    si no hay ninguna de las cuatro variables (caso 18) y falla nombrando las variables si están a medio cargar o
+    son inválidas; `VAPID_SUBJECT` acepta `mailto:` o `https://`.
 - [ ] **T3. [agente] Casos de uso del módulo `notifications` (en memoria).** RF-6, RF-9 a RF-24, RF-42
   - Hecho cuando: tests en memoria con `PushSender` falso de `notify`, `deliverPending`, `subscribe`, `unsubscribe`,
     `sendTest`, bandeja y `useNoticeAction` cubren los casos 1, 2, 3, 11, 12, 13, 18 y el dedupe; `index.ts` exporta
