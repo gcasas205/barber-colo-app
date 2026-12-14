@@ -17,10 +17,22 @@ Turnos no conoce a Notificaciones (dominio §1): la composición (`src/server/`)
 (`appointment_events`) en avisos con una función pura del módulo de avisos. Para lo que no es un evento de
 turno (recordatorios, resumen diario, faltas), las specs 007 y 008 usan el puerto **`Notifier`** (§4).
 
-**Depende de la 005 en `main`** (toca `changes.ts`, `link.ts` y `linking.ts`). Rama `spec/006-pwa-notificaciones`
-desde `main` después del merge de la 005.
+La 006 crea también **el reloj** (`POST /api/cron/tick` + Supabase Cron, T5) con una lista de pasos en
+`src/server/tick.ts`; la 007 y la 008 solo le suman pasos (§4, RF-46).
 
-## 1. Esquema (migración `20261215100000_notifications.sql`)
+**Orden de implementación: 005 → 006 → 007 → 008.** Depende de la 005 en `main` (toca `changes.ts`, `link.ts` y
+`linking.ts`; las T7 y T8 de la 005 ya están hechas, faltan T9 y T10). Rama `spec/006-pwa-notificaciones` desde
+`main` después del merge de la 005.
+
+> Alineado con la 007 y la 008 el 2026-12-14 (ver "Alineación" en `spec.md`, DA-15 a DA-20). Lo que cambió:
+> acciones que abren la app (§2, §4, §5, §6), reloj con pasos y `cronEnv()` aparte (§4, §5, §6), migración del
+> reloj separada (§1) y nombres reservados de tipos y acciones para la 007 y la 008 (§2).
+
+## 1. Esquema (migraciones `20261215100000_notifications.sql` en T2 y `20261215100100_tick_cron.sql` en T5)
+
+Prefijos de las tres specs (para que el orden de las migraciones siga el de implementación): 006 =
+`20261215…`, 007 = `20261216…`, 008 = `20261217…`. Si se implementan otro día, se cambia la fecha del prefijo
+pero se respeta ese orden.
 
 | Cambio | Por qué | RF |
 |---|---|---|
@@ -31,7 +43,7 @@ desde `main` después del merge de la 005.
 | `check ((audience = 'barber' and recipient_user_id is null) or (audience = 'customer' and recipient_user_id is not null))` (con `is not null` explícito, ver MEMORY) | Un aviso de cliente siempre tiene destinatario | RF-42 |
 | Índices: parcial `(next_attempt_at) where push_status = 'pending'`; `(recipient_user_id, created_at desc)`; parcial `(created_at desc) where audience = 'barber'`; `customer_id`; `appointment_id` | Cola de envío, bandeja, claves foráneas (advisors) | RF-14, RF-24 |
 | RLS + política `app_server_all` en las dos tablas; grants a `app_server`: `select, insert, update, delete` en las dos | `delete`: suscripciones vencidas o al cerrar sesión (RF-11, RF-20) y avisos al anonimizar (RF-44). Mínimo necesario | RNF-4 |
-| `create extension if not exists pg_net` + `cron.schedule('avisos-tic', '* * * * *', …)`: `net.http_post` a `<app_url>/api/cron/tick` con cabecera `x-cron-secret`, leyendo `app_url` y `cron_secret` de `vault.decrypted_secrets`; `timeout_milliseconds := 10000`. Si los secretos no existen, la URL es null y no se llama | Tic cada minuto (MEMORY: el cron gratis de Vercel no alcanza) | RF-19, RF-24 |
+| **(`…100100_tick_cron.sql`, T5)** `create extension if not exists pg_net with schema extensions` + `cron.schedule('avisos-tic', '* * * * *', …)` con el SQL en línea (sin función `security definer`): `net.http_post` a `<app_url>/api/cron/tick` con cabecera `x-cron-secret`, leyendo `app_url` y `cron_secret` de `vault.decrypted_secrets`; `timeout_milliseconds := 10000`. Si los secretos no existen, no se llama (en local no hay secretos) | Reloj cada minuto para la 006, 007 y 008 (MEMORY: el cron gratis de Vercel no alcanza). **Único** job del reloj: la 007 y la 008 no crean otro | RF-19, RF-24, RF-46 |
 | `cron.schedule('avisos-retencion', '41 7 * * *', $$ delete from app.notifications where created_at < now() - interval '90 days' $$)` (04:41 de Buenos Aires) | Datos mínimos | RF-45 |
 
 Los secretos de Vault los carga una persona (T10): la migración no los contiene.
@@ -41,21 +53,40 @@ Los secretos de Vault los carga una persona (T10): la migración no los contiene
 ```ts
 // notice.ts — tipos públicos
 type NoticeAudience = "customer" | "barber";
-type NoticeAction = "cancel" | "confirm" | "keep" | "release";   // 006 implementa "cancel"
+type NoticeAction = "cancel" | "confirm" | "keep" | "release" | "approve" | "reject";
+/** DA-2, DA-3: lo que cancela o libera un horario abre la app; el resto es directo. */
+const ACTION_MODE: Record<NoticeAction, "direct" | "open"> = {
+  confirm: "direct", keep: "direct", approve: "direct",   // 007, 007, 008
+  cancel: "open", release: "open", reject: "open",        // 006, 007, 008
+};
+const ACTION_LABEL: Record<NoticeAction, string> = {
+  cancel: "Cancelar turno", confirm: "Confirmar", keep: "Mantener", release: "Liberar", approve: "Aprobar", reject: "Rechazar",
+};
+/** Adónde lleva una acción "open" (con la pantalla que pide confirmación). */
+openActionUrl(action: NoticeAction, appointmentId: string, audience: NoticeAudience, start: Date): string
+//   cancel  → "/turnos?cancelar=<id>"                (la hoja de cancelación de la 004; la crea la 006, T8)
+//   release → "/colo?dia=<fecha local>&liberar=<id>" (la pantalla la crea la 007)
+//   reject  → "/colo?dia=<fecha local>&rechazar=<id>" (la pantalla la crea la 008)
 type NoticeKind =
   | "appointment_booked"          // a Colo (RF-25)
   | "appointment_cancelled"       // a la otra parte (RF-26, RF-28)
   | "appointment_rescheduled"     // a la otra parte (RF-27, RF-29)
   | "appointment_booked_by_barber"// al titular (RF-30)
   | "customer_linked"             // a Colo (RF-31)
-  | "action_result"               // resultado de una acción (RF-38)
+  | "action_result"               // resultado de una acción directa (RF-39)
   | "test";                       // "Probar aviso" (RF-9)
-  // 007 y 008 agregan los suyos acá (unión cerrada: TypeScript obliga a escribir su texto).
+  // La 007 y la 008 suman los suyos en su tarea T1 (unión cerrada: TypeScript obliga a escribir su texto y
+  // su test). Nombres reservados, para que las tres specs usen los mismos:
+  //   007: "appointment_reminder", "confirmation_request", "appointment_confirmed", "appointment_unconfirmed",
+  //        "late_confirmation", "appointment_released", "daily_summary", "unreachable_tomorrow"
+  //   008: "no_show_recorded", "approval_requested", "booking_approved", "booking_rejected", "booking_expired"
 type NoticeData = {
   personName?: string;            // nombre de pila de la persona del turno
   forName?: string | null;        // P-16: lo completa la resolución del destinatario, no el que llama
   serviceName?: string; start?: Date; fromStart?: Date; toStart?: Date;
   priceCents?: number; reason?: string | null; late?: boolean; count?: number;
+  // La 007 suma `until?: Date` (fin de la ventana) y `unreachableCount?: number`; cada spec puede sumar campos
+  // opcionales, nunca textos armados.
 };
 
 // render.ts — RF-32, RNF-6, casos 16 y 17
@@ -69,6 +100,10 @@ type AppointmentFact = {
   from: { start: Date } | null; to: { start: Date } | null; late: boolean; reason: string | null;
 };
 noticesForAppointmentEvent(f: AppointmentFact): NotifyInput[]   // 0 o 1; nunca al que hizo el cambio (RF-35)
+// Solo traduce "booked", "cancelled" y "rescheduled". Los eventos nuevos de la 007 y la 008 (confirmed,
+// expired, released, attended, no_show, approved, rejected…) devuelven [] acá: esas specs avisan con `notify`
+// explícito, así nunca hay dos avisos por el mismo hecho. La 008 suma `status` al hecho para que un `booked`
+// Por aprobar no avise `appointment_booked` (lo reemplaza `approval_requested`).
 
 // delivery.ts — RF-19, RF-21
 RETRY_MINUTES = [1, 2, 5, 15, 60] as const
@@ -96,10 +131,10 @@ Textos propuestos (los revisa Gonzalo en la validación; mayúscula solo al inic
 | `appointment_cancelled` (cliente) | Colo | Turno cancelado | Juan canceló su turno de mañana a las 16:00. / "…(cancelación tarde)." |
 | `appointment_rescheduled` (cliente) | Colo | Turno cambiado | Juan pasó su turno del jueves 18 a las 16:00 al viernes 19 a las 11:00. |
 | `appointment_cancelled` (Colo) | cliente | Colo canceló tu turno | Tu turno de mañana a las 16:00: me surgió un imprevisto. Tocá para elegir otro horario. |
-| `appointment_rescheduled` (Colo) | cliente | Colo cambió tu turno | Ahora es el viernes 19 a las 11:00: <motivo>. Acción: Cancelar turno |
-| `appointment_booked_by_barber` | titular | Colo te anotó un turno | Corte, el jueves 18 a las 16:00. Precio: $18.000. Acción: Cancelar turno |
+| `appointment_rescheduled` (Colo) | cliente | Colo cambió tu turno | Ahora es el viernes 19 a las 11:00: <motivo>. Acción: Cancelar turno (abre la app) |
+| `appointment_booked_by_barber` | titular | Colo te anotó un turno | Corte, el jueves 18 a las 16:00. Precio: $18.000. Acción: Cancelar turno (abre la app) |
 | `customer_linked` | Colo | Cliente vinculado | Juan creó su cuenta y quedó vinculado. |
-| `action_result` | quien tocó | Listo | Cancelamos tu turno del jueves 18 a las 16:00. Tocá para reservar otro. |
+| `action_result` | quien tocó | Listo | Texto que devuelve el handler de la acción directa (por ejemplo, 007: "Confirmaste tu turno de hoy a las 16:00."). |
 | `test` | quien tocó | Avisos activados | Así te vamos a avisar de tus turnos. |
 
 Con persona a cargo: "tu turno" → "el turno de Tomi".
@@ -135,13 +170,17 @@ interface PushSender { send(sub: StoredSubscription, payload: string, opts: { tt
 | `subscribe(actor, sub)` / `unsubscribe(actor, endpoint)` | Solo `customer`, `guest` o `barber` (demo incluida); `audience` sale del actor verificado, nunca del navegador | RF-6, RF-10 a RF-12 |
 | `sendTest(actor, now)` | Aviso `test` con `dedupe_key` por minuto (evita martilleo) | RF-9 |
 | `getInbox(actor, now)` / `unreadCount(actor)` / `markInboxRead(actor, ids, now)` | Bandeja de los últimos 90 días; solo los propios (o los de Colo si es barbero) | RF-14 a RF-17 |
-| `useNoticeAction(token, endpoint, now)` | Verifica token, que el `endpoint` sea de ese usuario, y marca la acción usada (una vez). Devuelve `{ action, appointmentId, userId, audience }` o `INVALID` | RF-40 |
+| `useNoticeAction(token, endpoint, now)` | Solo acciones `direct`. Verifica token, que el `endpoint` sea de ese usuario, y marca la acción usada (una vez). Devuelve `{ action, appointmentId, userId, audience }` o `INVALID`. Las acciones `open` no llevan token: el payload trae su `url` y la autorización la hace la pantalla con la sesión | RF-38 a RF-40 |
 | `forgetCustomer(tx, customerId)` / `forgetUser(tx, userId)` | Borra avisos (y suscripciones del usuario) | RF-44 |
 
 ## 4. Interfaz para las specs 007 y 008
 
+**Contrato fijo para la 007 y la 008** (decisión de alineación del 2026-12-14): estos nombres y firmas no cambian
+sin corregir las tres specs. La 007 y la 008 importan los tipos desde `@/modules/notifications` (nunca desde
+adentro del módulo; lo vigila `tests/architecture.test.ts`).
+
 **Exportado por `@/modules/notifications` (`index.ts`):** `Recipient`, `NoticeKind`, `NoticeAction`, `NoticeData`,
-`NotifyInput`, `NotifyResult`, `Notifier`.
+`NotifyInput`, `NotifyResult`, `Notifier`, `ACTION_MODE`.
 
 ```ts
 export type Recipient =
@@ -155,7 +194,7 @@ export type NotifyInput = {
   appointmentId: string | null;
   actions?: NoticeAction[];      // hasta 2, en el orden en que se muestran
   url?: string;                  // ruta interna ("/turnos", "/colo?dia=2026-12-18"); por defecto según tipo y audiencia
-  dedupeKey: string;             // estable por hecho: "<kind>:<appointmentId>:<marca>" (p. ej. "confirmation_request:<id>")
+  dedupeKey: string;             // estable por hecho: "<kind>:<appointmentId>:<marca>" (p. ej. "confirmation_request:<id>:<confirmation_requested_at>")
   expiresAt?: Date | null;       // vence push y acciones (RF-21, RF-40)
   urgent?: boolean;              // urgencia alta del push (pedido de confirmación, vencimientos)
 };
@@ -181,16 +220,34 @@ export type ActionOutcome =
   | { done: true; title: string; body: string; url: string }   // se muestra como notificación de resultado
   | { done: false; url: string };                              // no cambió nada: se abre la app ahí
 export type ActionHandler = (ctx: ActionContext) => Promise<ActionOutcome>;
-export const NOTICE_ACTIONS: Partial<Record<NoticeAction, ActionHandler>> = { cancel: cancelFromNotice };
-// 007 agrega: confirm (cliente) y keep (Colo). release abre la app (DA-3). Sin handler → { done: false }.
+export const NOTICE_ACTIONS: Partial<Record<NoticeAction, ActionHandler>> = {};
+// La 006 no registra handlers: su única acción ("cancel") es "open" y no pasa por acá (DA-2).
+// 007 agrega: confirm (cliente) y keep (Colo). 008 agrega: approve (Colo).
+// release y reject son "open" (DA-3): nunca tienen handler. Sin handler → { done: false }.
 ```
 
-**Tic** (`POST /api/cron/tick`, §6): la 006 lo crea con un paso (`deliverPending`). La 007 agrega
-`processDueActions(now)` **antes** de `deliverPending`, en el mismo archivo: así un pedido de confirmación sale en
-el mismo minuto (RNF-03). No hace falta otra tarea de cron.
+**Reloj** (`POST /api/cron/tick`, §6; lo crea la 006 en T5). La ruta llama a `runTick(now)` de
+`src/server/tick.ts`, que corre una lista de pasos, cada uno en su `try` (un paso que falla se registra con un
+código y no frena a los siguientes, RF-46) y con un presupuesto total de ~8 s:
+
+```ts
+export type TickStep = { name: string; run: (now: Date, budgetMs: number) => Promise<Record<string, number>> };
+export const TICK_STEPS: TickStep[] = [
+  // 007: touchTick, processDueActions, runDailyJobs
+  // 008: expirePendingApprovals
+  deliverPendingStep,          // 006: siempre el último, para mandar en el mismo minuto lo que crearon los pasos (RNF-03)
+];
+```
+
+La 007 y la 008 **insertan** sus pasos antes de `deliverPendingStep`; no crean otra ruta, otra tarea de cron ni
+otro secreto. Cada paso hace sus cambios en transacciones cortas (una por turno, por la única conexión del pool,
+MEMORY) y responde solo contadores.
 
 **Convenciones para 007/008:** un `NoticeKind` nuevo exige su texto en `renderNotice` (la unión es cerrada) y su
-test; `dedupeKey` siempre derivada del hecho (nunca de `now`), para que correr dos veces no duplique (RF-23).
+test; los textos de avisos viven solo en `renderNotice` (las specs pasan datos, no textos); `dedupeKey` siempre
+derivada del hecho (nunca de `now`), para que correr dos veces no duplique (RF-23); `expiresAt` en todo aviso con
+acciones directas (pedido de confirmación: fin de la ventana; Mantener: inicio del turno; Aprobar: 1 h antes del
+inicio); los textos que no son avisos (mensajes de WhatsApp de la 007) quedan en el módulo de cada spec.
 
 ## 5. Composición (`src/server/`)
 
@@ -208,32 +265,39 @@ test; `dedupeKey` siempre derivada del hecho (nunca de `now`), para que correr d
 - `customers.ts`: `linkInTx` del sistema (005 RF-18) avisa a Colo con `customer_linked` (RF-31); anonimizar o quitar
   una persona a cargo llama `forgetCustomer` en la misma transacción (RF-44); `demo:purge` borra avisos y
   suscripciones de los datos de prueba (caso 21).
-- `notice-actions.ts`: registro de §4. `cancelFromNotice` llama a un caso de uso nuevo de Turnos,
-  `cancelOnBehalf(deps, { userId, appointmentId }, now)`: comprueba que el turno sea de la cuenta de `userId` (o
-  lo haya sacado ese invitado), usa `cancelCore(tx, a, userId, confirmLate = false, now)`; `CONFIRM_LATE`,
-  `STARTED` o `NOT_FOUND` → `{ done: false, url: "/turnos" }` (RF-38, RF-39, casos 7 a 10).
-- `src/shared/config/env.ts`: `pushEnv()` aparte (como `linkEnv`): `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
-  `VAPID_SUBJECT` (`mailto:` o `https:`), `ACTION_TOKEN_SECRET` (32+), `CRON_SECRET` (32+). Si faltan: sin push ni
-  "Activar avisos", bandeja andando (caso 18). La clave pública **no** es `NEXT_PUBLIC_`: la pasa el servidor a la
-  tarjeta como prop (no hace falta recompilar al cargarla).
+- `notice-actions.ts`: registro de §4, vacío en la 006. "Cancelar turno" no tiene handler: es una acción `open`
+  que abre `/turnos?cancelar=<id>` y la cancelación pasa por la pantalla de la 004 con su advertencia (RF-38,
+  casos 8 a 10). Se descarta el caso de uso `cancelOnBehalf` de la versión anterior de este plan.
+- `tick.ts`: `runTick(now)` y `TICK_STEPS` (§4).
+- `src/shared/config/env.ts`, dos funciones aparte (como `linkEnv`):
+  - `pushEnv()`: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`mailto:` o `https:`),
+    `ACTION_TOKEN_SECRET` (32+). Si faltan: sin push ni "Activar avisos", bandeja andando (caso 18). La clave
+    pública **no** es `NEXT_PUBLIC_`: la pasa el servidor a la tarjeta como prop (no hace falta recompilar).
+  - `cronEnv()`: `CRON_SECRET` (32+). Si falta, solo falla el reloj (401 a todo). Va aparte para que el reloj
+    corra sin claves de push (caso 23, DA-19): la 007 y la 008 dependen de él.
 
 ## 6. Tic, service worker, manifest y seguridad
 
-**`src/app/api/cron/tick/route.ts`** (`POST`, Node): compara `x-cron-secret` con `CRON_SECRET` en tiempo
-constante (401 si no); corre `deliverPending(now, 8000 ms)`; responde 200 con números (enviados, reintentos,
-vencidos), sin datos personales. Lo que no entra en el presupuesto queda para el minuto siguiente.
+**`src/app/api/cron/tick/route.ts`** (solo `POST`, Node; `GET` → 405): compara la cabecera `x-cron-secret` con
+`CRON_SECRET` en tiempo constante (`timingSafeEqual` sobre dos HMAC de igual largo); si no coincide, 401 sin
+cuerpo y sin procesar nada. Llama a `runTick(new Date())` (§4); responde 200 con contadores por paso, sin datos
+personales. Lo que no entra en el presupuesto de ~8 s queda para el minuto siguiente. Antes de escribirla, leer
+la guía de Route Handlers en `node_modules/next/dist/docs/`. `/api/cron` queda fuera del `matcher` del proxy (no
+hay sesión que refrescar).
 
-**`src/app/api/notifications/action/route.ts`** (`POST`): cuerpo `{ token, endpoint }` (Zod); `useNoticeAction` →
-handler del registro → JSON `ActionOutcome`. Responde igual (`{ done: false, url }`) para token inválido, usado o
-vencido (no revela cuál).
+**`src/app/api/notifications/action/route.ts`** (`POST`, solo acciones `direct`): cuerpo `{ token, endpoint }`
+(Zod); `useNoticeAction` → handler del registro → JSON `ActionOutcome`. Responde igual (`{ done: false, url }`)
+para token inválido, usado o vencido, y para una acción sin handler (no revela cuál).
 
 **`public/sw.js`** (JavaScript simple, sin dependencias):
-- `push`: lee `{ id, title, body, url, tag, actions: [{ action, title, token }] }`; `showNotification` con `tag` =
-  id del aviso (si llega dos veces por un reintento, reemplaza en lugar de duplicar), ícono y `data`; avisa a las
-  pestañas abiertas con `postMessage({ type: "notice" })` (RF-16).
+- `push`: lee `{ id, title, body, url, tag, actions: [{ action, title, mode, token?, url? }] }` (`token` solo en
+  las `direct`, `url` solo en las `open`); `showNotification` con `tag` = id del aviso (si llega dos veces por un
+  reintento, reemplaza en lugar de duplicar), ícono y `data`; avisa a las pestañas abiertas con
+  `postMessage({ type: "notice" })` (RF-16).
 - `notificationclick` sin acción → enfoca una ventana de la app o abre `url` (RF-37, RF-41).
-- con acción → `fetch('/api/notifications/action', { method: 'POST', body: { token, endpoint } })`; `done` →
-  notificación de resultado; si no, abre `url` (RF-38, RF-39).
+- con acción `open` → abre su `url`, sin llamar al servidor (RF-38).
+- con acción `direct` → `fetch('/api/notifications/action', { method: 'POST', body: { token, endpoint } })`;
+  `done` → notificación de resultado; si no, abre `url` (RF-39).
 - `pushsubscriptionchange` → vuelve a suscribirse y lo informa (si el navegador lo soporta; si no, la tarjeta lo
   detecta al abrir la app y vuelve a guardar).
 
@@ -256,6 +320,7 @@ alcanza (el push lo recibe el navegador, no la página). El `matcher` del proxy 
 | `/avisos` (cliente y Colo, dentro del marco) | Lista: título, texto, "hace 5 min", estado con ícono y palabra si "No llegó al celular" o "Vencido"; tocar lleva a `url`. Vacío: "No tenés avisos". Cargando: esqueleto. Error: mensaje y "Reintentar". Al mostrarse marca leídos | RF-14, RF-15, RF-17 |
 | Tarjeta "Avisos" (`src/app/_sesion/AvisosCard.tsx`, cliente) | Estados de `pushSetupState`: instalar en iPhone (pasos con íconos de Compartir y "Agregar a inicio"), "Activar avisos", "Avisos activados en este celular" + "Probar aviso" + "Desactivar", permiso bloqueado (cómo habilitarlo en Chrome Android / iPhone), no soportado. En Mi perfil siempre; en Inicio con turno futuro y en la agenda de Colo, con "Cerrar" (30 días, `localStorage`) | RF-2 a RF-10, DA-14 |
 | Cerrar sesión (perfil, Colo y demo) | Antes de salir: `subscription.unsubscribe()` en el navegador y `unsubscribe(endpoint)` en el servidor | RF-11 |
+| `/turnos?cancelar=<id>` (Inicio) | Abre la hoja de cancelación de la 004 de ese turno (con la advertencia de tarde si corresponde). Si el turno no es de la sesión, ya empezó o no está activo, muestra Inicio con el estado del turno; nunca cancela al cargar. La 007 lo reusa desde el recordatorio y el pedido | RF-38, casos 8 a 10 |
 | Tarjeta del turno en la agenda de Colo | Marca "Recibe avisos" (campana) o "Sin avisos" (campana tachada) junto al botón de WhatsApp de la 005 | RF-36 |
 | Registro del service worker | Componente cliente en el layout con sesión; registra `/sw.js` con `updateViaCache: 'none'` | RF-1, RF-18 |
 
@@ -269,7 +334,10 @@ alcanza (el push lo recibe el navegador, no la página). El `matcher` del proxy 
 | Tic por Supabase Cron + `pg_net` (decisión de MEMORY) | Cron de Vercel Hobby: no permite cada minuto; además ata a Vercel (D-16) |
 | Turnos no llama a Notificaciones: la composición traduce `appointment_events` a avisos con una función pura | Llamar `notify` dentro de cada caso de uso de Turnos: acopla los módulos (dominio §1) y obliga a tocar cada caso de uso |
 | Puerto `Notifier` explícito para 007/008 | Que cada spec escriba en la tabla: duplicaría resolución de destinatarios, textos y dedupe |
-| Acciones con token HMAC firmado (aviso, acción, usuario, vencimiento) + uso único en `action_used_at` + `endpoint` del que toca | Cookie de sesión desde el service worker: no está garantizada con la app cerrada (backend §7.3); tabla `used_action_tokens` aparte: una columna alcanza porque cada aviso admite una sola acción |
+| Acciones directas con token HMAC firmado (aviso, acción, usuario, vencimiento) + uso único en `action_used_at` + `endpoint` del que toca | Cookie de sesión desde el service worker: no está garantizada con la app cerrada (backend §7.3); tabla `used_action_tokens` aparte: una columna alcanza porque cada aviso admite una sola acción directa (los avisos con dos botones tienen a lo sumo uno directo: Confirmar + Cancelar, Mantener + Liberar, Aprobar + Rechazar) |
+| Acciones que cancelan o liberan (`cancel`, `release`, `reject`) abren la app, sin token (DA-2, DA-3) | Ejecutarlas con un toque: un toque sin querer en la pantalla bloqueada borra un turno |
+| Un reloj con lista de pasos en `src/server/tick.ts`, creado por la 006 | Una ruta y una tarea de cron por spec: más llamadas por minuto (costo) y más cosas que vigilar |
+| `CRON_SECRET` en `cronEnv()`, aparte de `pushEnv()` | Todo en `pushEnv()`: sin claves de push se frenaría el reloj de la 007 y la 008 |
 | Colo como audiencia (`barber`) y no como usuario | Un aviso por cada usuario barbero: con Colo demo y Colo real, duplicaría la bandeja |
 | Clave pública VAPID entregada por el servidor | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`: se fija al compilar; cargarla obligaría a recompilar |
 | `tag` = id del aviso | Sin `tag`: un reintento que llega dos veces se vería duplicado |
@@ -299,15 +367,20 @@ alcanza (el push lo recibe el navegador, no la página). El `matcher` del proxy 
 - **Casos de uso en memoria** (con `PushSender` falso que registra y puede fallar): casos 1, 2, 3, 5, 6, 11, 12, 13
   (dos `deliverPending` a la vez con el doble), 18, 19, 20; dedupe (RF-23); autorización de bandeja (un cliente no
   ve avisos de Colo ni de otro); `useNoticeAction` una sola vez y con endpoint ajeno → inválido.
-- **`cancelOnBehalf`:** casos 7 a 10 (4 h exactas cancela; 3 h 50 min no; después del inicio no; segunda vez no).
+- **Acciones:** `ACTION_MODE` y `openActionUrl` (las tres `open` arman su url y nunca llevan token); registro con
+  un handler falso de prueba: se ejecuta una sola vez (caso 7), una acción sin handler responde `{ done: false }`;
+  `/turnos?cancelar=<id>` abre la hoja y no cancela al cargar (casos 8 a 10, tests de componentes).
+- **Reloj:** `runTick` con pasos falsos: corre en orden, un paso que lanza no frena a los siguientes y
+  `deliverPending` corre igual (caso 22); sin claves de push y con `CRON_SECRET` el reloj corre (caso 23).
 - **Integración (base local):** reservar crea el aviso en la misma transacción; si la transacción falla, no queda
   aviso; un `notify` que lanza no aborta la reserva (RF-22, `guarded`); `skip locked` con dos conexiones; índice
   único de `dedupe_key` y de `endpoint`; `check` de audiencia; grants; borrar un usuario de Auth borra sus
   suscripciones y avisos (cascada); `supabase db advisors` limpio.
-- **Rutas:** tic sin secreto o con secreto incorrecto → 401; acción con token inválido, usado o vencido → misma
-  respuesta `{ done: false }`.
+- **Rutas:** tic sin secreto o con secreto incorrecto → 401, con `GET` → 405, con el secreto → 200 y solo
+  contadores; acción con token inválido, usado o vencido → misma respuesta `{ done: false }`.
 - **Service worker:** `public/sw.js` cargado en un `vm` con `self`, `registration` y `clients` falsos: `push` muestra
-  con `tag`; clic con acción llama a la ruta y muestra el resultado; clic sin acción abre la url.
+  con `tag`; clic con acción `direct` llama a la ruta y muestra el resultado; clic con acción `open` abre su url
+  sin llamar a la ruta; clic sin acción abre la url.
 - **CSP:** `sessionCsp` incluye `worker-src 'self'`; e2e comprueba que el service worker queda registrado.
 - **e2e** `tests/e2e/avisos.py` (local y producción): criterio de finalización de la spec; todo lo que crea queda
   cancelado. Si Chromium sin pantalla no logra suscribirse a push (depende del servicio de Google), esa parte se
@@ -320,10 +393,11 @@ RF-1 a RF-3 → §6 manifest, §7 tarjeta, `pushSetupState` · RF-4 a RF-12 → 
 §7 tarjeta y cerrar sesión · RF-13 a RF-17 → §1 `notifications`, §3 bandeja, §7 campana y `/avisos` · RF-18 a
 RF-24 → §3 `deliverPending`, §2 `delivery.ts`, §6 tic, `deliverSoon` · RF-25 a RF-35 → §2
 `noticesForAppointmentEvent` y `renderNotice`, §5 `RecipientDirectory` y `appointments.ts`, `customers.ts` ·
-RF-36 → §3 `reachableCustomers`, §7 agenda · RF-37 a RF-41 → §2 `action-token.ts`, §5 `notice-actions.ts` y
-`cancelOnBehalf`, §6 ruta de acciones y service worker · RF-42, RF-43 → §4 · RF-44, RF-45 → §1 retención, §3
-`forgetCustomer`/`forgetUser`, §5 `customers.ts` · RNF-1 → §9 · RNF-2 → §6 · RNF-3, RNF-4 → §6 CSP, tokens, logs
-sin datos · RNF-6 → §10.
+RF-36 → §3 `reachableCustomers`, §7 agenda · RF-37 a RF-41 → §2 `action-token.ts`, `ACTION_MODE` y
+`openActionUrl`, §5 `notice-actions.ts`, §6 ruta de acciones y service worker, §7 `/turnos?cancelar=` · RF-42,
+RF-43 → §4 · RF-44, RF-45 → §1 retención, §3 `forgetCustomer`/`forgetUser`, §5 `customers.ts` · RF-46 → §4
+`runTick`/`TICK_STEPS`, §6 ruta del reloj, §1 `tick_cron` · RNF-1 → §9 · RNF-2 → §6 · RNF-3, RNF-4 → §6 CSP,
+tokens, logs sin datos · RNF-6 → §10.
 
 ## 12. Riesgos y cosas a verificar antes de la demo
 
@@ -332,5 +406,10 @@ sin datos · RNF-6 → §10.
 3. Pausa por inactividad del plan gratis de Supabase (§9).
 4. Que el tic quepa en el tiempo máximo de función del plan Hobby (presupuesto propio de 8 s; **verificar** el
    límite vigente).
-5. Colo demo y clientes de prueba en celulares reales: las cuentas de prueba siguen activas (D-11), así que
+5. `pg_net` guarda las respuestas en `net._http_response`: 1.440 filas por día. **Verificar** si `pg_net` las
+   borra solo (según lo que sé tiene un tiempo de vida propio, pero no lo confirmé); si no, sumar el borrado a
+   `avisos-retencion`.
+6. Con los pasos de la 007 y la 008, el presupuesto de ~8 s se comparte: si en producción `deliverPending` queda
+   seguido sin tiempo, se ve en los contadores de la respuesta del reloj.
+7. Colo demo y clientes de prueba en celulares reales: las cuentas de prueba siguen activas (D-11), así que
    Gonzalo puede mostrar la app al barbero con Colo demo en el celular del barbero.

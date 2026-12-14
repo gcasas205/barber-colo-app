@@ -26,7 +26,10 @@ Esta spec:
 5. Conecta los avisos que ya debían existir: a Colo cuando un cliente reserva, cancela o cambia un turno
    (RF-09, RF-12, RF-13, P-14), y al cliente cuando Colo cancela, mueve o le carga un turno (P-05, P-14).
 6. Deja **un único punto de entrada** para que las specs 007 (confirmación y recordatorios) y 008 (asistencia y
-   faltas) creen sus avisos sin rehacer nada de esto.
+   faltas) creen sus avisos sin rehacer nada de esto, y **el reloj de cada minuto** al que esas specs les suman
+   pasos.
+
+Orden de implementación: 005 → **006** → 007 → 008.
 
 ## Usuarios
 
@@ -43,7 +46,7 @@ Esta spec:
 - HU-3. Como barbero, quiero enterarme al momento cuando alguien reserva, cancela o cambia un turno, para no tener que mirar la agenda todo el tiempo.
 - HU-4. Como cliente que no activó los avisos (o cuyo celular no los recibe), quiero verlos igual dentro de la app.
 - HU-5. Como titular, quiero recibir los avisos de los turnos de mis hijos, con el nombre de cada uno.
-- HU-6. Como cliente, quiero cancelar desde la misma notificación cuando todavía estoy a tiempo.
+- HU-6. Como cliente, quiero llegar con un toque desde la notificación a cancelar mi turno, sin que un toque sin querer en la pantalla bloqueada me lo cancele.
 - HU-7. Como barbero, quiero saber qué clientes no reciben avisos, para escribirles por WhatsApp.
 
 ## Definiciones
@@ -54,7 +57,11 @@ Esta spec:
 - **Push:** el envío del aviso al celular como notificación del sistema (Web Push estándar, sin servicios pagos).
 - **Suscripción:** el permiso de push de **un navegador en un celular**, asociado a la sesión que lo activó.
   Una persona puede tener varias (varios celulares).
-- **Acción:** botón de la notificación que hace algo sin abrir la app (en esta spec: "Cancelar turno").
+- **Acción:** botón de la notificación. Hay dos clases:
+  - **Directa:** hace algo sin abrir la app y muestra una notificación de resultado. Solo para lo que no libera
+    un horario: "Confirmar" (007), "Mantener" (007) y "Aprobar" (008).
+  - **Que abre la app:** lleva a la pantalla donde se hace, con sus advertencias. Siempre para lo que cancela o
+    libera un horario: "Cancelar turno" (esta spec), "Liberar" (007) y "Rechazar" (008).
 - **Vencimiento:** momento desde el cual un aviso ya no se manda por push y sus acciones ya no sirven (por
   ejemplo, un pedido de confirmación de la 007 vence al cerrar la ventana de 30 min).
 - **Instalada:** la app abierta desde el ícono de la pantalla de inicio (modo app, sin barra del navegador).
@@ -109,14 +116,15 @@ Esta spec:
 
 **Acciones en la notificación (RNF-12)**
 - RF-37. EL SISTEMA muestra hasta 2 botones en la notificación en las plataformas que los permiten; tocar el cuerpo de la notificación abre la app en la pantalla del aviso.
-- RF-38. CUANDO la persona toca "Cancelar turno" en la notificación y el turno se puede cancelar sin que quede registrado como tarde, EL SISTEMA lo cancela sin abrir la app, avisa a Colo (RF-26) y muestra una notificación de resultado ("Listo, cancelamos tu turno del jueves 16:00").
-- RF-39. SI al tocar "Cancelar turno" la cancelación sería tarde, el turno ya empezó, ya no está activo, o la acción venció o ya se usó, ENTONCES EL SISTEMA no cambia nada y abre la app en el turno, donde rigen las advertencias de la 004 (RF-15 de la 004).
-- RF-40. EL SISTEMA acepta cada acción una sola vez, solo para el turno y el destinatario de ese aviso, y como máximo hasta el inicio del turno o el vencimiento del aviso, lo que ocurra primero.
+- RF-38. CUANDO la persona toca "Cancelar turno" en la notificación, EL SISTEMA abre la app en ese turno con la cancelación de la 004 a la vista (con la advertencia de cancelación tarde si corresponde, RF-15 de la 004) y no cancela nada hasta que la persona confirma ahí. EL SISTEMA nunca cancela ni libera un turno con un solo toque en la notificación.
+- RF-39. CUANDO la persona toca una acción directa (las que agregan la 007 y la 008) y la acción sigue valiendo, EL SISTEMA la ejecuta sin abrir la app y muestra una notificación de resultado; SI la acción venció, ya se usó, o el turno cambió y ya no corresponde, ENTONCES EL SISTEMA no cambia nada y abre la app en el turno.
+- RF-40. EL SISTEMA acepta cada acción directa una sola vez, solo para el turno y el destinatario de ese aviso, y como máximo hasta el inicio del turno o el vencimiento del aviso, lo que ocurra primero.
 - RF-41. SI la plataforma no muestra botones (iPhone), ENTONCES tocar la notificación abre la app en el turno con las acciones a la vista.
 
 **Para las demás specs**
 - RF-42. EL SISTEMA ofrece un único punto para crear avisos, que reciben: destinatario (Colo, o un cliente con el turno al que se refiere), tipo, datos para el texto, acciones (hasta 2), vencimiento opcional, urgencia y una clave única. Ese punto resuelve a quién le llega (titular, invitado del turno o nadie), arma el texto en español rioplatense, lo guarda en la bandeja dentro de la misma operación que el cambio que lo origina, y deja el push para después (RF-18, RF-22).
-- RF-43. EL SISTEMA permite que otras specs agreguen acciones nuevas a la notificación (por ejemplo, "Confirmar" en la 007) con las mismas garantías de RF-40.
+- RF-43. EL SISTEMA permite que otras specs agreguen acciones nuevas a la notificación: directas (con las garantías de RF-40) solo si no cancelan ni liberan un horario; las que cancelan o liberan abren la app (RF-38).
+- RF-46. EL SISTEMA ofrece un único reloj que corre cada 1 minuto y ejecuta, en orden, los pasos que suman las demás specs (plazos de la 007, vencimiento de aprobaciones de la 008) y por último el envío de pendientes (RF-24); si un paso falla, los siguientes corren igual.
 
 **Datos y privacidad (RNF-07)**
 - RF-44. CUANDO se anonimiza un cliente o se quita una persona a cargo, EL SISTEMA borra los avisos sobre esa persona; CUANDO se borra una sesión o una cuenta, borra sus suscripciones y sus avisos.
@@ -141,10 +149,10 @@ Esta spec:
 4. El titular reserva para Tomi y Colo lo mueve: al titular le llega "Colo pasó el turno de Tomi al viernes 11:00: <motivo>".
 5. Dos celulares de invitado con el mismo número; el celular A sacó el turno: el aviso de Colo llega solo al A.
 6. Colo carga un turno para un cliente sin cuenta: no se crea aviso para el cliente; en la agenda ese turno dice "Sin avisos".
-7. El cliente toca "Cancelar turno" en dos celulares: el primero cancela; el segundo abre la app, que muestra el turno cancelado.
-8. El cliente toca "Cancelar turno" a 3 h 50 min del turno (fuera del margen de 10 min): no se cancela y se abre la app con la advertencia de cancelación tarde.
-9. Exactamente a 4 h del turno, "Cancelar turno" desde la notificación cancela sin registro (borde de RN-10).
-10. El cliente toca "Cancelar turno" después de la hora de inicio: no cambia nada y se abre la app.
+7. Una acción directa (por ejemplo, "Confirmar" de la 007) tocada en dos celulares: la primera vale; la segunda no cambia nada y abre la app, que muestra el turno ya confirmado.
+8. El cliente toca "Cancelar turno" a 3 h 50 min del turno (fuera del margen de 10 min): se abre la app con la advertencia de cancelación tarde; no se cancela nada hasta que confirma.
+9. El cliente toca "Cancelar turno" sin querer en la pantalla bloqueada: solo se abre la app; el turno sigue igual.
+10. El cliente toca "Cancelar turno" después de la hora de inicio: se abre la app, que muestra que el turno ya empezó.
 11. Cierra sesión y entra otra persona en el mismo celular: la suscripción anterior se borró; la nueva persona tiene que activar los avisos.
 12. Un aviso con vencimiento sigue pendiente porque el servicio de push está caído y vence: no se envía; en la bandeja dice "Vencido".
 13. La revisión de cada minuto corre dos veces a la vez: cada aviso se envía una sola vez.
@@ -156,12 +164,15 @@ Esta spec:
 19. Un cliente reserva y cancela dentro de los 10 minutos: Colo recibe los dos avisos (reserva y cancelación sin registro).
 20. Colo cancela un turno: ella no recibe aviso; el cliente sí.
 21. Los datos de prueba se borran (`demo:purge`): sus avisos y suscripciones se borran también.
+22. Un paso del reloj de otra spec falla (por ejemplo, los plazos de la 007): el envío de pendientes de ese minuto corre igual.
+23. Las claves de push no están cargadas pero el secreto del reloj sí: el reloj corre (los plazos de la 007 avanzan) y los avisos quedan solo en la bandeja.
 
 ## Fuera de alcance
 
-- Recordatorio del día anterior, pedido de confirmación 1 h antes, ventana de 30 min, SinConfirmar, Mantener/Liberar
-  y resumen diario de Colo: spec 007 (usa RF-42 y RF-43).
-- Avisos por faltas, aprobación de reservas y bloqueo: spec 008 (usa RF-42).
+- Recordatorio del día anterior, pedido de confirmación 1 h antes, ventana de 30 min, SinConfirmar, Mantener/Liberar,
+  resumen diario de Colo y las horas del recordatorio y del resumen en Ajustes: spec 007 (usa RF-42, RF-43 y RF-46).
+- Avisos por faltas y por aprobación de reservas: spec 008 (usa RF-42, RF-43 y RF-46). Bloquear a un cliente no
+  le manda aviso (008 DA-9).
 - Avisos de beneficios y cumpleaños: spec 009.
 - Mensajes automáticos por WhatsApp, SMS o email (bot, API, Twilio): fuera de la v1 (`docs/analisis.md` §9). El
   respaldo es el botón `wa.me` de la 005, que Colo usa con los clientes "Sin avisos" (RF-36).
@@ -173,11 +184,12 @@ Esta spec:
 
 - Todos los RF con al menos un test automático o una verificación manual concreta; casos límite 1 a 21 cubiertos.
 - e2e local: un cliente de prueba reserva y cancela, y Colo demo ve los dos avisos en su bandeja con la cantidad
-  de no leídos; Colo mueve un turno y el cliente ve el aviso con el motivo; la acción "Cancelar turno" (llamada
-  como la llama el service worker) cancela a tiempo y abre la app si es tarde.
+  de no leídos; Colo mueve un turno y el cliente ve el aviso con el motivo; "Cancelar turno" (como lo abre el
+  service worker) lleva a la cancelación del turno sin cancelar nada; una acción directa de prueba se ejecuta una
+  sola vez.
 - Prueba en celulares reales en producción, con capturas: un Android (Chrome) y un iPhone (iOS 16.4 o
-  posterior, instalada) reciben el push de "Probar aviso" y el aviso de una reserva; el Android cancela desde
-  el botón de la notificación.
+  posterior, instalada) reciben el push de "Probar aviso" y el aviso de una reserva; en el Android, "Cancelar
+  turno" en la notificación abre la app en la cancelación.
 - `npm run check` en verde y límites de calidad de `ub-mode`.
 
 ## Dudas abiertas
@@ -190,8 +202,8 @@ Esta spec:
 | Id | Decisión | Por qué | Alternativa descartada |
 |---|---|---|---|
 | DA-1 | El permiso se pide solo al tocar "Activar avisos", no al entrar por primera vez como dice RF-02 del análisis. | iPhone exige que el pedido salga de un toque, y los navegadores castigan los pedidos al cargar (dejan de mostrarlos). | Pedirlo al entrar: en iPhone no funciona y en Android suele terminar en "bloquear". |
-| DA-2 | "Cancelar turno" desde la notificación cancela directo solo si no queda registrado como tarde; si sería tarde, abre la app con la advertencia. | RF-13 del análisis exige advertir antes de una cancelación tarde, y una notificación no puede mostrar esa advertencia. **Riesgo aceptado:** un toque sin querer en la pantalla bloqueada cancela un turno a tiempo; se mitiga con la notificación de resultado y un enlace para reservar de nuevo. | Que la acción siempre abra la app (más seguro, pero no cumple "desde la propia notificación" de RNF-12). |
-| DA-3 | Las acciones que dejan un horario libre por decisión de Colo ("Liberar", 007) abren la app en lugar de ejecutarse desde la notificación. | Son destructivas y avisan al cliente; mejor con la agenda a la vista. La 007 puede cambiarlo. | Ejecutarlas desde la notificación. |
+| DA-2 | **Corregida el 2026-12-14 (decisión de alineación, delegada por Gonzalo):** "Cancelar turno" desde la notificación **siempre abre la app** en la cancelación del turno; nunca cancela con un toque. | Un toque sin querer en la pantalla bloqueada no puede borrar un turno; además RF-13 del análisis exige advertir antes de una cancelación tarde. RNF-12 ("desde la propia notificación") se cumple con las acciones directas que no liberan horario (Confirmar de la 007). | Cancelar directo si es a tiempo (versión anterior de esta DA): un toque sin querer cancelaba. |
+| DA-3 | **Ampliada el 2026-12-14:** todo lo que cancela o libera un horario abre la app: "Cancelar turno" (006), "Liberar" (007) y "Rechazar" (008). Son directas solo "Confirmar", "Mantener" (007) y "Aprobar" (008). | Misma razón que DA-2: nada destructivo con un toque. "Rechazar" no estaba en la decisión que me pasaron (solo Cancelar y Liberar); la incluí porque libera el horario y le avisa al cliente, igual que Liberar. **A revisar por Gonzalo.** | Rechazar con un toque (lo pedía la 008 en su DA-7). |
 | DA-4 | Colo recibe un push por cada reserva, cancelación y cambio de horario de un cliente, sin agrupar. | Pocos turnos por día (un barbero); enterarse al momento es lo que pidió Gonzalo. | Resumen cada X minutos: más complejo y menos inmediato. |
 | DA-5 | El cliente no recibe push de su propia reserva: la pantalla de "Tu turno" ya la confirma (RN-29 lo cubre con el aviso de reserva confirmada en pantalla). | Evita un aviso redundante. | Push "Reservaste…": ruido. |
 | DA-6 | El aviso de la 004 (RF-20) en Inicio queda igual y además el aviso va a la bandeja y por push. Cerrar uno no marca el otro. | No tocar lo que ya funciona; unificar después si molesta. | Reemplazar el aviso de Inicio por la bandeja: rehace la 004. |
@@ -203,3 +215,16 @@ Esta spec:
 | DA-12 | Los textos usan el nombre de pila y se ven en la pantalla bloqueada (por ejemplo, "Juan reservó Corte mañana 16:00"). | Es lo útil para Colo; no se muestra celular ni historial. | Textos sin nombre ("Nueva reserva"): Colo tendría que abrir la app siempre. |
 | DA-13 | En iPhone no hay botones en la notificación (según lo que sé, Safari no los muestra; **verificar en un iPhone real**): tocarla abre la app en el turno con las acciones a la vista. | Es una limitación de la plataforma. | — |
 | DA-14 | La tarjeta "Activar avisos" se puede cerrar en Inicio y en la agenda por 30 días; en Mi perfil está siempre. | No insistir, pero que se pueda activar siempre. | Mostrarla siempre: molesta. |
+
+### Alineación con las specs 007 y 008 (2026-12-14)
+
+Las tres specs se escribieron en paralelo. Decisiones tomadas al alinearlas (delegadas por Gonzalo):
+
+| Id | Decisión | Por qué | Alternativa descartada |
+|---|---|---|---|
+| DA-15 | La forma de crear avisos (destinatario, tipo, datos, acciones, vencimiento, clave única) es la de esta spec (plan §4). La 007 y la 008 la usan tal cual y suman sus tipos de aviso con su texto. | Un solo lugar para textos, destinatarios y deduplicación. | Que cada spec arme sus textos y los pase ya escritos (lo suponía la 008). |
+| DA-16 | El reloj de cada minuto (RF-46) y su tarea en Supabase Cron los crea esta spec. La 007 y la 008 solo le suman pasos. | Un solo reloj (costo y una sola cosa que vigilar). | Que lo cree la 007 (lo suponía la 007). |
+| DA-17 | Los avisos de reserva, cancelación y reprogramación entre cliente y Colo (RF-09, RF-12 y RF-13 del análisis) son de esta spec (RF-25 a RF-27). | Ya estaban acá; la 007 los dejaba afuera. | — |
+| DA-18 | Las horas del recordatorio y del resumen las define la 007 en los ajustes de la agenda que ya existen (003). Esta spec no crea ajustes de avisos. | Evita una tabla de ajustes más. | Ajustes de avisos propios de la 006 (lo proponía el diseño). |
+| DA-19 | El reloj corre aunque las claves de push no estén cargadas (caso 23): su secreto va aparte de las claves de push. | Si no, sin claves de push se frenarían los plazos de la 007 y el rechazo automático de la 008. | Un solo grupo de variables (versión anterior del plan). |
+| DA-20 | En la agenda hay una sola marca por cliente: "Recibe avisos" o "Sin avisos" (RF-36). La 007 la usa para ofrecer el WhatsApp; no agrega una marca "Sin app". | Dos marcas parecidas en la misma tarjeta confunden. | Marcas "Sin avisos" (006) y "Sin app" (007) juntas. |

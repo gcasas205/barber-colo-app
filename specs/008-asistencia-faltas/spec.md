@@ -7,8 +7,9 @@ ideas I-01 a I-04), `docs/dominio.md` (§5 Turno I-1, I-5, I-6, I-7 y Ficha de c
 vida; P-04, P-06, P-09, P-14, P-16, P-17), `docs/casos-de-uso.md` (CU-16, CU-18, CU-20), `docs/secuencias.md`
 (S-3), `docs/estadisticas-crm.md` §5 (conducta en la ficha), lo que dejaron pendiente la 004c ("Ahora" con
 Asistió / Faltó) y la 005 (RF-6), y el pedido de Gonzalo del 2026-12-14.
-Depende de: spec 006 (avisos en la app y push) y spec 007 (estados Sin confirmar y Liberado, y el reloj de
-cada minuto). Detalle en `plan.md` §1.
+Depende de: spec 006 (avisos en la app y push, acciones de la notificación y el reloj de cada minuto) y spec 007
+(estados Sin confirmar y Liberado, y la lista única de estados activos). Orden de implementación: 006 → 007 →
+**008**. Detalle en `plan.md` §1.
 
 ## Contexto y objetivo
 
@@ -95,9 +96,11 @@ app y por push (spec 006), sin servicios pagos de mensajería.
   reserva la tiene que aprobar Colo y por qué; le ofrece solo horarios que empiezan 2 h o más después de ahora (a
   las 2 h exactas, sí); y crea el turno Por aprobar, que ocupa el horario.
 - RF-12. CUANDO se crea una reserva Por aprobar, EL SISTEMA le manda a Colo un aviso con el cliente, el día y la
-  hora, el servicio, sus faltas seguidas y las acciones Aprobar y Rechazar.
-- RF-13. CUANDO Colo aprueba una reserva Por aprobar, EL SISTEMA la pasa a Reservado, le avisa al cliente y desde
-  ahí sigue el ciclo normal (recordatorio, pedido de confirmación, spec 007).
+  hora, el servicio, sus faltas seguidas y las acciones Aprobar (directa) y Rechazar (abre la agenda, RF-32).
+- RF-13. CUANDO Colo aprueba una reserva Por aprobar antes de que venza (RF-15), EL SISTEMA la pasa a Reservado,
+  le avisa al cliente y desde ahí sigue el ciclo normal (recordatorio, pedido de confirmación, spec 007). SI al
+  aprobar ya venció (el reloj todavía no la procesó), ENTONCES EL SISTEMA la rechaza como en RF-15 y le muestra a
+  Colo que llegó tarde.
 - RF-14. CUANDO Colo rechaza una reserva Por aprobar, con un motivo opcional (vacío, o de 3 a 200 caracteres), EL
   SISTEMA la pasa a Rechazado, libera el horario y le avisa al cliente, con el motivo si lo hay.
 - RF-15. SI a 1 h del inicio (a la 1 h exacta inclusive) la reserva sigue Por aprobar, ENTONCES EL SISTEMA la pasa a
@@ -153,6 +156,12 @@ app y por push (spec 006), sin servicios pagos de mensajería.
 - RF-31. Solo Colo marca, corrige, aprueba, rechaza, bloquea, desbloquea y ve fichas. Un cliente nunca ve las
   faltas, la habilitación ni la ficha de otro cliente; la nota de bloqueo no se le muestra a nadie más que a Colo.
 
+**Acciones en la notificación (alineación con la 006, 2026-12-14)**
+- RF-32. CUANDO Colo toca "Aprobar" en la notificación, EL SISTEMA aprueba la reserva sin abrir la app (acción
+  directa de la 006, con sus garantías: una sola vez y hasta que vence la reserva); CUANDO toca "Rechazar", EL
+  SISTEMA abre la agenda en esa reserva con el rechazo (motivo opcional) a la vista y no rechaza nada hasta que
+  Colo confirma ahí.
+
 ## Requisitos no funcionales
 
 - RNF-1. **Consistencia:** marcar, corregir, aprobar, rechazar y el rechazo automático son atómicos: el cambio del
@@ -206,6 +215,12 @@ app y por push (spec 006), sin servicios pagos de mensajería.
 21. Rechazar con el motivo vacío: se rechaza sin motivo; con "ok" (2 caracteres): "El motivo tiene que tener entre 3
     y 200 caracteres".
 22. Día sin atendidos: la pestaña dice "Atendidos 0" y, al abrirla, "Todavía no hay turnos atendidos este día".
+23. Colo toca "Rechazar" en la notificación sin querer, con el celular bloqueado: se abre la agenda en esa reserva;
+    sigue Por aprobar hasta que Colo confirma el rechazo.
+24. Reserva Por aprobar para las 18:00 y el reloj atrasado: Colo toca "Aprobar" a las 17:01 (en la app o en la
+    notificación): no se aprueba; queda Rechazado y Colo ve que llegó tarde.
+25. Un cliente que requiere aprobación reserva: Colo recibe un solo aviso, el de "pidió … (3 faltas seguidas)" con
+    Aprobar y Rechazar, no además el aviso común de "Nuevo turno" de la 006.
 
 ## Fuera de alcance
 
@@ -222,7 +237,7 @@ app y por push (spec 006), sin servicios pagos de mensajería.
 
 ## Criterios de finalización
 
-- Todos los RF con al menos un test automático en verde; casos límite 1 a 22 cubiertos.
+- Todos los RF con al menos un test automático en verde; casos límite 1 a 25 cubiertos.
 - e2e local: Colo marca Asistió (con cambio de servicio) y No vino, corrige, ve las pestañas con sus números,
   aprueba y rechaza una reserva Por aprobar, bloquea y desbloquea; el cliente de prueba ve "Por aprobar", el mensaje
   de bloqueo y sus avisos.
@@ -238,17 +253,20 @@ aprobar la spec.
   los necesita (`dominio.md` §6). Sin confirmar, Liberado y Cancelado son de la 007 y la 004.
 - DA-2. **Faltas seguidas por hora de inicio del turno**, no por hora de la marca (caso 4): así marcar tarde no
   cambia el resultado. Se calculan desde los turnos, no se guarda un contador.
-- DA-3. **Se puede marcar desde el inicio del turno y sin límite posterior**, también un turno que quedó Reservado
-  (el diagrama del dominio solo lo permite desde Confirmado y Sin confirmar): si el reloj de la 007 falla, Colo no
-  queda trabado.
+- DA-3. **Se puede marcar desde el inicio del turno y sin límite posterior**, desde cualquier estado activo salvo
+  Por aprobar: también un turno que quedó Reservado (el diagrama del dominio solo lo permite desde Confirmado y Sin
+  confirmar): si el reloj falla, Colo no queda trabado. Es la única regla de marcado: la D7-03 de la 007 quedó
+  alineada con esta el 2026-12-14.
 - DA-4. **Las 48 h de corrección se cuentan desde la primera marca**, no desde el turno: si Colo marca dos días
   tarde, igual puede corregir un error. Corregir no reinicia el plazo.
-- DA-5. **Umbral de 3 faltas, 48 h, 2 h y 1 h fijos en esta spec** (como los plazos de la 004). RN-15/RN-16 dicen
-  "configurables": queda para cuando Gonzalo lo pida.
+- DA-5. **Umbral de 3 faltas, 48 h, 2 h y 1 h sin pantalla para editarlos en esta spec** (como los plazos de la
+  004). RN-15/RN-16 dicen "configurables": queda para cuando Gonzalo lo pida. Corregida el 2026-12-14: las 2 h ya
+  están guardadas en los ajustes de la agenda desde la 001 (anticipación para pedir aprobación, 120 min, que la 003
+  dejó para esta spec); se usan desde ahí, no como un número fijo aparte.
 - DA-6. **Aviso con cada falta** (RN-15 dice "1 o 2" y RN-16 "3"); también al corregir a Faltó. Corregir a Asistió no
   avisa. Los clientes sin cuenta no reciben avisos (no tienen bandeja ni push).
-- DA-7. **El motivo del rechazo es opcional** (a diferencia de cancelar, P-05), para poder rechazar desde la
-  notificación con un toque.
+- DA-7. **El motivo del rechazo es opcional** (a diferencia de cancelar, P-05), para que rechazar sea rápido.
+  Corregida el 2026-12-14: Rechazar ya **no** se hace con un toque desde la notificación; abre la agenda (RF-32).
 - DA-8. **Una corrección que baja las faltas no aprueba sola** las reservas Por aprobar que ya existían (RF-17).
 - DA-9. **Bloquear no cancela el turno futuro** y no se le avisa al cliente: se entera al querer reservar. Con un
   turno ya reservado, puede cancelarlo o cambiarlo.
@@ -266,6 +284,25 @@ aprobar la spec.
   pide a la 007).
 - DA-17. **Medio de pago (P-11) fuera**: va con la 011, donde se usa.
 - DA-18. **La nota del bloqueo es opcional y privada**, y se borra con la baja del cliente.
+
+### Alineación con las specs 006 y 007 (2026-12-14)
+
+Decisiones tomadas al alinear las tres specs, escritas en paralelo (delegadas por Gonzalo):
+
+- DA-19. **Los avisos de esta spec usan la interfaz de la 006** (plan §4 de la 006): esta spec pasa los datos
+  (persona, día, hora, servicio, cantidad de faltas, motivo) y la 006 arma el texto y resuelve quién lo recibe
+  (titular, invitado que reservó o nadie). La versión anterior pasaba los textos ya armados.
+- DA-20. **Aprobar es directa desde la notificación; Rechazar abre la app** (RF-32). Nada que libere un horario se
+  hace con un toque, como Cancelar (006) y Liberar (007). La decisión que me pasaron nombraba solo Cancelar y
+  Liberar; sumé Rechazar porque también libera el horario y le avisa al cliente. **A revisar por Gonzalo.**
+- DA-21. **El rechazo automático es un paso del reloj de la 006**, no de la 007, y procesa cada reserva en su
+  propia operación: si una falla, las demás se rechazan igual.
+- DA-22. **Aprobar después del vencimiento rechaza** (RF-13, caso 24): el vencimiento no depende de que el reloj
+  haya corrido, igual que la confirmación tarde de la 007.
+- DA-23. **Una reserva Por aprobar avisa a Colo una sola vez** (caso 25): el aviso de aprobación reemplaza al aviso
+  común de reserva de la 006.
+- DA-24. **Los estados Por aprobar, Rechazado, Asistió y Faltó entran en una operación aparte** de la que los usa, y
+  esta spec no vuelve a crear lo que ya dejó la 007 (Sin confirmar, Liberado, actor sistema, regla del motivo).
 
 ## Dudas abiertas
 
