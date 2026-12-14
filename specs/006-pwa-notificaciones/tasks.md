@@ -49,10 +49,28 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
     `auth_secret` con largo máximo, y un `pending` siempre tiene `next_attempt_at`; (c) `pushEnv()` devuelve `null`
     si no hay ninguna de las cuatro variables (caso 18) y falla nombrando las variables si están a medio cargar o
     son inválidas; `VAPID_SUBJECT` acepta `mailto:` o `https://`.
-- [ ] **T3. [agente] Casos de uso del módulo `notifications` (en memoria).** RF-6, RF-9 a RF-24, RF-42
+- [x] **T3. [agente] Casos de uso del módulo `notifications` (en memoria).** RF-6, RF-9 a RF-24, RF-42
   - Hecho cuando: tests en memoria con `PushSender` falso de `notify`, `deliverPending`, `subscribe`, `unsubscribe`,
     `sendTest`, bandeja y `useNoticeAction` cubren los casos 1, 2, 3, 11, 12, 13, 18 y el dedupe; `index.ts` exporta
     exactamente la interfaz del plan §4 (contrato de la 007 y la 008); `tests/architecture.test.ts` en verde.
+  - Nota (2026-12-14): `src/modules/notifications/application/` (`ports.ts`, `notify.ts`, `delivery.ts`,
+    `subscriptions.ts`, `inbox.ts`, `actions.ts`, `mailbox.ts`, doble `memory-deps.ts`) e `index.ts`, con
+    `index.test.ts` que fija la forma de los tipos del §4. **Asumido:** (a) "exactamente la interfaz del §4" =
+    esos nombres con esas firmas; `index.ts` exporta además los casos de uso, puertos y funciones que usan
+    `src/server` y la interfaz; (b) `takeDue(now, limit, leaseUntil)`: toma con `for update skip locked` y corre
+    `next_attempt_at` 60 s (reserva) en una transacción corta, y el push sale **fuera** de la transacción (el pool
+    tiene una conexión: no se puede tenerla abierta mientras se espera al servicio de push). Dos envíos a la vez no
+    toman el mismo aviso (caso 13); si uno se corta, el aviso se retoma al vencer la reserva. Tandas de 10; el
+    presupuesto se mira entre tandas; (c) en el envío: sin suscripciones (las desactivó) → `skipped`; si un celular
+    lo recibe y otro no → `sent`; 400/413 → `failed` sin reintento; sin claves de push no hace nada (quedan
+    `pending`; no puede haber suscripciones nuevas sin claves); (d) "Probar aviso" va a la bandeja propia y a
+    todos sus celulares (a Colo, a todos los de Colo), uno por minuto, con url `/perfil` (cliente) o `/colo`;
+    (e) url por defecto: `/colo` o `/turnos`; (f) botones del push: los `open` solo con turno; los directos solo
+    con turno y secreto, token con `u` = usuario de **cada** celular y vencimiento `actionDeadline`; (g)
+    `useAction` no marca nada si el aviso no tiene turno; `markRead` solo marca los de la propia bandeja e ignora
+    ids que no son números; (h) `customerId` de los avisos a Colo va null y la base pone el cliente del turno (T4);
+    (i) `reachableCustomers` (RF-36) queda para T8. **Pendiente:** crapper, dryer y mutator (no están en
+    `tools/ub/` en este entorno).
 - [ ] **T4. [agente] Infraestructura y conexión con Turnos y Clientes.** RF-22, RF-25 a RF-34, RF-44
   - Hecho cuando: `notifications-store.ts`, adaptador de `web-push` (dependencia nueva aprobada el 2026-12-14),
     `src/server/notifications.ts` (`notifierFor`, `RecipientDirectory`, `deliverSoon`) y `addEvent` de
