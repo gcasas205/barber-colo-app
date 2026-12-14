@@ -71,13 +71,32 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
     ids que no son números; (h) `customerId` de los avisos a Colo va null y la base pone el cliente del turno (T4);
     (i) `reachableCustomers` (RF-36) queda para T8. **Pendiente:** crapper, dryer y mutator (no están en
     `tools/ub/` en este entorno).
-- [ ] **T4. [agente] Infraestructura y conexión con Turnos y Clientes.** RF-22, RF-25 a RF-34, RF-44
+- [x] **T4. [agente] Infraestructura y conexión con Turnos y Clientes.** RF-22, RF-25 a RF-34, RF-44
   - Hecho cuando: `notifications-store.ts`, adaptador de `web-push` (dependencia nueva aprobada el 2026-12-14),
     `src/server/notifications.ts` (`notifierFor`, `RecipientDirectory`, `deliverSoon`) y `addEvent` de
     `src/server/appointments.ts` crean los avisos; integración en verde: reservar crea el aviso en la misma
     transacción, un `notify` que lanza no aborta la reserva, invitado de otro celular no recibe (caso 5), cliente sin
     cuenta no recibe (caso 6), persona a cargo al titular (caso 4), vinculación avisa a Colo, anonimizar y
     `demo:purge` borran avisos y suscripciones (caso 21).
+  - Nota (2026-12-14): `notifications/infrastructure/` (`notifications-store.ts`, `web-push-sender.ts`),
+    `src/server/notifications.ts` (`recipientDirectory`, `notifierFor`, `notificationsDeps`, `deliverSoon`,
+    `noticesForEvent`, `noticeForLinking`), `appointmentsDeps` (el `addEvent` del store devuelve el id y crea los
+    avisos dentro de `guarded()`; `deliverSoon()` después del commit), `customersStore(db)` en `src/server/customers.ts`
+    (baja → `forgetCustomer`; vinculación del sistema → aviso) y `scripts/purge-demo.mts`. Integración en
+    `tests/integration/notifications.test.ts` (11 tests, incluidos dos envíos a la vez desde dos conexiones).
+    **Asumido:** (a) **`web-push` 3.6.7** (fijo) + `@types/web-push` 3.6.4: la 4.0.0 es un major reciente sin tipos
+    publicados; **la licencia es MPL-2.0, no MIT** como dice el plan §8 (Gonzalo: confirmar que está bien; se usa
+    sin modificar); (b) contenido cifrado con `aes128gcm` (RFC 8291), 5 s de tiempo máximo por envío; (c) el aviso de
+    vinculación nombra al cliente que cargó Colo ("Fede creó su cuenta…"), lleva a `/colo/clientes` y su clave
+    incluye los dos ids (`customer_linked:<cuenta>:<manual>:<ms>`) para que `forgetCustomer` lo encuentre: los
+    avisos a Colo no tienen `customer_id` propio en el contrato; (d) `forgetCustomer` borra los avisos con ese
+    `customer_id`, los de sus turnos y el de su vinculación; (e) `demo:purge` borra avisos y suscripciones de las
+    sesiones de prueba (cuentas demo y celulares de invitados demo); los "Probar aviso" de Colo demo quedan en la
+    bandeja compartida de Colo (no se sabe de qué sesión salieron) hasta los 90 días; (f) `holderName` sale solo
+    si el turno es de una persona a cargo y el cambio lo hizo el cliente; (g) los errores de avisos se registran
+    solo con un código (`console.warn("[avisos] …", code)`), nunca el mensaje; (h) `appointmentsDeps(db, { notifier })`
+    acepta otro `Notifier` solo para los tests. `npm audit --omit=dev`: 0 vulnerabilidades (las 2 de `npm audit`
+    son de dependencias de desarrollo que ya estaban).
 - [ ] **T5. [agente] Reloj cada minuto (lo usan también la 007 y la 008).** RF-19, RF-24, RF-46, RNF-2
   - Hecho cuando: `src/server/tick.ts` (`runTick`, `TICK_STEPS` con `deliverPendingStep` último) y
     `POST /api/cron/tick` con tests (sin secreto o incorrecto → 401; `GET` → 405; con secreto → corre los pasos y

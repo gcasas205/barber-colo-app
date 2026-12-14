@@ -22,7 +22,8 @@ function toRow(r: Selectable<AppCustomers>): CustomerRow {
   };
 }
 
-function tx(db: Database): CustomersTx {
+/** Operaciones de Clientes sobre una transacción ya abierta (spec 006: `src/server/customers.ts` les suma avisos). */
+export function createCustomersTx(db: Database): CustomersTx {
   const active = () => db.selectFrom("app.customers").where("linked_to", "is", null).where("anonymized_at", "is", null);
   return {
     async lockPhoneOwner(phone) {
@@ -360,5 +361,5 @@ function tx(db: Database): CustomersTx {
 }
 
 export function createCustomersStore(db: Database): CustomersStore {
-  return { transaction: (fn) => db.transaction().execute((trx) => fn(tx(trx))) };
+  return { transaction: (fn) => db.transaction().execute((trx) => fn(createCustomersTx(trx))) };
 }

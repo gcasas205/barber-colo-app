@@ -29,6 +29,13 @@ export async function purgeDemo(client: pg.Client): Promise<PurgeCounts> {
       "delete from app.customer_links where manual_customer_id in (select id from app.customers where is_demo) or target_customer_id in (select id from app.customers where is_demo)",
     );
     // 2. Lo que cuelga de los clientes y cuentas de prueba.
+    // Spec 006 (caso 21): avisos sobre clientes de prueba o para sus sesiones, y las suscripciones de esas sesiones
+    // (Colo demo incluida). Van antes de borrar `demo_accounts` y `guest_devices`, que dicen cuáles son.
+    const demoSessions = `select auth_user_id from app.demo_accounts
+      union select auth_user_id from app.guest_devices where customer_id in (select id from app.customers where is_demo)`;
+    await client.query(`delete from app.notifications
+      where customer_id in (select id from app.customers where is_demo) or recipient_user_id in (${demoSessions})`);
+    await client.query(`delete from app.push_subscriptions where auth_user_id in (${demoSessions})`);
     // Spec 004: los turnos de los clientes de prueba (y su historial) se van con ellos.
     await client.query("delete from app.appointments where customer_id in (select id from app.customers where is_demo)");
     await client.query("delete from app.agenda_views where auth_user_id in (select auth_user_id from app.demo_accounts)");

@@ -4,7 +4,7 @@ import type { LocalDate } from "@/shared/kernel";
 import type { Database } from "@/shared/db/client";
 import { guarded } from "@/shared/db/guarded";
 import type { AppointmentStatus } from "../domain/policy";
-import type { AgendaItem, Appointment, AppointmentsTx, BarberNotice } from "../application/ports";
+import type { AgendaItem, Appointment, AppointmentEvent, AppointmentsTx, BarberNotice } from "../application/ports";
 
 const range = (i: Interval) => sql<string>`tstzrange(${i.start}, ${i.end}, '[)')`;
 const isUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
@@ -49,7 +49,9 @@ const toAppointment = (r: Row): Appointment => ({
  * Turnos (spec 004). `db` es la transacción que abre `src/server/appointments.ts`. Lee clientes y servicios
  * solo para mostrar (nombre del servicio, datos del cliente en la agenda) y para bloquear la fila del cliente.
  */
-export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service"> & {
+export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent"> & {
+  /** Spec 006: devuelve el id del evento (los avisos lo usan como clave, RF-23). */
+  addEvent(e: AppointmentEvent): Promise<string>;
   activeIntervals(r: Interval, exclude: string | null): Promise<Interval[]>;
   upcomingActive(now: Date): Promise<{ id: string; start: Date; end: Date; customerName: string; serviceName: string }[]>;
 } {
@@ -281,7 +283,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
     },
 
     async addEvent(e) {
-      await db
+      const r = await db
         .insertInto("app.appointment_events")
         .values({
           appointment_id: e.appointmentId,
@@ -294,7 +296,9 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
           late: e.late,
           reason: e.reason,
         })
-        .execute();
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      return String(r.id);
     },
 
     async unseenBarberNotice(customerIds, bookedBy): Promise<BarberNotice | null> {
