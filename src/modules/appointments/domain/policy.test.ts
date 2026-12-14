@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { changeTiming, customerCanReschedule, initialStatus, isUpcoming, validateBarberReason } from "./policy";
+import {
+  ACTIVE_STATUSES,
+  canTransition,
+  changeTiming,
+  customerCanReschedule,
+  initialStatus,
+  isActiveStatus,
+  isUpcoming,
+  validateBarberReason,
+  type LifecycleStatus,
+} from "./policy";
 
 const at = (hhmm: string, day = "2026-11-25") => new Date(`${day}T${hhmm}:00-03:00`);
 const appt = (start: string, bookedAt: string, extra: Partial<{ end: string; reschedules: number }> = {}) => ({
@@ -68,5 +78,45 @@ describe("largo del motivo de Colo (ub-mode)", () => {
     expect(validateBarberReason("ab").ok).toBe(false);
     expect(validateBarberReason("a".repeat(200)).ok).toBe(true);
     expect(validateBarberReason("a".repeat(201)).ok).toBe(false);
+  });
+});
+
+describe("estados de la 007 (RF-1, D7-22)", () => {
+  it("activos: Reservado, Confirmado y SinConfirmar; Liberado y los cancelados no", () => {
+    expect(ACTIVE_STATUSES).toEqual(["reserved", "confirmed", "unconfirmed"]);
+    for (const s of ["reserved", "confirmed", "unconfirmed"] as const) expect(isActiveStatus(s)).toBe(true);
+    for (const s of ["cancelled", "cancelled_late", "released"] as const) expect(isActiveStatus(s)).toBe(false);
+  });
+
+  // La tabla de la máquina de estados de la spec 007 (sin las transiciones de la 008).
+  const allowed: [LifecycleStatus, LifecycleStatus][] = [
+    ["reserved", "confirmed"], // confirma en la ventana o reprograma a menos de 1 h
+    ["reserved", "unconfirmed"], // vence la ventana
+    ["reserved", "reserved"], // reprogramar
+    ["reserved", "cancelled"],
+    ["reserved", "cancelled_late"],
+    ["confirmed", "reserved"], // reprogramar a 1 h o más
+    ["confirmed", "confirmed"], // reprogramar a menos de 1 h (asumido)
+    ["confirmed", "cancelled"],
+    ["confirmed", "cancelled_late"],
+    ["unconfirmed", "confirmed"], // Colo mantiene o reprograma a menos de 1 h
+    ["unconfirmed", "released"], // Colo libera
+    ["unconfirmed", "reserved"], // reprogramar a 1 h o más
+    ["unconfirmed", "cancelled"],
+    ["unconfirmed", "cancelled_late"],
+  ];
+  const statuses: LifecycleStatus[] = ["reserved", "confirmed", "unconfirmed", "cancelled", "cancelled_late", "released"];
+  const pairs = statuses.flatMap((from) => statuses.map((to) => [from, to] as [LifecycleStatus, LifecycleStatus]));
+
+  it.each(pairs)("canTransition %s → %s según la tabla", (from, to) => {
+    const expected = allowed.some(([f, t]) => f === from && t === to);
+    expect(canTransition(from, to)).toBe(expected);
+  });
+
+  it("los estados finales no salen; Liberado no vuelve a activo; el sistema nunca libera solo desde Reservado", () => {
+    expect(canTransition("released", "reserved")).toBe(false);
+    expect(canTransition("reserved", "released")).toBe(false);
+    expect(canTransition("confirmed", "unconfirmed")).toBe(false);
+    expect(canTransition("unconfirmed", "unconfirmed")).toBe(false);
   });
 });

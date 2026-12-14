@@ -34,9 +34,7 @@ export function isNoticeAction(raw: string): raw is NoticeAction {
 
 /**
  * Tipos de aviso. Unión cerrada: un tipo nuevo obliga a escribir su texto en `renderNotice` (y su test).
- * Nombres reservados (plan §2): 007 "appointment_reminder", "confirmation_request", "appointment_confirmed",
- * "appointment_unconfirmed", "late_confirmation", "appointment_released", "daily_summary",
- * "unreachable_tomorrow"; 008 "no_show_recorded", "approval_requested", "booking_approved", "booking_rejected",
+ * Nombres reservados (plan §2): 008 "no_show_recorded", "approval_requested", "booking_approved", "booking_rejected",
  * "booking_expired".
  */
 export type NoticeKind =
@@ -46,7 +44,16 @@ export type NoticeKind =
   | "appointment_booked_by_barber" // al titular (RF-30)
   | "customer_linked" // a Colo (RF-31)
   | "action_result" // resultado de una acción directa (RF-39)
-  | "test"; // "Probar aviso" (RF-9)
+  | "test" // "Probar aviso" (RF-9)
+  // Spec 007
+  | "appointment_reminder" // al cliente, el día anterior (RF-2)
+  | "confirmation_request" // al cliente, 1 h antes (RF-7)
+  | "appointment_released" // al cliente, Colo liberó el horario (RF-18)
+  | "appointment_confirmed" // a Colo (RF-11)
+  | "appointment_unconfirmed" // a Colo, venció la ventana (RF-16)
+  | "late_confirmation" // a Colo, "Voy igual" (RF-13)
+  | "daily_summary" // a Colo, resumen del día (RF-24)
+  | "unreachable_tomorrow"; // a Colo, turnos de mañana de clientes sin avisos (RF-5)
 
 /** Datos para armar el texto: cada spec pasa datos, nunca textos armados (salvo `resultText`, ver abajo). */
 export type NoticeData = {
@@ -64,6 +71,10 @@ export type NoticeData = {
   reason?: string | null;
   late?: boolean;
   count?: number;
+  /** 007: vencimiento de la ventana de confirmación (RF-7). */
+  until?: Date;
+  /** 007: turnos de clientes sin avisos (RF-5, RF-24). */
+  unreachableCount?: number;
   /** Solo para "action_result": el texto que devuelve el handler de la acción directa (plan §4). */
   resultText?: string;
 };

@@ -56,6 +56,33 @@ function actorAndTurn(c: Ctx): { actor: string; turn: string } {
 const yourTurn = (d: NoticeData) => (d.forName ? `el turno de ${first(d.forName)}` : "tu turno");
 const late = (d: NoticeData, label: string) => (d.late ? ` (${label})` : "");
 
+// Spec 007.
+const hourOf = (instant: Date) => `las ${formatMinute(minuteOfDayOf(instant))}`;
+const started = (c: Ctx) => c.now.getTime() >= need(c.kind, c.d, "start").getTime();
+const turns = (n: number) => `${n} ${n === 1 ? "turno" : "turnos"}`;
+
+/** Avisos a Colo: "las 16:00" si es hoy; si no, "las 00:15 de mañana" o "las 10:00 del sábado 5". */
+function barberHour(c: Ctx): string {
+  const start = need(c.kind, c.d, "start");
+  const day = relativeDay(start, c.now);
+  return day === "hoy" ? hourOf(start) : `${hourOf(start)} ${from(day)}`;
+}
+
+/** Avisos a Colo de la 007: "Juan" + "las 16:00", o con persona a cargo "Juan" + "el turno de Tomi de las 16:00". */
+function whoAndWhen(c: Ctx): { who: string; what: string } {
+  const holder = c.d.holderName;
+  return holder ? { who: first(holder), what: `el turno de ${person(c)} de ${barberHour(c)}` } : { who: person(c), what: barberHour(c) };
+}
+
+/** Pregunta a Colo si todavía puede decidir; si el turno ya empezó, solo avisa (RF-19). */
+const askOrStarted = (c: Ctx, question: string) => (started(c) ? "El turno ya empezó." : question);
+
+function unreachableOf(count: number, unreachable: number): string {
+  if (unreachable === 0) return "";
+  if (unreachable === 1) return count === 1 ? " Es de un cliente sin avisos." : " 1 es de un cliente sin avisos.";
+  return ` ${unreachable} son de clientes sin avisos.`;
+}
+
 const RENDER: Record<NoticeKind, (c: Ctx, audience: NoticeAudience) => Text> = {
   appointment_booked: (c) => {
     const service = need(c.kind, c.d, "serviceName");
@@ -94,6 +121,47 @@ const RENDER: Record<NoticeKind, (c: Ctx, audience: NoticeAudience) => Text> = {
   customer_linked: (c) => ({ title: "Cliente vinculado", body: `${person(c)} creó su cuenta y quedó vinculado.` }),
   action_result: (c) => ({ title: "Listo", body: sentence(need(c.kind, c.d, "resultText")) }),
   test: () => ({ title: "Avisos activados", body: "Así te vamos a avisar de tus turnos." }),
+  appointment_reminder: (c) => {
+    const day = relativeDay(need(c.kind, c.d, "start"), c.now);
+    return {
+      title: c.d.forName ? `${day} ${first(c.d.forName)} tiene turno` : `${day} tenés turno`,
+      body: `${need(c.kind, c.d, "serviceName")}, ${when(c, "start")}. Precio: ${formatPesos(need(c.kind, c.d, "priceCents"))}. Si no podés venir, cancelalo desde acá.`,
+    };
+  },
+  confirmation_request: (c) => ({
+    title: `¿Confirmás ${yourTurn(c.d)} ${from(when(c, "start"))}?`,
+    body: `${need(c.kind, c.d, "serviceName")} con Colo. Tenés hasta ${hourOf(need(c.kind, c.d, "until"))} para confirmar.`,
+  }),
+  appointment_released: (c) => ({
+    title: `Colo liberó ${yourTurn(c.d)} ${from(when(c, "start"))}`,
+    body: "No lo confirmaste a tiempo. Si querés, elegí otro horario.",
+  }),
+  appointment_confirmed: (c) => {
+    const { who, what } = whoAndWhen(c);
+    return { title: `${who} confirmó ${what}`, body: sentence(need(c.kind, c.d, "serviceName")) };
+  },
+  appointment_unconfirmed: (c) => {
+    const { who, what } = whoAndWhen(c);
+    const service = sentence(need(c.kind, c.d, "serviceName"));
+    return { title: `${who} no confirmó ${what}`, body: `${service} ${askOrStarted(c, "¿Lo mantenés o liberás el horario?")}` };
+  },
+  late_confirmation: (c) => {
+    const { who, what } = whoAndWhen(c);
+    return { title: `${who} confirmó tarde ${what}`, body: `Dice que va igual. ${askOrStarted(c, "¿Lo mantenés?")}` };
+  },
+  daily_summary: (c) => {
+    const count = need(c.kind, c.d, "count");
+    const firstAt = hourOf(need(c.kind, c.d, "start"));
+    const head = count === 1 ? `Es a ${firstAt}.` : `El primero a ${firstAt}.`;
+    return { title: `Hoy tenés ${turns(count)}`, body: `${head}${unreachableOf(count, need(c.kind, c.d, "unreachableCount"))}` };
+  },
+  unreachable_tomorrow: (c) => {
+    const n = need(c.kind, c.d, "unreachableCount");
+    return {
+      title: `Mañana tenés ${turns(n)} ${n === 1 ? "de un cliente" : "de clientes"} sin avisos`,
+      body: `${n === 1 ? "Mandale" : "Mandales"} el recordatorio por WhatsApp.`,
+    };
+  },
 };
 
 /**
