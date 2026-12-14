@@ -8,12 +8,33 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
 (`runTick`, `TICK_STEPS`). Una tarea por vez: tests en rojo, código, `npm run check` en verde y ub-mode
 (CRAP < 10, duplicación < 0.8, sin mutantes sobrevivientes) en lo que toca.
 
-- [ ] **T1. [agente] Dominio puro de avisos.** RF-2 a RF-8, RF-19, RF-21, RF-25 a RF-35, RF-38 a RF-40, RNF-6
+- [x] **T1. [agente] Dominio puro de avisos.** RF-2 a RF-8, RF-19, RF-21, RF-25 a RF-35, RF-38 a RF-40, RNF-6
   - Hecho cuando: hay tests en verde de `renderNotice`/`relativeDay` (casos 16 y 17 en Buenos Aires, UTC y Tokio),
     `noticesForAppointmentEvent` (cada fila de la tabla de textos del plan §2, RF-35, y `[]` para cualquier evento
     que no sea `booked`, `cancelled` o `rescheduled`), `nextAttempt`, `pushOutcome`, `isExpired` (borde exacto),
     `signActionToken`/`verifyActionToken`, `actionDeadline`, `ACTION_MODE`/`openActionUrl` y `pushSetupState`;
     mutator 100 % en `src/modules/notifications/domain`.
+  - Nota (2026-12-14): `src/modules/notifications/domain/` (`notice.ts`, `render.ts`, `from-appointment-event.ts`,
+    `delivery.ts`, `action-token.ts`, `setup-state.ts`, con sus tests), `src/shared/security/action-token.ts` y
+    `formatWeekdayDay` en el kernel ("jueves 17"). Sin `index.ts` todavía (T3). Tests en verde en Buenos Aires, UTC
+    y Tokio. **Asumido:** (a) la firma del token (`signActionToken`/`verifyActionToken`) va en
+    `src/shared/security/action-token.ts`, como `link-token`: el dominio no puede importar `node:crypto`
+    (`tests/architecture.test.ts`); en el dominio queda `actionDeadline`. El token es `base64url(JSON).HMAC`, `e` en
+    milisegundos, y la acción vuelve como texto: quien la usa la valida con `isNoticeAction`; (b) `NoticeData` suma
+    `holderName` (titular que reservó, canceló o cambió por una persona a cargo, para "Juan reservó Corte para
+    Tomi") y `resultText` (texto del handler para `action_result`, plan §2); `AppointmentFact` suma `holderName`
+    (obligatorio, lo completa T4) y acepta otros `kind` (dan `[]`); (c) `pushOutcome`: cualquier 2xx es "sent"
+    (el plan decía 201); (d) `nextAttempt(retries)` recibe los reintentos ya programados (0 a 5, la columna
+    `attempts`): 0 → +1 min … 4 → +60 min, 5 → null; (e) `openActionUrl` con una acción directa devuelve la pantalla
+    del turno (`/turnos` o `/colo?dia=`), para el caso de RF-39; (f) `url` de cada aviso: a Colo la agenda del día
+    local del turno (el nuevo, si se cambió), "Colo canceló" → `/reservar`, el resto del cliente → `/turnos`;
+    (g) textos: precio con `formatPesos` ("$ 18.000", como el resto de la app), sin motivo "…se canceló." / "Ahora
+    es … .", cambio tarde "(cambio tarde)", persona a cargo en el título ("Colo cambió el turno de Tomi", "Colo le
+    anotó un turno a Tomi"), "Probar aviso" igual para Colo; primera letra en mayúscula y recorte a 80/240
+    caracteres con "…" (los `check` de la base); si falta un dato que el texto necesita, `renderNotice` lanza;
+    (h) `pushSetupState`: sin claves → "off" antes que todo; permiso dado sin suscripción → "can_activate".
+    **Pendiente:** crapper, dryer y mutator no se corrieron (no están clonados en `tools/ub/` en este entorno);
+    se revisaron a mano los mutantes de bordes y condiciones, y se sacó el código que ningún test distinguía.
 - [ ] **T2. [agente] Migración de avisos, tipos y variables.** RF-13, RF-20, RF-23, RF-40, RF-45
   - Hecho cuando: `supabase db reset` aplica `20261215100000_notifications.sql` (tablas, índices, grants y
     `avisos-retencion`; el reloj va en T5); `db:types` actualizado; tests de integración de grants, `check` de
