@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck2, Clock3, Megaphone, MessageCircle, Sparkles } from "lucide-react";
+import { CalendarCheck2, Clock3, Megaphone, MessageCircle, PenLine, Sparkles } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { formatArPhone } from "@/modules/customers";
 import { formatDayLong, formatMinute, formatPesos, localDateOf, minuteOfDayOf, type LocalDate } from "@/shared/kernel";
@@ -11,6 +11,9 @@ import { cx } from "@/ui/cx";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { whatsappHref } from "../_reservar/whatsapp";
 import { cancelTurnoAction, freeStartsAction, moveTurnoAction, type AgendaResult } from "./agenda-actions";
+import { shareTurnoAction } from "./manual-actions";
+import type { ShareResult } from "./manual-types";
+import { SharePanel } from "./SharePanel";
 
 export type AgendaTurno = {
   id: string;
@@ -22,6 +25,8 @@ export type AgendaTurno = {
   /** `holderName`: spec 004b, la persona es a cargo de ese titular (y `phone` es el del titular). */
   customer: { name: string; nickname: string | null; phone: string | null; isGuest: boolean; holderName: string | null };
   isNew: boolean;
+  /** Spec 005: lo sacó el cliente o lo cargó Colo. */
+  origin: "customer" | "barber";
 };
 export type AgendaBlock = { start: number; end: number; notice: string | null; allDay: boolean };
 
@@ -68,7 +73,8 @@ export function AgendaDay({
   );
 }
 
-function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDate; onChanged: (otherDay?: LocalDate) => void }) {
+/** Un turno de la agenda. También lo muestra "Cargar turno" cuando el cliente ya tiene uno (spec 005, RF-7). */
+export function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDate; onChanged: (otherDay?: LocalDate) => void }) {
   const [mode, setMode] = useState<"idle" | "cancel" | "move">("idle");
   const who = t.customer.nickname ? `${t.customer.name} (${t.customer.nickname})` : t.customer.name;
   const holder = t.customer.holderName?.replace(/ \(demo\)$/, "") ?? null;
@@ -92,6 +98,11 @@ function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDate; onCh
             ) : null}
             {t.customer.isGuest ? <span className="rounded-full bg-chapa px-2 py-0.5 text-[13px] shadow-[inset_0_0_0_2px_var(--linea)]">Invitado</span> : null}
           </p>
+          {t.origin === "barber" ? (
+            <p className="inline-flex items-center gap-1.5 text-[15px] text-tinta-suave">
+              <PenLine aria-hidden size={16} strokeWidth={2.5} /> Cargado por Colo
+            </p>
+          ) : null}
           {holder ? <p className="text-[15px] font-bold text-tinta-suave">A cargo de {holder}</p> : null}
           <p className="text-[15px] text-tinta-suave">
             {t.serviceName} · <span className="cifra">{formatPesos(t.priceCents)}</span>
@@ -121,18 +132,49 @@ function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDate; onCh
         </div>
       </div>
       {mode === "idle" ? (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secundario" onClick={() => setMode("move")}>
-            Mover
-          </Button>
-          <Button variant="texto" onClick={() => setMode("cancel")}>
-            Cancelar
-          </Button>
-        </div>
+        <>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secundario" onClick={() => setMode("move")}>
+              Mover
+            </Button>
+            <Button variant="texto" onClick={() => setMode("cancel")}>
+              Cancelar
+            </Button>
+          </div>
+          {t.origin === "barber" ? <ShareAgain id={t.id} /> : null}
+        </>
       ) : (
         <ChangeForm t={t} day={day} mode={mode} onClose={() => setMode("idle")} onChanged={onChanged} />
       )}
     </Plate>
+  );
+}
+
+/**
+ * Spec 005, RF-9 y RF-10: volver a mandar el mensaje de un turno que cargó Colo (con el mismo enlace). El
+ * mensaje se pide al tocar y se muestra antes de abrir WhatsApp: abrirlo después de esperar al servidor lo
+ * frenan los navegadores (Safari) como ventana emergente.
+ */
+function ShareAgain({ id }: { id: string }) {
+  const [result, setResult] = useState<ShareResult | null>(null);
+  const [pending, run] = useTransition();
+  if (result?.ok) {
+    return (
+      <div className="flex flex-col gap-2 border-t-2 border-linea pt-3">
+        <SharePanel share={result.share} label="Abrir WhatsApp" />
+        <Button variant="texto" className="self-start" onClick={() => setResult(null)}>
+          Listo
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {result ? <FormAlert title="No se pudo armar el mensaje">{result.error}</FormAlert> : null}
+      <Button variant="secundario" className="self-start" disabled={pending} onClick={() => run(async () => setResult(await shareTurnoAction(id)))}>
+        <MessageCircle aria-hidden size={20} strokeWidth={2.5} /> {pending ? "Armando el mensaje…" : "Enviar por WhatsApp"}
+      </Button>
+    </div>
   );
 }
 

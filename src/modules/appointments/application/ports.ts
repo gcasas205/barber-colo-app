@@ -37,6 +37,8 @@ export type AgendaItem = Appointment & {
   customer: { name: string; nickname: string | null; phone: string | null; isGuest: boolean; holderName: string | null };
   /** Última reserva o reprogramación hecha por el cliente (para "Nuevo"). */
   lastCustomerChangeAt: Date | null;
+  /** Spec 005: lo sacó el cliente o lo cargó Colo ("Cargado por Colo" en la agenda). */
+  origin: AppointmentOrigin;
 };
 
 /** Spec 005, RF-5: el turno lo sacó el cliente o lo cargó Colo. */

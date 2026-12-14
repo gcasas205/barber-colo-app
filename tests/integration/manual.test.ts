@@ -1,11 +1,12 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { book, bookByBarber, cancelByBarber, cancelByLink, openLink, rescheduleByBarber, rescheduleByLink, shareFor } from "@/modules/appointments";
+import { barberStartsFor, book, bookByBarber, getDayAgenda, cancelByBarber, cancelByLink, openLink, rescheduleByBarber, rescheduleByLink, shareFor } from "@/modules/appointments";
 import { createManualCustomer, linkCustomers, listLinkNotices, saveProfile, searchCustomers, unlinkCustomer } from "@/modules/customers";
 import { createCustomersStore } from "@/modules/customers/infrastructure/customers-store";
 import type { Actor } from "@/modules/identity";
 import { appointmentsDeps } from "@/server/appointments";
 import { createDatabase, type Database } from "@/shared/db/client";
+import { localDate } from "@/shared/kernel";
 import { linkTokenHash } from "@/shared/security/link-token";
 import { connect, createAuthUser, TEST_DATABASE_URL } from "./db";
 
@@ -93,6 +94,11 @@ describe("Colo carga turnos contra la base (spec 005)", () => {
     const events = await admin.query("select actor, actor_user_id from app.appointment_events where appointment_id = $1", [id]);
     expect(events.rows).toEqual([{ actor: "barber", actor_user_id: colo.userId }]);
     expect(await shareFor(appointmentsDeps(db), colo, id, at("09:00"), links)).toEqual({ ok: true, value: r.value.share });
+    // T7: la agenda lo marca como cargado por Colo; los horarios para cargar ya no lo ofrecen.
+    const agenda = await getDayAgenda(appointmentsDeps(db), colo, localDate(DAY), now);
+    expect(agenda.ok && agenda.value.items.map((i) => [i.id, i.origin])).toEqual([[id, "barber"]]);
+    const starts = await barberStartsFor(appointmentsDeps(db), colo, await corte(), localDate(DAY), now);
+    expect(starts.ok && starts.value.map((x) => x.label)).not.toContain("16:00");
   });
 
   it("caso 12: para el titular, sin enlace en la base", async () => {

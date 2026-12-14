@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ana, at, colo, fakeLinks, lucas, memory, morning } from "./memory-deps";
-import { bookByBarber, shareFor } from "./manual";
-import { cancelByBarber } from "./use-cases";
+import { barberStartsFor, bookByBarber, shareFor } from "./manual";
+import { book, cancelByBarber, getDayAgenda } from "./use-cases";
+import { localDate } from "@/shared/kernel";
 
 // Spec 005, T4: Colo carga turnos (RF-1 a RF-10, RF-23). c2 = Ana, cliente sin cuenta; c1 = Lucas, titular;
 // c3 = Tomi, a cargo de Lucas.
@@ -115,5 +116,50 @@ describe("volver a mandar el mensaje (spec 005, RF-9, RF-10)", () => {
     const r = await load(m, "c2");
     if (!r.ok) throw new Error();
     expect(await shareFor(m.deps, ana, r.value.appointment.id, at("09:00"), fakeLinks)).toEqual({ ok: false, error: "NOT_ALLOWED" });
+  });
+});
+
+describe("horarios para cargar un turno (spec 005, RF-1, T7)", () => {
+  const day = localDate("2026-11-25");
+  const labels = (r: Awaited<ReturnType<typeof barberStartsFor>>) => (r.ok ? r.value.map((s) => s.label) : r.error);
+
+  it("solo los libres para ese servicio, sin anticipación mínima ni ventana, y no en el pasado", async () => {
+    const m = memory();
+    await load(m, "c1", at("11:00"), at("09:00"));
+    const r = labels(await barberStartsFor(m.deps, colo, "1", day, at("10:05")));
+    // A las 10:05 ya se ofrece 10:15 (el cliente necesita 30 min de anticipación).
+    expect(r).toEqual(expect.arrayContaining(["10:15", "10:30", "11:30", "14:00", "19:30"]));
+    expect(r).not.toContain("10:00"); // ya pasó
+    expect(r).not.toContain("11:00"); // ocupado
+    expect(r).not.toContain("10:45"); // se pisa con el de las 11:00
+    expect(r).not.toContain("13:00"); // entre franjas
+    const far = labels(await barberStartsFor(m.deps, colo, "1", localDate("2027-02-24"), at("10:05")));
+    expect(far).toContain("10:00"); // más allá de los 30 días
+  });
+
+  it("usa la duración del servicio (Claritos, 2 h)", async () => {
+    const m = memory();
+    const r = labels(await barberStartsFor(m.deps, colo, "3", day, morning));
+    expect(r).toContain("11:00");
+    expect(r).not.toContain("11:15"); // terminaría 13:15, fuera de la franja
+  });
+
+  it("servicio que no se ofrece; y solo Colo (RF-23)", async () => {
+    const m = memory();
+    expect(await barberStartsFor(m.deps, colo, "9", day, morning)).toEqual({ ok: false, error: "SERVICE_UNAVAILABLE" });
+    expect(await barberStartsFor(m.deps, lucas, "1", day, morning)).toEqual({ ok: false, error: "NOT_ALLOWED" });
+  });
+});
+
+describe("la agenda distingue lo que cargó Colo (spec 005, plan §5, T7)", () => {
+  it("origen barber en los cargados por Colo y customer en los reservados por el cliente", async () => {
+    const m = memory();
+    await load(m, "c2", at("16:00"));
+    await book(m.deps, lucas, { serviceId: "1", start: at("17:00") }, morning);
+    const r = await getDayAgenda(m.deps, colo, localDate("2026-11-25"), morning);
+    expect(r.ok && r.value.items.map((i) => [i.customerName, i.origin])).toEqual([
+      ["Ana", "barber"],
+      ["Lucas", "customer"],
+    ]);
   });
 });

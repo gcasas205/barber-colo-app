@@ -24,6 +24,7 @@ export async function agendaData(actor: Actor, day: LocalDate, now: Date): Promi
         priceCents: a.priceCents,
         customer: a.customer,
         isNew: a.isNew,
+        origin: a.origin,
       })),
     blocks: blocks.map((b) => ({
       start: b.start.getTime(),

@@ -34,8 +34,24 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
     `now` (opcional). Clientes mueve los turnos en la misma transacción (plan §4). `demo:purge` ahora deshace las
     vinculaciones con clientes de prueba (devuelve los turnos movidos) y las borra: si no, el borrado fallaba por
     la clave foránea. Los tests que borran todos los clientes borran antes `customer_links`.
-- [ ] **T7. [agente] Agenda: "Cargar turno" y "Enviar por WhatsApp".** RF-1 a RF-10
+- [x] **T7. [agente] Agenda: "Cargar turno" y "Enviar por WhatsApp".** RF-1 a RF-10
   - Hecho cuando: tests de componentes y capturas en 360 px.
+  - Nota (2026-12-14): `src/app/colo/LoadTurno.tsx` (vista dibujada desde el estado, probada en
+    `LoadTurno.test.tsx`), `SharePanel.tsx`, `manual-actions.ts` y `manual-types.ts`; tarjeta de la agenda con
+    "Cargado por Colo" y "Enviar por WhatsApp" (`AgendaDay.tsx`). Caso de uso nuevo `barberStartsFor` (horarios
+    libres de un servicio para cargar; `slots.ts` comparte `startsOn` con `isOffered` y `freeStarts`);
+    `AgendaItem.origin`; `originOf`/`requestLinkIssuer` en `src/server/links.ts` (dirección del enlace desde el
+    `Origin` de la acción). Capturas a 360 px en claro y oscuro con `next dev` y la base local.
+    **Asumido:** (a) en lugar de una hoja modal, un panel en la misma agenda, en 3 pasos que se van abriendo;
+    (b) "Enviar por WhatsApp" de la tarjeta pide el mensaje, lo muestra y recién ahí ofrece "Abrir WhatsApp"
+    (dos toques): abrir `wa.me` después de esperar al servidor lo frena Safari como ventana emergente; (c) ese
+    botón sale solo en los turnos que cargó Colo: el texto dice "Te anoté el turno", que no vale para una reserva
+    del cliente; (d) RF-7 se detecta al confirmar (no al elegir el cliente) y el turno que ya tiene se muestra con
+    Mover, Cancelar y reenviar; (e) al elegir el cliente se preselecciona el primer servicio y el día de la
+    agenda (o hoy, si es pasado); (f) "Cliente nuevo" toma lo escrito en el buscador como nombre o celular.
+    Pendiente: los clientes cargados por Colo siguen con la etiqueta "Invitado" en la tarjeta de la agenda
+    (en el buscador dicen "Sin cuenta"); crapper, dryer y mutator no se corrieron (no están clonados en
+    `tools/ub/` en este entorno).
 - [ ] **T8. [agente] Página `/t` del enlace.** RF-11 a RF-17, RNF-1, RNF-2
   - Hecho cuando: tests de componentes, cabeceras (`noindex`, `no-referrer`, CSP) y capturas.
 - [ ] **T9. [agente] Clientes: aviso, vincular y desvincular; e2e y validación.** RF-18 a RF-22b, criterios de finalización
