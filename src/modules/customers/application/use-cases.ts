@@ -184,8 +184,16 @@ export async function listCustomers(
   after: ListCursor | null,
 ): Promise<Result<{ items: CustomerListItem[]; next: ListCursor | null }, "NOT_ALLOWED">> {
   if (actor.kind !== "barber") return err("NOT_ALLOWED");
-  const rows = await deps.store.transaction((tx) => tx.listCustomers(CUSTOMERS_PAGE + 1, after));
-  const items = rows.slice(0, CUSTOMERS_PAGE);
+  const { rows, linked } = await deps.store.transaction(async (tx) => {
+    const rows = await tx.listCustomers(CUSTOMERS_PAGE + 1, after);
+    const holders = rows.slice(0, CUSTOMERS_PAGE).flatMap((r) => (r.role === "holder" ? [r.id] : []));
+    return { rows, linked: holders.length ? await tx.linkedToHolders(holders) : [] };
+  });
+  // Spec 005, RF-22b: en la tarjeta del titular, los vinculados a su cuenta (no aparecen aparte).
+  const items = rows.slice(0, CUSTOMERS_PAGE).map((r) => ({
+    ...r,
+    linked: linked.filter((l) => l.holderId === r.id).map(({ manualId, name, via }) => ({ manualId, name, via })),
+  }));
   const last = items.at(-1);
   return ok({ items, next: rows.length > CUSTOMERS_PAGE && last ? { createdAt: last.createdAt, id: last.id } : null });
 }

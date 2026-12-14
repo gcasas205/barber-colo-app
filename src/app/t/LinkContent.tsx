@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { APPOINTMENT_POLICY, type AppointmentStatus } from "@/modules/appointments";
 import type { Service } from "@/modules/pricing";
-import { computeAvailability, snapshotInput, type ScheduleSnapshot } from "@/modules/schedule";
+import { computeAvailability, type ScheduleSnapshot } from "@/modules/schedule";
 import { formatDayLong, formatDayShort, formatPesos, localDateOf, serverClock, type LocalDate } from "@/shared/kernel";
 import { BrandLoader } from "@/ui/brand/BrandLoader";
 import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
 import { BookingView } from "../_reservar/BookingView";
 import { ContactLink } from "../_reservar/ContactLink";
+import { rescheduleInput } from "../_reservar/reschedule-input";
 import { cap, hour, turnosError, when } from "../_reservar/turno-text";
 import { FormAlert } from "../_sesion/FormBits";
 import type { LinkResult } from "./actions";
@@ -273,7 +274,8 @@ function useServerNow(serverNow: number): Date {
 
 /**
  * RF-12: cambiar el horario con el mismo selector que Reservar (calcula en el dispositivo con la foto de la
- * agenda; el horario propio cuenta como libre). El servidor vuelve a verificar todo al guardar.
+ * agenda; el lugar propio cuenta como libre, sin ofrecer el horario actual). El servidor vuelve a verificar todo al
+ * guardar.
  */
 function Reschedule({ turno, snapshot, api, onClose }: { turno: LinkTurno; snapshot: ScheduleSnapshot; api: LinkApi; onClose: () => void }) {
   const now = useServerNow(snapshot.serverNow);
@@ -289,13 +291,9 @@ function Reschedule({ turno, snapshot, api, onClose }: { turno: LinkTurno; snaps
     countsForBenefits: false,
     position: 0,
   };
-  const own = useMemo(
-    () => ({ ...snapshot, occupations: snapshot.occupations.filter(([s, e]) => !(s === turno.start && e === turno.end)) }),
-    [snapshot, turno.start, turno.end],
-  );
   const availability = useMemo(
-    () => computeAvailability(snapshotInput(own, service.durationMinutes, now), selection, snapshot.contactWhatsapp),
-    [own, service.durationMinutes, now, selection, snapshot.contactWhatsapp],
+    () => computeAvailability(rescheduleInput(snapshot, turno, service.durationMinutes, now), selection, snapshot.contactWhatsapp),
+    [snapshot, turno, service.durationMinutes, now, selection],
   );
 
   return (

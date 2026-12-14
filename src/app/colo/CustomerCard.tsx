@@ -3,8 +3,11 @@ import type { ReactNode } from "react";
 import type { CustomerListItem } from "@/modules/customers";
 import { formatArPhone } from "@/modules/customers";
 
-/** Un cliente en la lista de Colo (RF-19, RF-20): sobrenombre primero, nombre al lado. */
-export function CustomerCard({ customer: c, editor }: { customer: CustomerListItem; editor?: ReactNode }) {
+/**
+ * Un cliente en la lista de Colo (RF-19, RF-20): sobrenombre primero, nombre al lado. `linking`: vincular (sin
+ * cuenta) o los vinculados a su cuenta, para desvincular (spec 005, T9).
+ */
+export function CustomerCard({ customer: c, editor, linking }: { customer: CustomerListItem; editor?: ReactNode; linking?: ReactNode }) {
   const account = c.role === "holder";
   return (
     <article className="flex flex-col gap-2 rounded-[var(--radius-chapa)] bg-chapa p-4 shadow-[var(--shadow-chapa-clara)]">
@@ -18,10 +21,10 @@ export function CustomerCard({ customer: c, editor }: { customer: CustomerListIt
             c.fullName
           )}
         </h3>
-        {/* Estado con ícono y palabra (DESIGN.md): cuenta o invitado. */}
+        {/* Estado con ícono y palabra (DESIGN.md): cuenta o sin cuenta (invitado o cargado por Colo, spec 005). */}
         <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-tinta-suave">
           {account ? <UserRoundCheck aria-hidden size={18} strokeWidth={2.5} /> : <UserRound aria-hidden size={18} strokeWidth={2.5} />}
-          {account ? "Cuenta" : "Invitado"}
+          {account ? "Cuenta" : "Sin cuenta"}
           {c.isDemo ? (
             <>
               {" · "}
@@ -32,6 +35,7 @@ export function CustomerCard({ customer: c, editor }: { customer: CustomerListIt
       </div>
       <p className="cifra text-[17px]">{c.phone ? formatArPhone(c.phone) : "Sin celular todavía"}</p>
       {editor}
+      {linking}
     </article>
   );
 }

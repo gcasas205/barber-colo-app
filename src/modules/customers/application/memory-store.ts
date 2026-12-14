@@ -75,6 +75,7 @@ export function memoryStore() {
     searchCustomers: async (q, limit) =>
       active()
         .map(toMatch)
+        .filter((c) => !q.accountsOnly || c.kind !== "guest")
         .filter((c) => (q.name ? key(c.name).includes(q.name) : (c.phone ?? "").includes(q.digits ?? "\u0000")))
         .slice(0, limit),
     createManualCustomer: async ({ fullName, phone, isDemo }) => {
@@ -108,7 +109,16 @@ export function memoryStore() {
       linkings
         .filter((l) => l.by === "system" && !l.closedAt && !l.seenAt)
         .reverse()
-        .map((l) => ({ id: l.id, manualName: customers.get(l.manualId)!.fullName, targetName: customers.get(l.targetId)!.fullName, linkedAt: l.at })),
+        .map((l) => ({ id: l.id, manualId: l.manualId, manualName: customers.get(l.manualId)!.fullName, targetName: customers.get(l.targetId)!.fullName, linkedAt: l.at })),
+    linkedToHolders: async (holderIds) =>
+      linkings
+        .filter((l) => !l.closedAt)
+        .flatMap((l) => {
+          const target = customers.get(l.targetId)!;
+          const holder = target.role === "holder" ? target : holderOf(target);
+          if (!holder || !holderIds.includes(holder.id)) return [];
+          return [{ holderId: holder.id, manualId: l.manualId, name: customers.get(l.manualId)!.fullName, via: target.role === "dependent" ? target.fullName : null }];
+        }),
     markLinkNoticeSeen: async (id, at) => void (linkings.find((l) => l.id === id)!.seenAt = at),
     anonymize: async (id) => void Object.assign(customers.get(id)!, { anonymized: true, fullName: "Cliente dado de baja", birthday: null, nickname: null }),
   };

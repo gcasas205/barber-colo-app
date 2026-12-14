@@ -1,7 +1,7 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { barberStartsFor, book, bookByBarber, getDayAgenda, cancelByBarber, cancelByLink, openLink, rescheduleByBarber, rescheduleByLink, shareFor } from "@/modules/appointments";
-import { createManualCustomer, linkCustomers, listLinkNotices, saveProfile, searchCustomers, unlinkCustomer } from "@/modules/customers";
+import { createManualCustomer, linkCustomers, listCustomers, listLinkNotices, saveProfile, searchCustomers, searchLinkTargets, unlinkCustomer } from "@/modules/customers";
 import { createCustomersStore } from "@/modules/customers/infrastructure/customers-store";
 import type { Actor } from "@/modules/identity";
 import { appointmentsDeps } from "@/server/appointments";
@@ -192,7 +192,7 @@ describe("vincular y desvincular contra la base (spec 005, T6)", () => {
     const { rows } = await admin.query("select customer_id, link_token_hash from app.appointments where id = $1", [appointmentId]);
     expect(rows[0]).toEqual({ customer_id: cuenta.customerId, link_token_hash: null });
     const notices = await listLinkNotices({ store: createCustomersStore(db) }, colo);
-    expect(notices).toContainEqual(expect.objectContaining({ manualName: "Juan Siete", targetName: "Juan Siete" }));
+    expect(notices).toContainEqual(expect.objectContaining({ manualId: manual, manualName: "Juan Siete", targetName: "Juan Siete" }));
     const link = await admin.query("select linked_by, moved_appointment_ids from app.customer_links where manual_customer_id = $1", [manual]);
     expect(link.rows).toEqual([{ linked_by: "system", moved_appointment_ids: [appointmentId] }]);
   });
@@ -212,6 +212,25 @@ describe("vincular y desvincular contra la base (spec 005, T6)", () => {
     const again = await shareFor(appointmentsDeps(db), colo, appointmentId, at("09:06"), links);
     const newReq = { token: again.ok ? again.value.text.split("/t#")[1]! : "", ipHash: `ip-${RUN}-21b` };
     expect((await openLink(appointmentsDeps(db), links, newReq, at("09:07"))).ok).toBe(true);
+  });
+
+  it("T9: Clientes busca con quién vincular (sin otros sin cuenta) y muestra en el titular a quién tiene vinculado", async () => {
+    const manual = await manualCustomer("Vinculo Nueve", 24);
+    const cuenta = await account(24, `Vinculo Titular ${RUN}`);
+    const { rows } = await admin.query(
+      "insert into app.customers (role, account_user_id, full_name) values ('dependent', $1, $2) returning id",
+      [cuenta.userId, `Vinculo Hijo ${RUN}`],
+    );
+    const store = { store: createCustomersStore(db) };
+    const found = await searchLinkTargets(store, colo, `vinculo`);
+    expect(found.map((c) => c.id)).toEqual(expect.arrayContaining([cuenta.customerId, rows[0].id]));
+    expect(found.map((c) => c.id)).not.toContain(manual);
+    expect(found.find((c) => c.id === rows[0].id)).toMatchObject({ kind: "dependent", holderName: `Vinculo Titular ${RUN}` });
+    expect((await linkCustomers(store, colo, manual, rows[0].id, now)).ok).toBe(true);
+    const list = await listCustomers(store, colo, null);
+    const card = list.ok ? list.value.items.find((c) => c.id === cuenta.customerId) : undefined;
+    expect(card?.linked).toEqual([{ manualId: manual, name: "Vinculo Nueve", via: `Vinculo Hijo ${RUN}` }]);
+    expect(list.ok && list.value.items.some((c) => c.id === manual)).toBe(false);
   });
 
   it("RNF-3: el mismo cliente vinculado a dos cuentas a la vez: queda una sola vinculación", async () => {

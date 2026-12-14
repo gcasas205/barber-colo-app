@@ -184,6 +184,12 @@ describe("tarjeta del turno en la agenda (RF-9, plan §5)", () => {
     expect(html).toContain("Enviar por WhatsApp");
   });
 
+  it("T9: un cliente sin cuenta dice \"Sin cuenta\", como en el buscador y en Clientes", () => {
+    const html = renderToStaticMarkup(<TurnoItem t={base} day={day} onChanged={noop} />);
+    expect(html).toContain("Sin cuenta");
+    expect(html).not.toContain("Invitado");
+  });
+
   it("lo que reservó el cliente, no", () => {
     const html = renderToStaticMarkup(<TurnoItem t={{ ...base, origin: "customer" }} day={day} onChanged={noop} />);
     expect(html).not.toContain("Cargado por Colo");

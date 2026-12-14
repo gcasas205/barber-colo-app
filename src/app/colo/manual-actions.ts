@@ -1,7 +1,7 @@
 "use server";
 
 import { barberStartsFor, bookByBarber, shareFor, type Share } from "@/modules/appointments";
-import { createManualCustomer, normalizeArPhone, searchCustomers, validateName, type CustomerMatch } from "@/modules/customers";
+import { createManualCustomer, normalizeArPhone, searchCustomers, validateName } from "@/modules/customers";
 import { appointmentsDeps } from "@/server/appointments";
 import { getActor } from "@/server/auth/actor";
 import { customersStore } from "@/server/customers";
@@ -9,7 +9,7 @@ import { requestLinkIssuer } from "@/server/links";
 import { localDateOf, parseLocalDate } from "@/shared/kernel";
 import { whatsappHref } from "../_reservar/whatsapp";
 import { agendaData } from "./agenda-data";
-import type { CreateCustomerResult, CustomerOption, LoadTurnoResult, ShareResult, ShareView } from "./manual-types";
+import { optionOf, type CreateCustomerResult, type CustomerOption, type LoadTurnoResult, type ShareResult, type ShareView } from "./manual-types";
 
 // Spec 005, T7: Colo carga un turno desde la agenda y lo manda por WhatsApp. La autorización (solo el barbero,
 // RF-23) está en cada caso de uso.
@@ -30,7 +30,6 @@ const FIELD_MESSAGES = {
   phone: "Revisá el número: tiene que ser un celular argentino, con código de área.",
 };
 
-const optionOf = (c: CustomerMatch): CustomerOption => ({ id: c.id, kind: c.kind, name: c.name, nickname: c.nickname, phone: c.phone, holderName: c.holderName });
 const shareView = (s: Share): ShareView => ({ href: s.phone ? whatsappHref(s.phone, s.text) : null, text: s.text });
 
 /** RF-2: por nombre o por parte del celular. */

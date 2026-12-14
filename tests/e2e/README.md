@@ -26,6 +26,7 @@ npm run build && npx next start -p 3100
 | `speed_pestanas.py [URL] [--lento]` | Del toque a la pantalla nueva en las pestañas de Colo (primera visita y vueltas) |
 | `speed_cliente.py [URL]` | Del toque a la pantalla nueva entre Turnos y Mi perfil, con 4G simulado |
 | `agenda_fresca.py` | Solo local: la agenda guardada se pone al día al volver (entra un turno mientras Colo está en Clientes) |
+| `manuales.py [URL]` | Spec 005: Colo carga un turno a un cliente nuevo, WhatsApp, el enlace `/t` en otra sesión (cambiar sin ofrecer el horario actual, cancelar, no válido), vincular con "Cliente de prueba 1" y desvincular. Solo local: vinculación automática y aviso a Colo (cambia el celular de "Cliente de prueba 2" y lo devuelve). Necesita `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` |
 | `ajustes.py [URL]` | Ajustes de Colo, avisos en la página pública y velocidad (spec 003). Con la URL de producción no crea servicios y deja todo como estaba |
 
 `login.py`, `csp.py` y `speed_login.py` esperan la base sin clientes: antes de correrlos,

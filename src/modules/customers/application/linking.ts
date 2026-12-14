@@ -1,6 +1,7 @@
 import type { Actor } from "@/modules/identity";
 import { err, ok, type Result } from "@/shared/kernel";
-import { PhoneConflictError, type CustomerRow, type CustomersStore, type CustomersTx, type LinkNotice, type NewLink } from "./ports";
+import { searchQuery } from "./manual";
+import { PhoneConflictError, type CustomerMatch, type CustomerRow, type CustomersStore, type CustomersTx, type LinkNotice, type NewLink } from "./ports";
 
 type Deps = { store: CustomersStore };
 /** `lockCustomers` solo devuelve clientes no dados de baja; además, no vinculados. */
@@ -87,4 +88,12 @@ export async function listLinkNotices(deps: Deps, actor: Actor): Promise<LinkNot
 export async function dismissLinkNotice(deps: Deps, actor: Actor, id: string, now: Date): Promise<void> {
   if (actor.kind !== "barber") return;
   await deps.store.transaction((tx) => tx.markLinkNoticeSeen(id, now));
+}
+
+/** Spec 005, RF-19: con quién vincular un cliente sin cuenta: titulares y personas a cargo, hasta 10. Solo Colo. */
+export async function searchLinkTargets(deps: Deps, actor: Actor, raw: string): Promise<CustomerMatch[]> {
+  if (actor.kind !== "barber") return [];
+  const query = searchQuery(raw);
+  if (!query) return [];
+  return deps.store.transaction((tx) => tx.searchCustomers({ ...query, accountsOnly: true }, 10));
 }

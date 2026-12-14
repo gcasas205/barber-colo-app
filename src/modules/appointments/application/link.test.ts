@@ -143,6 +143,12 @@ describe("cambiar el horario desde el enlace (RF-12)", () => {
     expect(await rescheduleByLink(m.deps, fakeLinks, req, at("09:10"), false, at("09:00"))).toEqual({ ok: false, error: "SLOT_TAKEN" });
   });
 
+  it("spec 005, T9: al mismo horario no gasta un cambio", async () => {
+    const { m, req } = await loaded();
+    expect(await rescheduleByLink(m.deps, fakeLinks, req, at("16:00"), false, at("09:00"))).toMatchObject({ ok: true, value: { start: at("16:00"), canReschedule: true } });
+    expect(m.state.events.filter((e) => e.kind === "rescheduled")).toEqual([]);
+  });
+
   it("con un enlace que no sirve, no", async () => {
     const { m } = await loaded();
     expect(await rescheduleByLink(m.deps, fakeLinks, { token: "x", ipHash: IP }, at("17:00"), false, at("09:00"))).toEqual(INVALID);

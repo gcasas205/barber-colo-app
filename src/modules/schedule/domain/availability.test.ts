@@ -223,3 +223,20 @@ describe("bordes de la búsqueda de días (ub-mode)", () => {
     expect(nextDayWithRoom({ ...base, now: at("2026-11-24", "09:00"), after: localDate("2026-11-01") })).toBe("2026-11-24");
   });
 });
+
+describe("skipStart: el horario actual del turno que se cambia (spec 005, T9)", () => {
+  it("no se ofrece, ni cuenta en la semana; los horarios que se superponen con él siguen libres", () => {
+    const own = { ...base, skipStart: at("2026-11-23", "10:30").getTime() };
+    expect(labels("2026-11-23", own)).not.toContain("10:30");
+    expect(labels("2026-11-23", own)).toContain("10:15");
+    expect(labels("2026-11-23", own)).toContain("10:45");
+    const week = (input: AvailabilityInput) => weekAvailability({ ...input, weekOf: localDate("2026-11-23") })[0]!.count;
+    expect(week(own)).toBe(week(base) - 1);
+  });
+
+  it("si era el único horario del día, ese día queda sin lugar", () => {
+    const only = { ...base, ranges: [{ weekday: 1 as const, opensAt: hm("10:00"), closesAt: hm("10:30") }] };
+    expect(labels("2026-11-23", only)).toEqual(["10:00"]);
+    expect(firstDayWithRoom({ ...only, skipStart: at("2026-11-23", "10:00").getTime() })).toBe(localDate("2026-11-30"));
+  });
+});

@@ -12,6 +12,7 @@ import { cx } from "@/ui/cx";
 import { Field, TextInput } from "@/ui/Field";
 import { Segmented } from "@/ui/Segmented";
 import { BookingView } from "../_reservar/BookingView";
+import { rescheduleInput } from "../_reservar/reschedule-input";
 import { hour, turnosError, when } from "../_reservar/turno-text";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { errorText } from "../_sesion/messages";
@@ -65,7 +66,8 @@ export function ReservarClient({
   });
   const [selected, setSelected] = useState<number | null>(null);
 
-  // Al reprogramar, el horario propio cuenta como libre (caso 6 de la 004) y el servicio no cambia.
+  // Al reprogramar, el lugar propio cuenta como libre (caso 6 de la 004), sin ofrecer el horario actual, y el
+  // servicio no cambia.
   const service: Service = turno
     ? (services.find((s) => s.id === turno.serviceId) ?? {
         id: turno.serviceId,
@@ -78,14 +80,10 @@ export function ReservarClient({
         position: 0,
       })
     : (services.find((s) => s.id === serviceId) ?? services[0]!);
-  const own = useMemo(
-    () => (turno ? { ...snapshot, occupations: snapshot.occupations.filter(([s, e]) => !(s === turno.start && e === turno.end)) } : snapshot),
-    [snapshot, turno],
-  );
-  const availability = useMemo(
-    () => computeAvailability(snapshotInput(own, service.durationMinutes, now), selection, snapshot.contactWhatsapp),
-    [own, service.durationMinutes, now, selection, snapshot.contactWhatsapp],
-  );
+  const availability = useMemo(() => {
+    const input = turno ? rescheduleInput(snapshot, turno, service.durationMinutes, now) : snapshotInput(snapshot, service.durationMinutes, now);
+    return computeAvailability(input, selection, snapshot.contactWhatsapp);
+  }, [snapshot, turno, service.durationMinutes, now, selection]);
 
   // RF-14: nadie de la cuenta puede reservar.
   if (!rescheduling && !forMember) {

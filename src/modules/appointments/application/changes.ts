@@ -39,6 +39,8 @@ export async function rescheduleCore(
 ): Promise<Result<Appointment, ChangeError | "RESCHEDULE_LIMIT" | "SLOT_TAKEN">> {
   const can = customerCanReschedule(a, now);
   if (!can.ok) return can;
+  // Spec 005, T9: el mismo horario no es un cambio (no gasta uno ni deja evento). La pantalla no lo ofrece.
+  if (newStart.getTime() === a.start.getTime()) return ok(a);
   const late = changeTiming(a, now) === "late";
   if (late && !confirmLate) return err("CONFIRM_LATE"); // RF-17
   const minutes = Math.round((a.end.getTime() - a.start.getTime()) / MINUTE);

@@ -130,6 +130,15 @@ describe("reprogramar (RF-16 a RF-18)", () => {
     expect((await rescheduleByBarber(m.deps, colo, m.appt.id, at("18:00"), "Se me complicó", at("09:00"))).ok).toBe(true);
   });
 
+  it("spec 005, T9: al mismo horario no es un cambio (no gasta uno, no deja evento ni pide confirmar tarde)", async () => {
+    const m = await booked();
+    const events = m.state.events.length;
+    const r = await rescheduleByCustomer(m.deps, lucas, m.appt.id, at("16:00"), false, at("13:00"));
+    expect(r.ok && r.value).toMatchObject({ start: at("16:00"), customerReschedules: 0 });
+    expect(m.state.events).toHaveLength(events);
+    expect(m.state.appts.find((a) => a.id === m.appt.id)!.customerReschedules).toBe(0);
+  });
+
   it("a un horario ocupado no se mueve", async () => {
     const m = await booked();
     await book(m.deps, ana, { serviceId: "1", start: at("17:00") }, morning);

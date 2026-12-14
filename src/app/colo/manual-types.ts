@@ -1,3 +1,4 @@
+import type { CustomerMatch } from "@/modules/customers";
 import type { AgendaTurno } from "./AgendaDay";
 
 /** Spec 005, RF-2: un cliente encontrado (o recién creado) para cargarle un turno. */
@@ -10,6 +11,8 @@ export type CustomerOption = {
   phone: string | null;
   holderName: string | null;
 };
+
+export const optionOf = (c: CustomerMatch): CustomerOption => ({ id: c.id, kind: c.kind, name: c.name, nickname: c.nickname, phone: c.phone, holderName: c.holderName });
 
 /** RF-8: a dónde abre "Enviar por WhatsApp" (null: no hay celular) y el texto, para mostrarlo antes. */
 export type ShareView = { href: string | null; text: string };

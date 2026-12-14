@@ -96,7 +96,7 @@ export function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDat
                 <Sparkles aria-hidden size={14} strokeWidth={2.5} /> Nuevo
               </span>
             ) : null}
-            {t.customer.isGuest ? <span className="rounded-full bg-chapa px-2 py-0.5 text-[13px] shadow-[inset_0_0_0_2px_var(--linea)]">Invitado</span> : null}
+            {t.customer.isGuest ? <span className="rounded-full bg-chapa px-2 py-0.5 text-[13px] shadow-[inset_0_0_0_2px_var(--linea)]">Sin cuenta</span> : null}
           </p>
           {t.origin === "barber" ? (
             <p className="inline-flex items-center gap-1.5 text-[15px] text-tinta-suave">

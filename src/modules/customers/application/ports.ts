@@ -16,7 +16,14 @@ export type CustomerRow = {
   linkedTo: string | null;
 };
 
-export type CustomerListItem = Pick<CustomerRow, "id" | "role" | "fullName" | "phone" | "nickname" | "isDemo" | "createdAt">;
+export type CustomerListRow = Pick<CustomerRow, "id" | "role" | "fullName" | "phone" | "nickname" | "isDemo" | "createdAt">;
+/**
+ * Spec 005, RF-22b: un cliente sin cuenta vinculado a esta cuenta (vinculación abierta), para poder desvincularlo.
+ * `via`: la persona a cargo con la que se vinculó, o null si fue con el titular.
+ */
+export type LinkedCustomer = { manualId: string; name: string; via: string | null };
+/** Un cliente en la lista de Colo; en un titular, los vinculados a su cuenta (spec 005). */
+export type CustomerListItem = CustomerListRow & { linked: LinkedCustomer[] };
 export type ListCursor = { createdAt: Date; id: string };
 
 /**
@@ -33,13 +40,13 @@ export type CustomerMatch = {
 };
 
 /** Spec 005: qué buscar. `name` ya sin tildes ni mayúsculas; `digits`, parte del celular. */
-export type CustomerQuery = { name: string | null; digits: string | null };
+export type CustomerQuery = { name: string | null; digits: string | null; /** RF-19: solo titulares y personas a cargo. */ accountsOnly?: boolean };
 
 /** Spec 005, RF-18 a RF-22b: una vinculación abierta (lo que se movió, para devolverlo al desvincular). */
 export type Linking = { id: string; manualId: string; targetId: string; movedAppointmentIds: string[] };
 
 /** Spec 005, RF-18: aviso a Colo de una vinculación que hizo el sistema al registrarse el cliente. */
-export type LinkNotice = { id: string; manualName: string; targetName: string; linkedAt: Date };
+export type LinkNotice = { id: string; manualId: string; manualName: string; targetName: string; linkedAt: Date };
 
 /** Spec 005, RF-22b: enlace nuevo de un turno (lo arma el servidor con sus secretos). */
 export type NewLink = (appointmentId: string) => { nonce: Uint8Array; hash: Uint8Array };
@@ -59,7 +66,9 @@ export interface CustomersTx {
   findDemoAccount(authUserId: string): Promise<{ kind: DemoKind; customerId: string | null } | null>;
   saveDemoAccount(authUserId: string, kind: DemoKind, customerId: string | null): Promise<void>;
   createDemoHolder(authUserId: string, fullName: string): Promise<string>;
-  listCustomers(limit: number, after: ListCursor | null): Promise<CustomerListItem[]>;
+  listCustomers(limit: number, after: ListCursor | null): Promise<CustomerListRow[]>;
+  /** Spec 005, RF-22b: las vinculaciones abiertas con estos titulares o con sus personas a cargo, por fecha. */
+  linkedToHolders(holderIds: string[]): Promise<(LinkedCustomer & { holderId: string })[]>;
   setNickname(customerId: string, nickname: string | null): Promise<boolean>;
   /** Spec 004b: el titular de la cuenta, con la fila bloqueada (para contar y agregar de a uno). */
   lockHolder(accountUserId: string): Promise<CustomerRow | null>;

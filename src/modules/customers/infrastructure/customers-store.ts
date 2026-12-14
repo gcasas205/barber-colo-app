@@ -260,14 +260,31 @@ function tx(db: Database): CustomersTx {
         .selectFrom("app.customer_links as l")
         .innerJoin("app.customers as m", "m.id", "l.manual_customer_id")
         .innerJoin("app.customers as t", "t.id", "l.target_customer_id")
-        .select(["l.id", "m.full_name as manual_name", "t.full_name as target_name", "l.linked_at"])
+        .select(["l.id", "l.manual_customer_id", "m.full_name as manual_name", "t.full_name as target_name", "l.linked_at"])
         .where("l.linked_by", "=", "system")
         .where("l.unlinked_at", "is", null)
         .where("l.seen_by_barber_at", "is", null)
         .orderBy("l.linked_at", "desc")
         .orderBy("l.id", "desc")
         .execute();
-      return rows.map((r) => ({ id: String(r.id), manualName: r.manual_name, targetName: r.target_name, linkedAt: new Date(r.linked_at) }));
+      return rows.map((r) => ({ id: String(r.id), manualId: r.manual_customer_id, manualName: r.manual_name, targetName: r.target_name, linkedAt: new Date(r.linked_at) }));
+    },
+    async linkedToHolders(holderIds) {
+      const ids = holderIds.filter((id) => UUID.test(id));
+      if (ids.length === 0) return [];
+      // El destino es el titular o una persona a cargo de su cuenta (misma account_user_id).
+      const rows = await db
+        .selectFrom("app.customer_links as l")
+        .innerJoin("app.customers as m", "m.id", "l.manual_customer_id")
+        .innerJoin("app.customers as t", "t.id", "l.target_customer_id")
+        .innerJoin("app.customers as h", (j) => j.onRef("h.account_user_id", "=", "t.account_user_id").on("h.role", "=", "holder"))
+        .select(["h.id as holder_id", "l.manual_customer_id", "m.full_name as manual_name", "t.role as target_role", "t.full_name as target_name"])
+        .where("h.id", "in", ids)
+        .where("l.unlinked_at", "is", null)
+        .orderBy("l.linked_at")
+        .orderBy("l.id")
+        .execute();
+      return rows.map((r) => ({ holderId: r.holder_id, manualId: r.manual_customer_id, name: r.manual_name, via: r.target_role === "dependent" ? r.target_name : null }));
     },
     async markLinkNoticeSeen(id, at) {
       if (!/^\d+$/.test(id)) return;
@@ -288,6 +305,7 @@ function tx(db: Database): CustomersTx {
         .select(["c.id", "c.role", "c.full_name", "c.nickname", "c.phone_e164", "h.full_name as holder_name", "h.phone_e164 as holder_phone"])
         .where("c.linked_to", "is", null)
         .where("c.anonymized_at", "is", null);
+      if (q.accountsOnly) query = query.where("c.role", "<>", "guest");
       if (q.name) query = query.where(plain, "like", `%${q.name}%`);
       else if (q.digits) query = query.where(sql<string>`coalesce(h.phone_e164, c.phone_e164)`, "like", `%${q.digits}%`);
       else return [];

@@ -86,7 +86,7 @@ function KindIcon({ c }: { c: CustomerOption }) {
 }
 
 /** Quién es: sobrenombre primero (como en Clientes), tipo con ícono y palabra, y celular. */
-function CustomerLine({ c }: { c: CustomerOption }) {
+export function CustomerLine({ c }: { c: CustomerOption }) {
   return (
     <span className="flex min-w-0 flex-col text-left">
       <span className="text-[17px] font-bold">
@@ -340,7 +340,7 @@ export function LoadTurnoView({ state: s, services, today, on }: { state: LoadSt
   );
 }
 
-const SEARCH_DELAY_MS = 250;
+export const SEARCH_DELAY_MS = 250;
 const hasLetters = (q: string) => /\p{L}/u.test(q);
 
 /** "Cargar turno" con su estado y las acciones del servidor. */
