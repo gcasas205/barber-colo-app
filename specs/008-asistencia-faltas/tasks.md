@@ -9,13 +9,40 @@ rama sale de ahí. Esta spec usa de la 006 el contrato de su plan §4 (`Notifier
 `ACTIVE_STATUSES`, `canTransition` y `setStatusIf` (`plan.md` §1). Si algo no coincide con lo que quedó en `main`,
 se ajusta el plan antes de seguir.
 
-- [ ] **T1. [agente] Lógica pura: conducta, asistencia, aprobación, pestañas y textos de avisos.** RF-1, RF-6, RF-7, RF-8, RF-11 a RF-15, RF-22, RF-25, RF-26, RNF-2
+- [x] **T1. [agente] Lógica pura: conducta, asistencia, aprobación, pestañas y textos de avisos.** RF-1, RF-6, RF-7, RF-8, RF-11 a RF-15, RF-22, RF-25, RF-26, RNF-2
   - Hecho cuando: existen `src/modules/conduct/domain/conduct.ts` (+ `index.ts`) y
     `src/modules/appointments/domain/attendance.ts` con las firmas de `plan.md` §3; los cinco `NoticeKind` de la
     008 están en la unión de la 006 con su texto en `renderNotice`; sus tests cubren los casos 1 a 7, 15 y 18 con
     los bordes exactos (inicio, 48 h, 2 h, 1 h) y los textos (persona a cargo, con y sin motivo, 1, 2 y 3 faltas), y
     pasan en Buenos Aires, UTC y Tokio (`npm test`); mutator sin sobrevivientes en `conduct.ts` y `attendance.ts`;
     `npm run check` en verde.
+  - Nota (2026-12-14): hecha en paralelo con la 006 (T2 a T4) y la T1 de la 007, antes de la puerta (Gonzalo delegó
+    y dio las specs por aprobadas). `conduct.ts` + `conduct/index.ts`, `attendance.ts`, con sus tests (casos 1 a 7,
+    9, 10, 15, 17 y 18; bordes exactos de inicio, 48 h, 2 h y 1 h). Asumido:
+    - **Los cinco `NoticeKind` pasan a T1b** (abajo): `notice.ts` y `render.ts` los modifica también la T1 de la
+      007 y tocarlos ahora choca al unir.
+    - **Estados de la 007 y la 008 declarados en `attendance.ts`** (`AttendanceStatus` = `AppointmentStatus` +
+      `unconfirmed`, `released`, `pending_approval`, `rejected`, `attended`, `no_show`) para no tocar `policy.ts`
+      mientras la 007 lo cambia; las firmas usan `AttendanceStatus` en lugar de `AppointmentStatus`. Cuando T2 sume
+      los estados a `policy.ts`, `AttendanceStatus` pasa a ser un alias (o se borra).
+    - `attendance.ts` no se exporta todavía desde `appointments/index.ts` (lo edita la 007): lo suma T3, que lo usa.
+    - `earliestStart` recibe `Exclude<Eligibility, "blocked">`: un bloqueado no tiene primer horario (`book` lo frena
+      antes). Con aprobación usa la **mayor** de las dos anticipaciones de los ajustes (nunca antes que la común).
+    - Nuevo `attendanceBase(turn, chosen)` (la "liquidación con P-17" del pedido): mismo servicio → precio congelado
+      aunque hoy valga otro; otro servicio → precio de hoy del nuevo; falla si no son centavos enteros ≥ 0. El precio
+      final lo sigue dando el puerto `settle` (T3).
+    - `currentAppointment` y `unmarkedByDay` cuentan solo los que se pueden marcar (Reservado, Confirmado, Sin
+      confirmar): un Por aprobar en curso ya venció (RF-15). `overlapping` no filtra por estado (los activos los trae
+      `activeOverlapping`), excluye tocarse en el borde y ordena por inicio. `validateBlockNote` junta espacios como
+      `validateBarberReason`.
+    - **Pendiente:** crapper, dryer y mutator no están en `tools/ub/` en este entorno (como en la 006 T1). Se corrió
+      a mano una lista de 31 mutantes de bordes, condiciones y orden: murieron todos menos dos equivalentes en
+      `consecutiveNoShows` (el `-Infinity` y el filtro por `no_show`), que se borraron por código muerto.
+- [ ] **T1b. [agente] Textos de los cinco avisos de la 008** (separada de T1 el 2026-12-14). RF-7, RF-12 a RF-15
+  - Hecho cuando: con la T1 de la 007 ya unida, `no_show_recorded`, `approval_requested`, `booking_approved`,
+    `booking_rejected` y `booking_expired` están en `NoticeKind` con su texto en `renderNotice` (`plan.md` §3.3) y
+    sus tests en `render.test.ts` (persona a cargo, mayúsculas, con y sin motivo, `count` 1, 2 y 3); `npm run check`
+    en verde. Va antes de T3.
 - [ ] **T2. [agente] Migraciones, tipos y `pending_approval` en la lista de activos.** RF-2, RF-5, RF-10, RF-11, RF-18, RNF-1
   - Hecho cuando: `20261217100000_attendance_enums.sql` (solo los valores nuevos de la 008, sin repetir los de la
     007) y `20261217100100_attendance.sql` corren con `npx supabase db reset`; `npm run db:types` actualizado;
