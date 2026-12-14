@@ -18,6 +18,11 @@ export function firstName(fullName: string): string {
   return fullName.replace(/\(demo\)\s*$/, "").trim().split(/\s+/)[0] ?? "";
 }
 
+/** "jueves 3 de diciembre a las 16:00", en hora de Buenos Aires (mensajes de WhatsApp: se pueden leer más tarde). */
+export function dayAndTime(start: Date): string {
+  return `${formatDayLong(localDateOf(start))} a las ${formatMinute(minuteOfDayOf(start))}`;
+}
+
 /**
  * Spec 005, RF-8 y RF-10: el mensaje de WhatsApp que manda Colo. Con enlace para un cliente sin cuenta; sin
  * enlace para uno con cuenta. `forName`: la persona a cargo, si el turno es de ella (se le escribe al titular).
@@ -31,7 +36,7 @@ export function whatsappText(t: {
   link: string | null;
 }): string {
   const whose = t.forName ? `el turno de ${firstName(t.forName)}` : "el turno";
-  const when = `el ${formatDayLong(localDateOf(t.start))} a las ${formatMinute(minuteOfDayOf(t.start))}`;
+  const when = `el ${dayAndTime(t.start)}`;
   const head = `Hola ${firstName(t.customerName)}! Te anoté ${whose} con Colo: ${t.serviceName}, ${when}. Precio: ${formatPesos(t.priceCents)}.`;
   const tail = t.link ? `Desde acá lo podés ver, cambiar o cancelar: ${t.link}` : "Lo ves en la app.";
   return `${head}\n${tail}`;

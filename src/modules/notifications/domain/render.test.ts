@@ -236,3 +236,140 @@ describe("renderNotice: límites y datos faltantes", () => {
     expect(forName.body).toBe("El turno de tomi de hoy a las 16:00 se canceló. Tocá para elegir otro horario.");
   });
 });
+
+describe("renderNotice: avisos de la spec 007 al cliente (RF-2, RF-7, RF-18, RF-32)", () => {
+  // Turno de Corte del jueves 3 de diciembre de 2026 a las 16:00.
+  const d3 = (hhmm: string, day = "2026-12-03") => at(hhmm, day);
+  const turno = { serviceName: "Corte", start: d3("16:00"), priceCents: 1_800_000 };
+
+  it("recordatorio del día anterior, sin pedir confirmación (RF-2)", () => {
+    expect(renderNotice("appointment_reminder", "customer", turno, d3("20:00", "2026-12-02"))).toEqual({
+      title: "Mañana tenés turno",
+      body: "Corte, mañana a las 16:00. Precio: $ 18.000. Si no podés venir, cancelalo desde acá.",
+    });
+  });
+
+  it("caso 24: recordatorio del turno de una persona a cargo, al titular", () => {
+    expect(renderNotice("appointment_reminder", "customer", { ...turno, forName: "Tomi Pérez" }, d3("20:00", "2026-12-02")).title).toBe(
+      "Mañana Tomi tiene turno",
+    );
+  });
+
+  it("caso 23: recordatorio de un turno a las 00:00 y del 1 de enero visto el 31 de diciembre", () => {
+    const midnight = { ...turno, start: d3("00:00", "2026-12-04") };
+    expect(renderNotice("appointment_reminder", "customer", midnight, d3("20:00")).body).toBe(
+      "Corte, mañana a las 00:00. Precio: $ 18.000. Si no podés venir, cancelalo desde acá.",
+    );
+    const newYear = { ...turno, start: d3("10:00", "2027-01-01") };
+    expect(renderNotice("appointment_reminder", "customer", newYear, d3("20:00", "2026-12-31")).title).toBe("Mañana tenés turno");
+  });
+
+  it("pedido de confirmación con la hora de vencimiento (RF-7)", () => {
+    const data = { ...turno, until: d3("15:30") };
+    expect(renderNotice("confirmation_request", "customer", data, d3("15:00"))).toEqual({
+      title: "¿Confirmás tu turno de hoy a las 16:00?",
+      body: "Corte con Colo. Tenés hasta las 15:30 para confirmar.",
+    });
+  });
+
+  it("caso 24: pedido de confirmación del turno de Tomi", () => {
+    const data = { ...turno, until: d3("15:30"), forName: "Tomi" };
+    expect(renderNotice("confirmation_request", "customer", data, d3("15:00")).title).toBe("¿Confirmás el turno de Tomi de hoy a las 16:00?");
+  });
+
+  it("caso 22: turno a las 00:15, el pedido de las 23:15 dice mañana", () => {
+    const data = { ...turno, start: d3("00:15", "2026-12-04"), until: d3("23:45") };
+    expect(renderNotice("confirmation_request", "customer", data, d3("23:15"))).toEqual({
+      title: "¿Confirmás tu turno de mañana a las 00:15?",
+      body: "Corte con Colo. Tenés hasta las 23:45 para confirmar.",
+    });
+  });
+
+  it("Colo liberó el turno (RF-18)", () => {
+    expect(renderNotice("appointment_released", "customer", turno, d3("15:40"))).toEqual({
+      title: "Colo liberó tu turno de hoy a las 16:00",
+      body: "No lo confirmaste a tiempo. Si querés, elegí otro horario.",
+    });
+    expect(renderNotice("appointment_released", "customer", { ...turno, forName: "Tomi" }, d3("15:40")).title).toBe(
+      "Colo liberó el turno de Tomi de hoy a las 16:00",
+    );
+  });
+
+  it("si falta un dato, falla", () => {
+    expect(() => renderNotice("confirmation_request", "customer", turno, d3("15:00"))).toThrow("Aviso confirmation_request sin until");
+    expect(() => renderNotice("appointment_reminder", "customer", { serviceName: "Corte", start: d3("16:00") }, d3("20:00"))).toThrow(
+      "Aviso appointment_reminder sin priceCents",
+    );
+  });
+});
+
+describe("renderNotice: avisos de la spec 007 a Colo (RF-5, RF-11, RF-13, RF-16, RF-24)", () => {
+  const d3 = (hhmm: string, day = "2026-12-03") => at(hhmm, day);
+  const juan = { personName: "Juan Pérez", serviceName: "Corte", start: d3("16:00") };
+  const tomi = { ...juan, personName: "Tomi", holderName: "Juan Pérez" };
+
+  it("confirmó (RF-11)", () => {
+    expect(renderNotice("appointment_confirmed", "barber", juan, d3("15:10"))).toEqual({ title: "Juan confirmó las 16:00", body: "Corte." });
+    expect(renderNotice("appointment_confirmed", "barber", tomi, d3("15:10")).title).toBe("Juan confirmó el turno de Tomi de las 16:00");
+  });
+
+  it("un turno de otro día lleva el día (turno a las 00:15 confirmado a las 23:20)", () => {
+    const data = { ...juan, start: d3("00:15", "2026-12-04") };
+    expect(renderNotice("appointment_confirmed", "barber", data, d3("23:20")).title).toBe("Juan confirmó las 00:15 de mañana");
+    expect(renderNotice("appointment_confirmed", "barber", { ...data, start: d3("10:00", "2026-12-05") }, d3("23:20")).title).toBe(
+      "Juan confirmó las 10:00 del sábado 5",
+    );
+  });
+
+  it("no confirmó (RF-16): antes del inicio pregunta; después (caso 10), solo avisa", () => {
+    expect(renderNotice("appointment_unconfirmed", "barber", juan, d3("15:30"))).toEqual({
+      title: "Juan no confirmó las 16:00",
+      body: "Corte. ¿Lo mantenés o liberás el horario?",
+    });
+    expect(renderNotice("appointment_unconfirmed", "barber", juan, d3("16:10"))).toEqual({
+      title: "Juan no confirmó las 16:00",
+      body: "Corte. El turno ya empezó.",
+    });
+    expect(renderNotice("appointment_unconfirmed", "barber", tomi, d3("15:30")).title).toBe("Juan no confirmó el turno de Tomi de las 16:00");
+  });
+
+  it("confirmó tarde (RF-13, caso 15)", () => {
+    expect(renderNotice("late_confirmation", "barber", juan, d3("15:35"))).toEqual({
+      title: "Juan confirmó tarde las 16:00",
+      body: "Dice que va igual. ¿Lo mantenés?",
+    });
+    expect(renderNotice("late_confirmation", "barber", juan, d3("16:05")).body).toBe("Dice que va igual. El turno ya empezó.");
+    expect(renderNotice("late_confirmation", "barber", tomi, d3("15:35")).title).toBe("Juan confirmó tarde el turno de Tomi de las 16:00");
+  });
+
+  it("resumen del día (RF-24): cantidad, el primero y cuántos son de clientes sin avisos", () => {
+    const summary = (count: number, unreachableCount: number) =>
+      renderNotice("daily_summary", "barber", { count, start: d3("10:00"), unreachableCount }, d3("08:00"));
+    expect(summary(7, 2)).toEqual({ title: "Hoy tenés 7 turnos", body: "El primero a las 10:00. 2 son de clientes sin avisos." });
+    expect(summary(7, 1).body).toBe("El primero a las 10:00. 1 es de un cliente sin avisos.");
+    expect(summary(7, 0).body).toBe("El primero a las 10:00.");
+    expect(summary(1, 0)).toEqual({ title: "Hoy tenés 1 turno", body: "Es a las 10:00." });
+    expect(summary(1, 1).body).toBe("Es a las 10:00. Es de un cliente sin avisos.");
+  });
+
+  it("turnos de mañana de clientes sin avisos (RF-5)", () => {
+    expect(renderNotice("unreachable_tomorrow", "barber", { unreachableCount: 2 }, d3("20:00"))).toEqual({
+      title: "Mañana tenés 2 turnos de clientes sin avisos",
+      body: "Mandales el recordatorio por WhatsApp.",
+    });
+    expect(renderNotice("unreachable_tomorrow", "barber", { unreachableCount: 1 }, d3("20:00"))).toEqual({
+      title: "Mañana tenés 1 turno de un cliente sin avisos",
+      body: "Mandale el recordatorio por WhatsApp.",
+    });
+  });
+
+  it("si falta un dato, falla", () => {
+    expect(() => renderNotice("daily_summary", "barber", { count: 2, start: d3("10:00") }, d3("08:00"))).toThrow(
+      "Aviso daily_summary sin unreachableCount",
+    );
+    expect(() => renderNotice("unreachable_tomorrow", "barber", {}, d3("20:00"))).toThrow("Aviso unreachable_tomorrow sin unreachableCount");
+    expect(() => renderNotice("appointment_confirmed", "barber", { personName: "Juan", start: d3("16:00") }, d3("15:10"))).toThrow(
+      "Aviso appointment_confirmed sin serviceName",
+    );
+  });
+});

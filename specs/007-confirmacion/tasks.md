@@ -10,12 +10,38 @@ las decisiones D7-01 a D7-22 revisadas) y **la 006 en `main`** (contrato de su p
 En cada tarea `[agente]`: tests primero, `npm run check` en verde y ub-mode (CRAP < 10, duplicación < 0,8,
 mutator sin sobrevivientes) en los archivos tocados de `src/modules`.
 
-- [ ] **T1. [agente] Dominio: estados, transiciones, plazos y textos.** RF-1 a RF-4, RF-7 a RF-9, RF-11 a RF-13, RF-16, RF-19, RF-21, RF-24, RF-25, RF-29, RF-32
+- [x] **T1. [agente] Dominio: estados, transiciones, plazos y textos.** RF-1 a RF-4, RF-7 a RF-9, RF-11 a RF-13, RF-16, RF-19, RF-21, RF-24, RF-25, RF-29, RF-32
   - Hecho cuando: `policy.ts` (estados nuevos, `ACTIVE_STATUSES` con `unconfirmed`, `isActiveStatus`,
     `canTransition`), `deadlines.ts` y `whatsapp-nudge.ts` con tests de los casos 1 a 10, 18 a 24 y 27 y de los
     bordes exactos (15:00:00, 15:30:00, 20:00:00, 23:30, 00:00, fin de mes) en verde en Buenos Aires, UTC y Tokio;
     los ocho `NoticeKind` de la 007 (plan §1.1) y los campos `until` y `unreachableCount` sumados a
     `src/modules/notifications/domain` con su texto en `renderNotice` y sus tests; mutator 100 % en `deadlines.ts`.
+  - Hecha (2026-12-14). Asumido (Gonzalo delegó las dudas):
+    - **Tipos transitorios:** `ActiveStatus` y `AppointmentStatus` siguen siendo los que guarda la base; los de la
+      007 son `LifecycleActiveStatus` y `LifecycleStatus`. Ampliar los primeros en la T1 rompe el `typecheck` en
+      `appointments-store.ts` (el enum de la base no tiene los valores nuevos hasta la migración) y en
+      `src/app/t/link-view.ts` (`StatusMark` no tiene `released`), que son de la T2. **La T2 los une** (los de
+      arriba pasan a ser los de la 007 y se borran los `Lifecycle*`). `ACTIVE_STATUSES` ya incluye `unconfirmed`
+      (nadie la usaba todavía).
+    - `canTransition`: Confirmado → Confirmado vale (reprogramar a menos de 1 h, como en la 004), aunque el
+      diagrama no lo dibuja; SinConfirmar → SinConfirmar no ("Voy igual" no es una transición).
+    - `confirmView` con el pedido todavía sin salir (el cliente se adelanta al reloj): "hasta" = ahora + 30 min,
+      con tope en el inicio (lo que daría el pedido si saliera ahora). Confirmado se muestra como confirmado sin
+      mirar la hora (la pantalla ya filtra los turnos terminados).
+    - `barberNudge`: "Recordar" también para SinConfirmar y para un Reservado con la ventana vencida que el reloj
+      no procesó; "Pedir confirmación" solo con el pedido enviado (RF-10: la ventana abre con el pedido).
+    - `tickIsStale`: nunca corrió = detenido; a los 5 min exactos todavía no.
+    - Textos (`renderNotice`, 006): se renderizan con el `now` de creación del aviso. A Colo: si el turno ya
+      empezó, "El turno ya empezó." en lugar de la pregunta (casos 10 y RF-19); si no es hoy, la hora lleva el día
+      ("las 00:15 de mañana"); con persona a cargo nombra al titular y "el turno de Tomi". Resumen con singular y
+      plural ("Hoy tenés 1 turno" · "Es a las 10:00."). `unreachable_tomorrow` usa `unreachableCount`.
+    - WhatsApp (`whatsapp-nudge.ts`): las dos variantes llevan la fecha completa ("hoy jueves 3 de diciembre"),
+      también el pedido de confirmación (el plan decía "de hoy a las 16:00"); persona a cargo como en la 005
+      (`forName`). `dayAndTime` sale de `link.ts` para no duplicar el formato con `whatsappText`.
+    - **ub-mode:** `tools/ub/` no está instalado en este entorno y la skill no dice de dónde clonarlo, así que no se
+      corrieron crapper, dryer ni mutator. En su lugar, un script propio de mutación de operadores y constantes
+      sobre `deadlines.ts` (57 mutantes): 2 sobrevivientes, los dos equivalentes (`<=` → `<` en `earliest`, iguales
+      dan el mismo instante; `??` → `||` con `Date | null`). **Pendiente correr el mutator real.**
 
 - [ ] **T2. [agente] Migraciones de estados y plazos; "activo" ampliado en todo el código.** RF-1, RF-21, RF-22, RF-26, RF-27, RF-29
   - Hecho cuando: `20261216100000_confirmation_states.sql` (solo los valores nuevos de los enums) y

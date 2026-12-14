@@ -13,9 +13,39 @@ export const APPOINTMENT_POLICY = {
   reasonLength: { min: 3, max: 200 },
 } as const;
 
+/** Estados que la base guarda hoy. La T2 de la 007 (migración) les suma los de la 007 y los une con los de abajo. */
 export type ActiveStatus = "reserved" | "confirmed";
 export type AppointmentStatus = ActiveStatus | "cancelled" | "cancelled_late";
-export const ACTIVE_STATUSES: readonly ActiveStatus[] = ["reserved", "confirmed"];
+
+/**
+ * Máquina de estados de la spec 007 (RF-1): suma SinConfirmar (activo) y Liberado (final). Transitorio hasta la T2,
+ * que agrega los valores al enum de la base: ahí `ActiveStatus` y `AppointmentStatus` pasan a ser estos.
+ */
+export type LifecycleActiveStatus = ActiveStatus | "unconfirmed"; // la 008 suma "pending_approval"
+export type LifecycleStatus = AppointmentStatus | LifecycleActiveStatus | "released";
+
+/** La única lista de estados activos (ocupan el horario, D7-22). */
+export const ACTIVE_STATUSES: readonly LifecycleActiveStatus[] = ["reserved", "confirmed", "unconfirmed"];
+
+export function isActiveStatus(s: LifecycleStatus): s is LifecycleActiveStatus {
+  return (ACTIVE_STATUSES as readonly LifecycleStatus[]).includes(s);
+}
+
+const CANCELLED = ["cancelled", "cancelled_late"] as const;
+
+/** Transiciones de la máquina de estados de la spec 007 (la 008 suma las suyas). Los estados finales no salen. */
+const TRANSITIONS: Readonly<Record<LifecycleStatus, readonly LifecycleStatus[]>> = {
+  reserved: ["confirmed", "unconfirmed", "reserved", ...CANCELLED],
+  confirmed: ["reserved", "confirmed", ...CANCELLED],
+  unconfirmed: ["confirmed", "released", "reserved", ...CANCELLED],
+  cancelled: [],
+  cancelled_late: [],
+  released: [],
+};
+
+export function canTransition(from: LifecycleStatus, to: LifecycleStatus): boolean {
+  return TRANSITIONS[from].includes(to);
+}
 
 const MINUTE = 60_000;
 
