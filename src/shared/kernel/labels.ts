@@ -20,6 +20,11 @@ export function formatDayLong(d: LocalDate): string {
   return `${WEEKDAYS[isoWeekday(d) - 1]} ${dayOfMonth(d)} de ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 }
 
+/** "jueves 17": día de la semana y número, sin el mes (avisos de la spec 006). */
+export function formatWeekdayDay(d: LocalDate): string {
+  return `${WEEKDAYS[isoWeekday(d) - 1]} ${dayOfMonth(d)}`;
+}
+
 /** "mié 25" */
 export function formatDayShort(d: LocalDate): string {
   return `${weekdayShort(d).toLowerCase()} ${dayOfMonth(d)}`;

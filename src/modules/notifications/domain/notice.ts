@@ -1,0 +1,113 @@
+import { localDateOf } from "@/shared/kernel";
+
+/** Quién recibe: un cliente (su usuario) o Colo como rol (DA-10). */
+export type NoticeAudience = "customer" | "barber";
+
+/**
+ * Botones de la notificación. DA-2, DA-3: lo que cancela o libera un horario abre la app ("open"); el resto se
+ * hace desde la notificación ("direct", con token de uso único, RF-40).
+ */
+export const ACTION_MODE = {
+  confirm: "direct", // 007
+  keep: "direct", // 007
+  approve: "direct", // 008
+  cancel: "open", // 006
+  release: "open", // 007
+  reject: "open", // 008
+} as const satisfies Record<string, "direct" | "open">;
+
+export type NoticeAction = keyof typeof ACTION_MODE;
+
+export const ACTION_LABEL: Readonly<Record<NoticeAction, string>> = {
+  cancel: "Cancelar turno",
+  confirm: "Confirmar",
+  keep: "Mantener",
+  release: "Liberar",
+  approve: "Aprobar",
+  reject: "Rechazar",
+};
+
+/** Para leer una acción que llega de afuera (token, cuerpo de un pedido). */
+export function isNoticeAction(raw: string): raw is NoticeAction {
+  return Object.hasOwn(ACTION_MODE, raw);
+}
+
+/**
+ * Tipos de aviso. Unión cerrada: un tipo nuevo obliga a escribir su texto en `renderNotice` (y su test).
+ * Nombres reservados (plan §2): 007 "appointment_reminder", "confirmation_request", "appointment_confirmed",
+ * "appointment_unconfirmed", "late_confirmation", "appointment_released", "daily_summary",
+ * "unreachable_tomorrow"; 008 "no_show_recorded", "approval_requested", "booking_approved", "booking_rejected",
+ * "booking_expired".
+ */
+export type NoticeKind =
+  | "appointment_booked" // a Colo (RF-25)
+  | "appointment_cancelled" // a la otra parte (RF-26, RF-28)
+  | "appointment_rescheduled" // a la otra parte (RF-27, RF-29)
+  | "appointment_booked_by_barber" // al titular (RF-30)
+  | "customer_linked" // a Colo (RF-31)
+  | "action_result" // resultado de una acción directa (RF-39)
+  | "test"; // "Probar aviso" (RF-9)
+
+/** Datos para armar el texto: cada spec pasa datos, nunca textos armados (salvo `resultText`, ver abajo). */
+export type NoticeData = {
+  /** Nombre de la persona del turno (se usa solo el de pila). */
+  personName?: string;
+  /** Titular que hizo el cambio por una persona a cargo (avisos a Colo, RF-32); null si es la misma persona. */
+  holderName?: string | null;
+  /** P-16: persona a cargo de quien es el turno. Lo completa la resolución del destinatario, no el que llama. */
+  forName?: string | null;
+  serviceName?: string;
+  start?: Date;
+  fromStart?: Date;
+  toStart?: Date;
+  priceCents?: number;
+  reason?: string | null;
+  late?: boolean;
+  count?: number;
+  /** Solo para "action_result": el texto que devuelve el handler de la acción directa (plan §4). */
+  resultText?: string;
+};
+
+/** A quién va un aviso. `appointmentId`: para un invitado, el celular que sacó ese turno (RF-33). */
+export type Recipient = { to: "barber" } | { to: "customer"; customerId: string; appointmentId: string | null };
+
+/** Pedido de aviso (RF-42, plan §4). */
+export type NotifyInput = {
+  recipient: Recipient;
+  kind: NoticeKind;
+  data: NoticeData;
+  appointmentId: string | null;
+  /** Hasta 2, en el orden en que se muestran. */
+  actions?: NoticeAction[];
+  /** Ruta interna adonde lleva tocar el aviso. */
+  url?: string;
+  /** Estable por hecho, nunca derivada de "ahora" (RF-23): "<kind>:<appointmentId>:<marca>". */
+  dedupeKey: string;
+  /** Vence el push y las acciones (RF-21, RF-40). */
+  expiresAt?: Date | null;
+  urgent?: boolean;
+};
+
+const id = (appointmentId: string) => encodeURIComponent(appointmentId);
+
+/** Pantalla del turno para quien recibe el aviso: Inicio del cliente o la agenda de Colo en el día local del turno. */
+export function appointmentUrl(audience: NoticeAudience, start: Date): string {
+  return audience === "customer" ? "/turnos" : `/colo?dia=${localDateOf(start)}`;
+}
+
+/**
+ * Adónde lleva una acción "open" (la pantalla pide confirmación, RF-38). Para una acción directa que ya no vale
+ * (RF-39), abre el turno.
+ */
+export function openActionUrl(action: NoticeAction, appointmentId: string, audience: NoticeAudience, start: Date): string {
+  switch (action) {
+    case "cancel":
+      return `/turnos?cancelar=${id(appointmentId)}`;
+    case "release":
+      return `${appointmentUrl("barber", start)}&liberar=${id(appointmentId)}`;
+    case "reject":
+      return `${appointmentUrl("barber", start)}&rechazar=${id(appointmentId)}`;
+    default:
+      return appointmentUrl(audience, start);
+  }
+}
