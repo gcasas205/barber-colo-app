@@ -34,8 +34,6 @@ export function isNoticeAction(raw: string): raw is NoticeAction {
 
 /**
  * Tipos de aviso. Unión cerrada: un tipo nuevo obliga a escribir su texto en `renderNotice` (y su test).
- * Nombres reservados (plan §2): 008 "no_show_recorded", "approval_requested", "booking_approved", "booking_rejected",
- * "booking_expired".
  */
 export type NoticeKind =
   | "appointment_booked" // a Colo (RF-25)
@@ -53,7 +51,13 @@ export type NoticeKind =
   | "appointment_unconfirmed" // a Colo, venció la ventana (RF-16)
   | "late_confirmation" // a Colo, "Voy igual" (RF-13)
   | "daily_summary" // a Colo, resumen del día (RF-24)
-  | "unreachable_tomorrow"; // a Colo, turnos de mañana de clientes sin avisos (RF-5)
+  | "unreachable_tomorrow" // a Colo, turnos de mañana de clientes sin avisos (RF-5)
+  // Spec 008
+  | "no_show_recorded" // al cliente, falta registrada (RF-7)
+  | "approval_requested" // a Colo, reserva por aprobar (RF-12)
+  | "booking_approved" // al cliente (RF-13)
+  | "booking_rejected" // al cliente (RF-14)
+  | "booking_expired"; // al cliente, venció sin decisión (RF-15)
 
 /** Datos para armar el texto: cada spec pasa datos, nunca textos armados (salvo `resultText`, ver abajo). */
 export type NoticeData = {

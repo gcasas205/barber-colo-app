@@ -38,11 +38,16 @@ se ajusta el plan antes de seguir.
     - **Pendiente:** crapper, dryer y mutator no están en `tools/ub/` en este entorno (como en la 006 T1). Se corrió
       a mano una lista de 31 mutantes de bordes, condiciones y orden: murieron todos menos dos equivalentes en
       `consecutiveNoShows` (el `-Infinity` y el filtro por `no_show`), que se borraron por código muerto.
-- [ ] **T1b. [agente] Textos de los cinco avisos de la 008** (separada de T1 el 2026-12-14). RF-7, RF-12 a RF-15
+- [x] **T1b. [agente] Textos de los cinco avisos de la 008** (separada de T1 el 2026-12-14). RF-7, RF-12 a RF-15
   - Hecho cuando: con la T1 de la 007 ya unida, `no_show_recorded`, `approval_requested`, `booking_approved`,
     `booking_rejected` y `booking_expired` están en `NoticeKind` con su texto en `renderNotice` (`plan.md` §3.3) y
     sus tests en `render.test.ts` (persona a cargo, mayúsculas, con y sin motivo, `count` 1, 2 y 3); `npm run check`
     en verde. Va antes de T3.
+  - Nota (2026-12-15): hecha. Asumido: los textos de `plan.md` §3.3 con título propio ("Faltaste a tu turno", "Tus
+    reservas las aprueba Colo", "Turno por aprobar", "Colo aprobó tu turno", "Colo no pudo aceptar tu turno", "Colo no
+    llegó a aprobar tu turno"); con 2 o más faltas el texto dice "(van N seguidas)"; con persona a cargo, en tercera
+    persona ("Si llega a 3 faltas seguidas, sus…"). Rechazado dice "no quedó reservado" (no "se canceló": nunca estuvo
+    reservado).
 - [ ] **T2. [agente] Migraciones, tipos y `pending_approval` en la lista de activos.** RF-2, RF-5, RF-10, RF-11, RF-18, RNF-1
   - Hecho cuando: `20261217100000_attendance_enums.sql` (solo los valores nuevos de la 008, sin repetir los de la
     007) y `20261217100100_attendance.sql` corren con `npx supabase db reset`; `npm run db:types` actualizado;

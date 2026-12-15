@@ -83,6 +83,26 @@ function unreachableOf(count: number, unreachable: number): string {
   return ` ${unreachable} son de clientes sin avisos.`;
 }
 
+// Spec 008.
+/** "Tu turno del …" / "El turno de Tomi del …" (avisos al cliente). */
+const yourTurnAt = (c: Ctx) => `${capitalize(yourTurn(c.d))} ${from(when(c, "start"))}`;
+
+function noShowRecorded(c: Ctx): Text {
+  const count = need(c.kind, c.d, "count");
+  const forName = c.d.forName ? first(c.d.forName) : null;
+  const head = `Registramos la falta en ${yourTurn(c.d)} ${from(when(c, "start"))}${count > 1 ? ` (van ${count} seguidas)` : ""}.`;
+  if (count < 3) {
+    return {
+      title: forName ? `${forName} faltó a su turno` : "Faltaste a tu turno",
+      body: `${head} ${forName ? "Si llega a 3 faltas seguidas, sus" : "Si llegás a 3 faltas seguidas, tus"} próximas reservas las tiene que aprobar Colo.`,
+    };
+  }
+  return {
+    title: forName ? `Las reservas de ${forName} las aprueba Colo` : "Tus reservas las aprueba Colo",
+    body: `${head} Desde ahora, ${forName ? "sus" : "tus"} reservas las tiene que aprobar Colo. Cuando ${forName ? "venga" : "vengas"} a un turno, vuelve todo a la normalidad.`,
+  };
+}
+
 const RENDER: Record<NoticeKind, (c: Ctx, audience: NoticeAudience) => Text> = {
   appointment_booked: (c) => {
     const service = need(c.kind, c.d, "serviceName");
@@ -162,6 +182,26 @@ const RENDER: Record<NoticeKind, (c: Ctx, audience: NoticeAudience) => Text> = {
       body: `${n === 1 ? "Mandale" : "Mandales"} el recordatorio por WhatsApp.`,
     };
   },
+  no_show_recorded: noShowRecorded,
+  approval_requested: (c) => {
+    const service = need(c.kind, c.d, "serviceName");
+    const faltas = `${need(c.kind, c.d, "count")} faltas seguidas`;
+    const holder = c.d.holderName;
+    const body = holder
+      ? `${first(holder)} pidió ${service} para ${person(c)} (${faltas}), ${when(c, "start")}.`
+      : `${person(c)} (${faltas}) pidió ${service} para ${when(c, "start")}.`;
+    return { title: "Turno por aprobar", body };
+  },
+  booking_approved: (c) => ({ title: `Colo aprobó ${yourTurn(c.d)}`, body: `${yourTurnAt(c)} quedó reservado.` }),
+  booking_rejected: (c) => {
+    const reason = reasonOf(c.d);
+    const head = `${yourTurnAt(c)} no quedó reservado`;
+    return {
+      title: `Colo no pudo aceptar ${yourTurn(c.d)}`,
+      body: `${reason ? `${head}: ${sentence(reason)}` : `${head}.`} Tocá para elegir otro horario.`,
+    };
+  },
+  booking_expired: (c) => ({ title: `Colo no llegó a aprobar ${yourTurn(c.d)}`, body: `${yourTurnAt(c)} se canceló. Elegí otro horario.` }),
 };
 
 /**

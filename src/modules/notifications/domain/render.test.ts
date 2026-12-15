@@ -373,3 +373,85 @@ describe("renderNotice: avisos de la spec 007 a Colo (RF-5, RF-11, RF-13, RF-16,
     );
   });
 });
+
+describe("renderNotice: avisos de la spec 008 (RF-7, RF-12 a RF-15)", () => {
+  // Turno del viernes 18 de diciembre de 2026 a las 11:00; ahora es el jueves 17 a las 10:00.
+  const turno = { personName: "Juan Pérez", serviceName: "Corte", start: at("11:00", "2026-12-18") };
+  const past = { start: at("16:00", "2026-12-16") };
+
+  it("falta registrada con 1 y 2 faltas seguidas: recuerda la política (RF-7)", () => {
+    expect(renderNotice("no_show_recorded", "customer", { ...past, count: 1 }, now)).toEqual({
+      title: "Faltaste a tu turno",
+      body: "Registramos la falta en tu turno del miércoles 16 a las 16:00. Si llegás a 3 faltas seguidas, tus próximas reservas las tiene que aprobar Colo.",
+    });
+    expect(renderNotice("no_show_recorded", "customer", { ...past, count: 2 }, now).body).toBe(
+      "Registramos la falta en tu turno del miércoles 16 a las 16:00 (van 2 seguidas). Si llegás a 3 faltas seguidas, tus próximas reservas las tiene que aprobar Colo.",
+    );
+  });
+
+  it("falta registrada con 3 o más: desde ahora aprueba Colo (RF-7)", () => {
+    expect(renderNotice("no_show_recorded", "customer", { ...past, count: 3 }, now)).toEqual({
+      title: "Tus reservas las aprueba Colo",
+      body: "Registramos la falta en tu turno del miércoles 16 a las 16:00 (van 3 seguidas). Desde ahora, tus reservas las tiene que aprobar Colo. Cuando vengas a un turno, vuelve todo a la normalidad.",
+    });
+  });
+
+  it("falta de una persona a cargo: al titular, nombrando a la persona (P-16)", () => {
+    const tomi = { ...past, forName: "tomi Pérez" };
+    expect(renderNotice("no_show_recorded", "customer", { ...tomi, count: 1 }, now)).toEqual({
+      title: "Tomi faltó a su turno",
+      body: "Registramos la falta en el turno de tomi del miércoles 16 a las 16:00. Si llega a 3 faltas seguidas, sus próximas reservas las tiene que aprobar Colo.",
+    });
+    expect(renderNotice("no_show_recorded", "customer", { ...tomi, count: 3 }, now)).toEqual({
+      title: "Las reservas de tomi las aprueba Colo",
+      body: "Registramos la falta en el turno de tomi del miércoles 16 a las 16:00 (van 3 seguidas). Desde ahora, sus reservas las tiene que aprobar Colo. Cuando venga a un turno, vuelve todo a la normalidad.",
+    });
+  });
+
+  it("reserva por aprobar, a Colo, con las faltas seguidas (RF-12)", () => {
+    expect(renderNotice("approval_requested", "barber", { ...turno, count: 3 }, now)).toEqual({
+      title: "Turno por aprobar",
+      body: "Juan (3 faltas seguidas) pidió Corte para mañana a las 11:00.",
+    });
+    expect(renderNotice("approval_requested", "barber", { ...turno, personName: "Tomi", holderName: "Juan", count: 4 }, now).body).toBe(
+      "Juan pidió Corte para Tomi (4 faltas seguidas), mañana a las 11:00.",
+    );
+  });
+
+  it("aprobada (RF-13)", () => {
+    expect(renderNotice("booking_approved", "customer", turno, now)).toEqual({
+      title: "Colo aprobó tu turno",
+      body: "Tu turno de mañana a las 11:00 quedó reservado.",
+    });
+    expect(renderNotice("booking_approved", "customer", { ...turno, forName: "Tomi" }, now).title).toBe("Colo aprobó el turno de Tomi");
+  });
+
+  it("rechazada, con y sin motivo (RF-14)", () => {
+    expect(renderNotice("booking_rejected", "customer", turno, now)).toEqual({
+      title: "Colo no pudo aceptar tu turno",
+      body: "Tu turno de mañana a las 11:00 no quedó reservado. Tocá para elegir otro horario.",
+    });
+    expect(renderNotice("booking_rejected", "customer", { ...turno, reason: "  ese día cierro temprano " }, now).body).toBe(
+      "Tu turno de mañana a las 11:00 no quedó reservado: ese día cierro temprano. Tocá para elegir otro horario.",
+    );
+    expect(renderNotice("booking_rejected", "customer", { ...turno, forName: "Tomi" }, now).title).toBe(
+      "Colo no pudo aceptar el turno de Tomi",
+    );
+  });
+
+  it("vencida sin decisión (RF-15)", () => {
+    expect(renderNotice("booking_expired", "customer", turno, now)).toEqual({
+      title: "Colo no llegó a aprobar tu turno",
+      body: "Tu turno de mañana a las 11:00 se canceló. Elegí otro horario.",
+    });
+    expect(renderNotice("booking_expired", "customer", { ...turno, forName: "Tomi" }, now).body).toBe(
+      "El turno de Tomi de mañana a las 11:00 se canceló. Elegí otro horario.",
+    );
+  });
+
+  it("si falta un dato, falla", () => {
+    expect(() => renderNotice("no_show_recorded", "customer", past, now)).toThrow("Aviso no_show_recorded sin count");
+    expect(() => renderNotice("approval_requested", "barber", turno, now)).toThrow("Aviso approval_requested sin count");
+    expect(() => renderNotice("booking_expired", "customer", {}, now)).toThrow("Aviso booking_expired sin start");
+  });
+});
