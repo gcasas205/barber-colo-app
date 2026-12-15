@@ -34,6 +34,8 @@ type Row = {
   reminder_sent_at: Date | null;
   confirmation_requested_at: Date | null;
   late_confirmed_at: Date | null;
+  marked_at: Date | null;
+  final_price_cents: number | null;
 };
 const dateOrNull = (d: Date | null) => (d ? new Date(d) : null);
 const toAppointment = (r: Row): Appointment => ({
@@ -52,13 +54,17 @@ const toAppointment = (r: Row): Appointment => ({
   reminderSentAt: dateOrNull(r.reminder_sent_at),
   confirmationRequestedAt: dateOrNull(r.confirmation_requested_at),
   lateConfirmedAt: dateOrNull(r.late_confirmed_at),
+  markedAt: dateOrNull(r.marked_at),
+  finalPriceCents: r.final_price_cents,
 });
 
 /**
  * Turnos (spec 004). `db` es la transacción que abre `src/server/appointments.ts`. Lee clientes y servicios
  * solo para mostrar (nombre del servicio, datos del cliente en la agenda) y para bloquear la fila del cliente.
  */
-export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent" | "notify" | "reachable"> & {
+export function createAppointmentsStore(
+  db: Database,
+): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent" | "notify" | "reachable" | "settle"> & {
   /** Spec 006: devuelve el id del evento (los avisos lo usan como clave, RF-23). */
   addEvent(e: AppointmentEvent): Promise<string>;
   activeIntervals(r: Interval, exclude: string | null): Promise<Interval[]>;
@@ -85,6 +91,8 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         "a.reminder_sent_at",
         "a.confirmation_requested_at",
         "a.late_confirmed_at",
+        "a.marked_at",
+        "a.final_price_cents",
       ]);
 
   return {
@@ -314,6 +322,10 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
           to_period: e.to ? range(e.to) : null,
           late: e.late,
           reason: e.reason,
+          from_service_id: e.serviceChange ? Number(e.serviceChange.fromServiceId) : null,
+          to_service_id: e.serviceChange ? Number(e.serviceChange.toServiceId) : null,
+          from_price_cents: e.serviceChange?.fromPriceCents ?? null,
+          to_price_cents: e.serviceChange?.toPriceCents ?? null,
         })
         .returning("id")
         .executeTakeFirstOrThrow();
@@ -448,6 +460,40 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
     async noticeSettings() {
       const r = await db.selectFrom("app.schedule_settings").select(["reminder_minute", "daily_summary_minute"]).executeTakeFirstOrThrow();
       return { reminderMinute: r.reminder_minute, dailySummaryMinute: r.daily_summary_minute };
+    },
+
+    // Spec 008.
+    async marksOf(customerId) {
+      if (!isUuid(customerId)) return [];
+      // Índice appointments_customer_marks_idx.
+      const rows = await db
+        .selectFrom("app.appointments")
+        .select(["status", sql<Date>`lower(period)`.as("start")])
+        .where("customer_id", "=", customerId)
+        .where("status", "in", ["attended", "no_show"])
+        .execute();
+      return rows.map((r) => ({ start: new Date(r.start), outcome: r.status as "attended" | "no_show" }));
+    },
+
+    async setMark(id, m) {
+      await db
+        .updateTable("app.appointments")
+        .set({
+          status: m.status,
+          marked_at: m.markedAt,
+          final_price_cents: m.finalPriceCents,
+          ...(m.service ? { service_id: Number(m.service.id), period: range(m.service.period), price_cents: m.service.priceCents } : {}),
+          updated_at: new Date(),
+        })
+        .where("id", "=", id)
+        .execute();
+    },
+
+    async activeOverlapping(period, exclude) {
+      let q = base().where("a.status", "in", ACTIVE).where(sql<boolean>`a.period && ${range(period)}`);
+      if (isUuid(exclude)) q = q.where("a.id", "<>", exclude);
+      const rows = await q.orderBy(sql`lower(a.period)`).execute();
+      return rows.map((r) => ({ id: r.id, start: new Date(r.start), end: new Date(r.end), customerName: r.customer_name }));
     },
 
     async setStatusIf(id, from, to) {

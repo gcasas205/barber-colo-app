@@ -68,12 +68,26 @@ se ajusta el plan antes de seguir.
     - `StatusMark` suma `rejected` ya en T2 (el tipo lo exige al compilar).
     - La baja borra la nota con `createConductStore(trx).forgetBlockNotes` dentro de `customersStore` (server);
       `demo:purge` borra los bloqueos de prueba antes que los clientes.
-- [ ] **T3. [agente] Marcar Asistió / No vino y corregir (casos de uso).** RF-1 a RF-10, RF-31
+- [x] **T3. [agente] Marcar Asistió / No vino y corregir (casos de uso).** RF-1 a RF-10, RF-31
   - Hecho cuando: `appointments/application/attendance.ts` con `markAttended`, `markNoShow` y `correctAttendance`;
     puerto `settle` (devuelve el precio base) cableado en `src/server/appointments.ts` y `notify` usado como lo dejó
     la 007 (`notifierFor(tx)`); tests en memoria de los casos 9, 10, 16, 17, 19 y 20, avisos mandados (cuenta,
     invitado, persona a cargo → titular) y `no_recipient` (sin cuenta); integración: dos marcas a la vez dejan una
     sola; `npm run check` en verde.
+  - Nota (2026-12-15): hecha. `application/attendance.ts` (tests en memoria) y `tests/integration/attendance.test.ts`
+    (caso 16, aviso solo con cuenta, caso 9 con corrección). Asumido:
+    - Puertos nuevos `marksOf`, `setMark`, `activeOverlapping` y `settle` (`settle` lo arma `src/server/appointments.ts`
+      con precio final = base). `Appointment` suma `markedAt` y `finalPriceCents` (en `FRESH_MARKS`); el evento suma
+      `serviceChange` opcional (los cuatro datos del cambio de servicio).
+    - Las faltas seguidas para el aviso se cuentan con `consecutiveNoShows` de `@/modules/conduct` (dentro de la misma
+      transacción, después de guardar la marca).
+    - `dedupeKey` del aviso de falta = `no_show_recorded:<id>:<hora de la marca o corrección>` (el puerto `addEvent`
+      no devuelve el id del evento).
+    - Corregir a la misma marca devuelve `SAME_MARK` (no cambia nada); para cambiar solo el servicio de un Asistió hay
+      que pasar por Faltó (caso raro, no está en la spec).
+    - Con el servicio cambiado también cambian la hora de fin y el precio base del turno (DA-13); la base no frena el
+      choque porque el turno ya no está activo al quedar Asistió.
+    - crapper, dryer y mutator siguen sin estar en `tools/ub/` en este entorno: no se corrieron.
 - [ ] **T4. [agente] Reservas con habilitación, aprobar, rechazar, acción Aprobar y vencimiento automático.** RF-11 a RF-17, RF-19, RF-21, RF-31, RF-32
   - Hecho cuando: `book`, `rescheduleCore`, `cancelCore` y `bookByBarber` usan `eligibilityOf` y
     `approval_min_notice_minutes`; `approval.ts` con `approveBooking` (rechaza si ya venció), `rejectBooking` y

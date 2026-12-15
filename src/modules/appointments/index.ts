@@ -11,3 +11,4 @@ export * from "./application/link";
 export * from "./application/confirmation";
 export * from "./application/clock";
 export * from "./application/notice-settings";
+export * from "./application/attendance";

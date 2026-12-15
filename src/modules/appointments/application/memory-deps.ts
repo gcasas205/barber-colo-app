@@ -16,6 +16,7 @@ const ranges: WeeklyRange[] = [1, 2, 3, 4, 5, 6].flatMap((d) => [
 ]);
 export const services: ServiceInfo[] = [
   { id: "1", name: "Corte", durationMinutes: 30, priceCents: 1_800_000, active: true },
+  { id: "2", name: "Completo", durationMinutes: 30, priceCents: 2_000_000, active: true },
   { id: "3", name: "Claritos", durationMinutes: 120, priceCents: 7_000_000, active: true },
   { id: "9", name: "Viejo", durationMinutes: 30, priceCents: 100, active: false },
 ];
@@ -177,6 +178,24 @@ export function memory() {
         reachable: async (ids) => new Set(ids.filter((id) => state.reachable.has(id))),
         lastTickAt: async () => state.lastTick,
         touchTick: async (when) => void (state.lastTick = when),
+        // Spec 008.
+        marksOf: async (c) =>
+          state.appts
+            .filter((a) => a.customerId === c && (a.status === "attended" || a.status === "no_show"))
+            .map((a) => ({ start: a.start, outcome: a.status as "attended" | "no_show" })),
+        setMark: async (id, mk) => {
+          const a = state.appts.find((x) => x.id === id)!;
+          Object.assign(a, { status: mk.status, markedAt: mk.markedAt, finalPriceCents: mk.finalPriceCents });
+          if (mk.service) {
+            const s = services.find((x) => x.id === mk.service!.id)!;
+            Object.assign(a, { serviceId: s.id, serviceName: s.name, ...mk.service.period, priceCents: mk.service.priceCents });
+          }
+        },
+        activeOverlapping: async (period, exclude) =>
+          state.appts
+            .filter((a) => a.id !== exclude && active(a) && overlaps(a, period))
+            .map((a) => ({ id: a.id, start: a.start, end: a.end, customerName: a.customerName })),
+        settle: async (q) => ({ finalPriceCents: q.basePriceCents }),
         notify: async (input, when) => {
           if (state.notices.some((n) => n.dedupeKey === input.dedupeKey)) return "duplicate";
           state.notices.push({ ...input, at: when });

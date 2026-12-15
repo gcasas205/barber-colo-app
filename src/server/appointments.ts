@@ -62,6 +62,8 @@ export function appointmentsDeps(db: Database = database(), opts: { notifier?: (
             ]);
             return { ranges, config: settings.config, occupations: [...blocked, ...taken] };
           },
+          // Spec 008 (S-3): el lugar de los descuentos. Sin la 009, el precio final es el base.
+          settle: async (q) => ({ finalPriceCents: q.basePriceCents }),
           service: async (id) => {
             const s = (await services.listAll()).find((x) => x.id === id);
             return s ? { id: s.id, name: s.name, durationMinutes: s.durationMinutes, priceCents: s.priceCents, active: s.active } : null;

@@ -2,7 +2,8 @@ import type { Interval, ScheduleConfig, WeeklyRange } from "@/modules/schedule";
 import type { LocalDate } from "@/shared/kernel";
 import type { Notifier } from "@/modules/notifications";
 import type { NoticeSettings } from "../domain/deadlines";
-import type { ActiveStatus, AppointmentStatus } from "../domain/policy";
+import type { Mark } from "@/modules/conduct";
+import type { ActiveStatus, AppointmentStatus, MarkStatus } from "../domain/policy";
 
 export type Appointment = {
   id: string;
@@ -24,10 +25,20 @@ export type Appointment = {
   reminderSentAt: Date | null;
   confirmationRequestedAt: Date | null;
   lateConfirmedAt: Date | null;
+  /** Spec 008: hora de la primera marca (Asistió o Faltó, DA-4) y precio final si Asistió (RNF-08). */
+  markedAt: Date | null;
+  finalPriceCents: number | null;
 };
 
-/** Spec 007: un turno recién reservado o cargado (sin recordatorio, pedido ni respuesta tarde). */
-export const FRESH_MARKS = (bookedAt: Date) => ({ slotSetAt: bookedAt, reminderSentAt: null, confirmationRequestedAt: null, lateConfirmedAt: null });
+/** Spec 007: un turno recién reservado o cargado (sin recordatorio, pedido ni respuesta tarde; 008: sin marca). */
+export const FRESH_MARKS = (bookedAt: Date) => ({
+  slotSetAt: bookedAt,
+  reminderSentAt: null,
+  confirmationRequestedAt: null,
+  lateConfirmedAt: null,
+  markedAt: null,
+  finalPriceCents: null,
+});
 
 /** Lo último que hizo Colo con un turno del cliente y el cliente todavía no vio (RF-20). */
 export type BarberNotice = {
@@ -87,7 +98,11 @@ export type AppointmentEvent = {
   to: Interval | null;
   late: boolean;
   reason: string | null;
+  /** Spec 008 (P-17, RF-3): cambio de servicio al marcar Asistió. */
+  serviceChange?: ServiceChange | null;
 };
+
+export type ServiceChange = { fromServiceId: string; toServiceId: string; fromPriceCents: number; toPriceCents: number };
 
 /** RF-1 de la 007 (RNF-13): cada paso del proceso de confirmación queda en el historial. */
 export type AppointmentEventKind =
@@ -100,7 +115,13 @@ export type AppointmentEventKind =
   | "expired"
   | "late_confirmation"
   | "kept"
-  | "released";
+  | "released"
+  // Spec 008 (RF-10).
+  | "approved"
+  | "rejected"
+  | "attended"
+  | "no_show"
+  | "attendance_corrected";
 
 /** Lo que necesita Turnos de Agenda para recalcular los horarios libres en el servidor (RF-9). */
 export type SlotContext = { ranges: WeeklyRange[]; config: ScheduleConfig; occupations: Interval[] };
@@ -198,6 +219,19 @@ export interface AppointmentsTx {
   /** RF-29. */
   lastTickAt(): Promise<Date | null>;
   touchTick(at: Date): Promise<void>;
+
+  // Spec 008 (plan §4.1).
+  /** Las marcas del cliente (Asistió y Faltó, por inicio) para contar las faltas seguidas (RF-6). */
+  marksOf(customerId: string): Promise<Mark[]>;
+  /** RF-2, RF-3, RF-5, RF-8: guarda la marca y, si cambió el servicio, el servicio, el período y el precio base. */
+  setMark(
+    id: string,
+    m: { status: MarkStatus; markedAt: Date; finalPriceCents: number | null; service?: { id: string; period: Interval; priceCents: number } },
+  ): Promise<void>;
+  /** RF-4: los turnos activos (con su cliente) que se superponen con `period`, sin `exclude`. */
+  activeOverlapping(period: Interval, exclude: string): Promise<{ id: string; start: Date; end: Date; customerName: string }[]>;
+  /** El lugar de los descuentos (S-3): en la 008 devuelve el precio base; la 009 lo reemplaza. */
+  settle(q: { customerId: string; serviceId: string; basePriceCents: number; date: LocalDate }): Promise<{ finalPriceCents: number }>;
 }
 
 /** Avisos de día fijo (RF-5, RF-24). */
