@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, Sparkles, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, formatDayLong, formatDayShort, type LocalDate } from "@/shared/kernel";
 import { BrandLoader } from "@/ui/brand/BrandLoader";
@@ -14,6 +14,8 @@ export type AgendaData = {
   turnos: AgendaTurno[];
   blocks: AgendaBlock[];
   newElsewhere: { date: LocalDate; count: number }[];
+  /** Spec 007, RF-29. */
+  tickStale: boolean;
 };
 
 const ARROW =
@@ -32,12 +34,15 @@ export function AgendaScreen({
   today,
   renderedAt,
   services,
+  releaseId = null,
 }: {
   initial: AgendaData;
   today: LocalDate;
   renderedAt: number;
   /** Spec 005: lo que Colo puede cargar a mano. */
   services: LoadService[];
+  /** Spec 007, RF-33: "Liberar" desde la notificación abre la confirmación de ese turno (nunca libera sola). */
+  releaseId?: string | null;
 }) {
   const cache = useRef(new Map<LocalDate, AgendaData>([[initial.day, initial]]));
   const loading = useRef(new Map<LocalDate, Promise<AgendaData | null>>());
@@ -118,6 +123,11 @@ export function AgendaScreen({
   const shown = pendingDay ?? day;
   return (
     <>
+      {data.tickStale ? (
+        <p role="status" className="inline-flex items-start gap-2 rounded-[var(--radius-control)] bg-espera-fondo px-4 py-3 font-bold shadow-[inset_0_0_0_2px_var(--espera)]">
+          <TriangleAlert aria-hidden size={20} strokeWidth={2.5} className="mt-0.5 shrink-0" /> Los avisos automáticos están detenidos.
+        </p>
+      ) : null}
       <div className="flex items-center gap-3">
         <button type="button" className={ARROW} aria-label="Día anterior" onClick={() => go(addDays(shown, -1))}>
           <ChevronLeft aria-hidden size={24} strokeWidth={2.5} />
@@ -165,7 +175,7 @@ export function AgendaScreen({
           <BrandLoader label="Buscando turnos…" />
         </div>
       ) : (
-        <AgendaDay key={day} day={day} turnos={data.turnos} blocks={data.blocks} onChanged={refresh} />
+        <AgendaDay key={day} day={day} turnos={data.turnos} blocks={data.blocks} onChanged={refresh} releaseId={releaseId} />
       )}
     </>
   );

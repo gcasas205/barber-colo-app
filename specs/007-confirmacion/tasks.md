@@ -130,11 +130,20 @@ mutator sin sobrevivientes) en los archivos tocados de `src/modules`.
     actualiza con eso y `revalidatePath` (sin `router.refresh()`, MEMORY). Errores nuevos: `TOO_EARLY`, `CHANGED`.
     Capturas: se sacan en el e2e de la T8 (una corrida para todo, pedido de ahorrar tokens).
 
-- [ ] **T7. [agente] Pantallas de Colo: agenda y Ajustes → Avisos.** RF-6, RF-10, RF-17 a RF-20, RF-26, RF-29, RF-33
+- [x] **T7. [agente] Pantallas de Colo: agenda y Ajustes → Avisos.** RF-6, RF-10, RF-17 a RF-20, RF-26, RF-29, RF-33
   - Hecho cuando: tests de componentes (chips de estado con `released` en `StatusMark`, Mantener/Liberar solo
     antes del inicio, `?liberar=<id>` abre la confirmación sin liberar al cargar, botones de WhatsApp según
     `nudge` y la marca "Sin avisos" de la 006, franja de reloj detenido, sección Avisos con validación) y de
     `saveNoticeSettings` (auditoría `avisos`); capturas en 360 px.
+  - Hecha (2026-12-15). Asumido: `getNoticeSettings`/`saveNoticeSettings` viven en Turnos
+    (`application/notice-settings.ts`, con su doble) y `src/server/settings.ts` arma `noticeSettingsDeps` (bloquea
+    la fila de `schedule_settings` y anota el área `avisos`; sin cambios no anota). En la agenda: el estado usa
+    `StatusMark` (Reservado, Confirmado, Sin confirmar); "Mantener" (esmalte) y "Liberar" (secundario, pide
+    confirmación con "Sí, liberar" en rojo); `?liberar=<id>` abre esa confirmación y la lleva a la vista. Los botones
+    de WhatsApp reusan el panel de "Enviar por WhatsApp" de la 005 (dos toques por Safari). Sin el dato "Recibe
+    avisos" (si falla la consulta de la 006) no se ofrece el WhatsApp. Franja ámbar "Los avisos automáticos están
+    detenidos" arriba de la agenda. En Ajustes, la sección Avisos dice que el pedido sale siempre 1 h antes.
+    Capturas: en la T8.
 
 - [ ] **T8. [agente] e2e local y validación.** Criterios de finalización
   - Hecho cuando: `tests/e2e/confirmacion.py` en verde en local (recordatorio, pedido, confirmar en la app;

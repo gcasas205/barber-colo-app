@@ -1,16 +1,19 @@
 "use client";
 
-import { Bell, BellOff, CalendarCheck2, Clock3, Megaphone, MessageCircle, PenLine, Sparkles } from "lucide-react";
-import { useId, useState, useTransition } from "react";
+import { Bell, BellOff, Megaphone, MessageCircle, PenLine, Sparkles } from "lucide-react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import type { ActiveStatus } from "@/modules/appointments";
 import { formatArPhone } from "@/modules/customers";
 import { formatDayLong, formatMinute, formatPesos, localDateOf, minuteOfDayOf, type LocalDate } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
+import { StatusMark } from "@/ui/StatusMark";
 import { cx } from "@/ui/cx";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { whatsappHref } from "../_reservar/whatsapp";
 import { cancelTurnoAction, freeStartsAction, moveTurnoAction, type AgendaResult } from "./agenda-actions";
+import { keepTurnoAction, nudgeTurnoAction, releaseTurnoAction } from "./confirm-actions";
 import { shareTurnoAction } from "./manual-actions";
 import type { ShareResult } from "./manual-types";
 import { SharePanel } from "./SharePanel";
@@ -20,7 +23,7 @@ export type AgendaTurno = {
   serviceName: string;
   start: number;
   end: number;
-  status: "reserved" | "confirmed";
+  status: ActiveStatus;
   priceCents: number;
   /** `holderName`: spec 004b, la persona es a cargo de ese titular (y `phone` es el del titular). */
   customer: { name: string; nickname: string | null; phone: string | null; isGuest: boolean; holderName: string | null };
@@ -29,6 +32,10 @@ export type AgendaTurno = {
   origin: "customer" | "barber";
   /** Spec 006, RF-36: el cliente recibe los avisos en el celular (sin el dato, no se marca). */
   reachable?: boolean;
+  /** Spec 007: SinConfirmar que no empezó: Colo puede Mantener o Liberar (RF-17 a RF-19). */
+  canDecide: boolean;
+  /** Spec 007: botón de WhatsApp para un cliente sin avisos (RF-6, RF-10). */
+  nudge: "reminder" | "confirm" | null;
 };
 export type AgendaBlock = { start: number; end: number; notice: string | null; allDay: boolean };
 
@@ -40,10 +47,13 @@ export function AgendaDay({
   turnos,
   blocks,
   onChanged,
+  releaseId = null,
 }: {
   day: LocalDate;
   turnos: AgendaTurno[];
   blocks: AgendaBlock[];
+  /** Spec 007, RF-33: el turno cuya liberación se pide confirmar. */
+  releaseId?: string | null;
   /** Después de cancelar o mover (con el día destino, si es otro). */
   onChanged: (otherDay?: LocalDate) => void;
 }) {
@@ -66,7 +76,7 @@ export function AgendaDay({
         <ul className="flex flex-col gap-3" aria-label="Turnos del día">
           {turnos.map((t) => (
             <li key={t.id}>
-              <TurnoItem t={t} day={day} onChanged={onChanged} />
+              <TurnoItem t={t} day={day} onChanged={onChanged} askRelease={t.id === releaseId} />
             </li>
           ))}
         </ul>
@@ -76,7 +86,17 @@ export function AgendaDay({
 }
 
 /** Un turno de la agenda. También lo muestra "Cargar turno" cuando el cliente ya tiene uno (spec 005, RF-7). */
-export function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDate; onChanged: (otherDay?: LocalDate) => void }) {
+export function TurnoItem({
+  t,
+  day,
+  onChanged,
+  askRelease = false,
+}: {
+  t: AgendaTurno;
+  day: LocalDate;
+  onChanged: (otherDay?: LocalDate) => void;
+  askRelease?: boolean;
+}) {
   const [mode, setMode] = useState<"idle" | "cancel" | "move">("idle");
   const who = t.customer.nickname ? `${t.customer.name} (${t.customer.nickname})` : t.customer.name;
   const holder = t.customer.holderName?.replace(/ \(demo\)$/, "") ?? null;
@@ -109,17 +129,7 @@ export function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDat
           <p className="text-[15px] text-tinta-suave">
             {t.serviceName} · <span className="cifra">{formatPesos(t.priceCents)}</span>
           </p>
-          <p className="inline-flex items-center gap-1.5 text-[15px] font-bold">
-            {t.status === "confirmed" ? (
-              <>
-                <CalendarCheck2 aria-hidden size={16} strokeWidth={2.5} /> Confirmado
-              </>
-            ) : (
-              <>
-                <Clock3 aria-hidden size={16} strokeWidth={2.5} /> Reservado
-              </>
-            )}
-          </p>
+          <StatusMark status={t.status === "reserved" ? "booked" : t.status} className="self-start" />
           {t.reachable === undefined ? null : (
             <p className="inline-flex items-center gap-1.5 text-[15px] font-bold text-tinta-suave">
               {t.reachable ? (
@@ -146,8 +156,10 @@ export function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDat
           ) : null}
         </div>
       </div>
+      {t.canDecide ? <Decide t={t} askRelease={askRelease} onChanged={onChanged} /> : null}
       {mode === "idle" ? (
         <>
+          {t.nudge ? <ShareAgain id={t.id} label={t.nudge === "confirm" ? "Pedir confirmación por WhatsApp" : "Recordar por WhatsApp"} load={nudgeTurnoAction} /> : null}
           <div className="flex flex-wrap gap-2">
             <Button variant="secundario" onClick={() => setMode("move")}>
               Mover
@@ -156,7 +168,7 @@ export function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDat
               Cancelar
             </Button>
           </div>
-          {t.origin === "barber" ? <ShareAgain id={t.id} /> : null}
+          {t.origin === "barber" ? <ShareAgain id={t.id} label="Enviar por WhatsApp" load={shareTurnoAction} /> : null}
         </>
       ) : (
         <ChangeForm t={t} day={day} mode={mode} onClose={() => setMode("idle")} onChanged={onChanged} />
@@ -170,7 +182,7 @@ export function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDat
  * mensaje se pide al tocar y se muestra antes de abrir WhatsApp: abrirlo después de esperar al servidor lo
  * frenan los navegadores (Safari) como ventana emergente.
  */
-function ShareAgain({ id }: { id: string }) {
+function ShareAgain({ id, label, load }: { id: string; label: string; load: (id: string) => Promise<ShareResult> }) {
   const [result, setResult] = useState<ShareResult | null>(null);
   const [pending, run] = useTransition();
   if (result?.ok) {
@@ -186,9 +198,69 @@ function ShareAgain({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-2">
       {result ? <FormAlert title="No se pudo armar el mensaje">{result.error}</FormAlert> : null}
-      <Button variant="secundario" className="self-start" disabled={pending} onClick={() => run(async () => setResult(await shareTurnoAction(id)))}>
-        <MessageCircle aria-hidden size={20} strokeWidth={2.5} /> {pending ? "Armando el mensaje…" : "Enviar por WhatsApp"}
+      <Button variant="secundario" className="self-start" disabled={pending} onClick={() => run(async () => setResult(await load(id)))}>
+        <MessageCircle aria-hidden size={20} strokeWidth={2.5} /> {pending ? "Armando el mensaje…" : label}
       </Button>
+    </div>
+  );
+}
+
+/**
+ * Spec 007, RF-17 a RF-19 y RF-33: Mantener (un toque) o Liberar (pide confirmación en pantalla). Desde la
+ * notificación, `askRelease` abre esa confirmación: nunca libera sola.
+ */
+function Decide({ t, askRelease, onChanged }: { t: AgendaTurno; askRelease: boolean; onChanged: () => void }) {
+  const [confirming, setConfirming] = useState(askRelease);
+  // Next reusa la pantalla: otro pedido de liberar desde una notificación la vuelve a abrir.
+  const [asked, setAsked] = useState(askRelease);
+  if (askRelease !== asked) {
+    setAsked(askRelease);
+    if (askRelease) setConfirming(true);
+  }
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (askRelease) ref.current?.scrollIntoView({ block: "center" });
+  }, [askRelease]);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, run] = useTransition();
+  const act = (action: (id: string) => Promise<AgendaResult>) =>
+    run(async () => {
+      setError(null);
+      const r = await action(t.id);
+      if (r.ok) onChanged();
+      else setError(r.error);
+    });
+
+  return (
+    <div ref={ref} className="flex flex-col gap-3 border-t-2 border-linea pt-3">
+      {error ? <FormAlert title="No se pudo">{error}</FormAlert> : null}
+      {confirming ? (
+        <div role="alert" className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-alerta-fondo p-4 shadow-[inset_0_0_0_2px_var(--alerta)]">
+          <p className="font-bold">
+            ¿Liberás el horario de las {hour(t.start)}? Le avisamos a {t.customer.name.replace(/ \(demo\)$/, "").split(" ")[0]} que no se confirmó.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="principal" disabled={pending} onClick={() => act(releaseTurnoAction)}>
+              {pending ? "Liberando…" : "Sí, liberar"}
+            </Button>
+            <Button variant="secundario" disabled={pending} onClick={() => setConfirming(false)}>
+              Volver
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="font-bold">No confirmó. ¿Lo mantenés o liberás el horario?</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="esmalte" disabled={pending} onClick={() => act(keepTurnoAction)}>
+              {pending ? "Guardando…" : "Mantener"}
+            </Button>
+            <Button variant="secundario" disabled={pending} onClick={() => setConfirming(true)}>
+              Liberar
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

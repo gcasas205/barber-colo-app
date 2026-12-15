@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { saveNoticeSettings } from "@/modules/appointments";
 import { normalizeArPhone } from "@/modules/customers";
 import type { Actor } from "@/modules/identity";
 import { deactivateService, moveServiceOrder, reactivateService, saveService } from "@/modules/pricing";
@@ -17,7 +18,7 @@ import {
   type AffectedAppointment,
 } from "@/modules/schedule";
 import { getActor } from "@/server/auth/actor";
-import { scheduleAdminDeps, serviceAdminDeps } from "@/server/settings";
+import { noticeSettingsDeps, scheduleAdminDeps, serviceAdminDeps } from "@/server/settings";
 import { formatDayLong, formatMinute, localDateOf, minuteOfDayOf, parseLocalDate, type IsoWeekday } from "@/shared/kernel";
 import { settingsError, WEEKDAY_NAMES } from "./messages";
 
@@ -201,4 +202,15 @@ export async function reactivateServiceAction(id: unknown): Promise<SaveResult> 
   if (result.ok) return saved();
   if (result.error === "NOT_ALLOWED" || result.error === "NOT_FOUND") return invalid();
   return failed({ form: result.error.map(settingsError).join(" ") });
+}
+
+/** Spec 007, RF-26: hora del recordatorio del día anterior y del resumen del día. */
+export async function saveNoticeAction(input: unknown): Promise<SaveResult> {
+  const actor = await barber();
+  const parsed = z.object({ reminderMinute: z.number().int(), dailySummaryMinute: z.number().int() }).safeParse(input);
+  if (!parsed.success) return invalid();
+  const r = await saveNoticeSettings(noticeSettingsDeps(), actor, parsed.data);
+  if (r.ok) return saved();
+  if (r.error === "NOT_ALLOWED") redirect("/");
+  return failed(Object.fromEntries(Object.entries(r.error).map(([k, code]) => [k, settingsError(code)])));
 }

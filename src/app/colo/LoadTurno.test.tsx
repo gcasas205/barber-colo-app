@@ -6,7 +6,8 @@ import type { CustomerOption } from "./manual-types";
 
 // Las acciones del servidor no se usan al dibujar (y no se pueden importar fuera del servidor).
 vi.mock("./agenda-actions", () => ({}));
-vi.mock("./manual-actions", () => ({}));
+vi.mock("./manual-actions", () => ({ shareTurnoAction: vi.fn() }));
+vi.mock("./confirm-actions", () => ({}));
 const { LoadTurnoView, emptyLoad, kindLabel } = await import("./LoadTurno");
 const { TurnoItem } = await import("./AgendaDay");
 const { SharePanel } = await import("./SharePanel");
@@ -131,7 +132,7 @@ describe("Cargar turno: resumen y resultado (RF-5, RF-7, RF-8)", () => {
   it("RF-7 (caso 11): si ya tiene un turno, lo muestra con Mover y Cancelar y no sigue", () => {
     const upcoming: AgendaTurno = {
       id: "a1", serviceName: "Corte", start: at("10:00"), end: at("10:30"), status: "reserved", priceCents: 1_800_000,
-      customer: { name: "Juan Pérez", nickname: null, phone: "+5491122334455", isGuest: true, holderName: null }, isNew: false, origin: "barber",
+      customer: { name: "Juan Pérez", nickname: null, phone: "+5491122334455", isGuest: true, holderName: null }, isNew: false, origin: "barber", canDecide: false, nudge: null,
     };
     const html = render({ customer: juan, serviceId: "1", upcoming });
     expect(html).toContain("Juan Pérez ya tiene un turno");
@@ -175,7 +176,7 @@ describe("el mensaje para mandar (RF-8 a RF-10)", () => {
 describe("tarjeta del turno en la agenda (RF-9, plan §5)", () => {
   const base: AgendaTurno = {
     id: "a1", serviceName: "Corte", start: at("16:00"), end: at("16:30"), status: "reserved", priceCents: 1_800_000,
-    customer: { name: "Juan Pérez", nickname: null, phone: "+5491122334455", isGuest: true, holderName: null }, isNew: false, origin: "barber",
+    customer: { name: "Juan Pérez", nickname: null, phone: "+5491122334455", isGuest: true, holderName: null }, isNew: false, origin: "barber", canDecide: false, nudge: null,
   };
 
   it("lo que cargó Colo dice \"Cargado por Colo\" y ofrece volver a mandar el mensaje", () => {

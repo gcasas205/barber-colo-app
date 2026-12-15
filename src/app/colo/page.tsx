@@ -25,7 +25,9 @@ export default async function AgendaPage({ searchParams }: PageProps<"/colo">) {
 
   const now = new Date();
   const today = localDateOf(now);
-  const asked = (await searchParams).dia;
+  const params = await searchParams;
+  const asked = params.dia;
+  const releaseId = typeof params.liberar === "string" ? params.liberar : null;
   const day = (typeof asked === "string" && parseLocalDate(asked)) || today;
   const [data, services] = await Promise.all([agendaData(actor, day, now), queries().listServices()]);
   if (!data) return <NoAccess actor={actor} />;
@@ -36,6 +38,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/colo">) {
         initial={data}
         today={today}
         renderedAt={now.getTime()}
+        releaseId={releaseId}
         services={services.map((s) => ({ id: s.id, name: s.name, durationMinutes: s.durationMinutes, priceCents: s.priceCents }))}
       />
       <AvisosCard publicKey={pushPublicKey()} audience="barber" dismissible />
