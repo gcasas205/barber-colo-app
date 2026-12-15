@@ -37,6 +37,17 @@ type Row = {
   marked_at: Date | null;
   final_price_cents: number | null;
 };
+type HistoryEventRow = {
+  at: string;
+  kind: AppointmentEvent["kind"];
+  actor: AppointmentEvent["actor"];
+  late: boolean;
+  reason: string | null;
+  from_service: string | null;
+  to_service: string | null;
+  from_price: number | null;
+  to_price: number | null;
+};
 const dateOrNull = (d: Date | null) => (d ? new Date(d) : null);
 const toAppointment = (r: Row): Appointment => ({
   id: r.id,
@@ -494,6 +505,51 @@ export function createAppointmentsStore(
       if (isUuid(exclude)) q = q.where("a.id", "<>", exclude);
       const rows = await q.orderBy(sql`lower(a.period)`).execute();
       return rows.map((r) => ({ id: r.id, start: new Date(r.start), end: new Date(r.end), customerName: r.customer_name }));
+    },
+
+    async customerHistory(customerId, limit) {
+      if (!isUuid(customerId)) return [];
+      const rows = await base()
+        .select((eb) => [
+          eb
+            .selectFrom("app.appointment_events as e")
+            .leftJoin("app.services as fs", "fs.id", "e.from_service_id")
+            .leftJoin("app.services as ts", "ts.id", "e.to_service_id")
+            .select(
+              sql<HistoryEventRow[]>`coalesce(json_agg(json_build_object('at', e.at, 'kind', e.kind, 'actor', e.actor, 'late', e.late,
+                'reason', e.reason, 'from_service', fs.name, 'to_service', ts.name, 'from_price', e.from_price_cents,
+                'to_price', e.to_price_cents) order by e.at, e.id), '[]'::json)`.as("events"),
+            )
+            .whereRef("e.appointment_id", "=", "a.id")
+            .as("events"),
+        ])
+        .where("a.customer_id", "=", customerId)
+        .orderBy(sql`lower(a.period)`, "desc")
+        .limit(limit)
+        .execute();
+      return rows.map((r) => {
+        const a = toAppointment(r as Row);
+        return {
+          id: a.id,
+          start: a.start,
+          end: a.end,
+          serviceName: a.serviceName,
+          priceCents: a.priceCents,
+          finalPriceCents: a.finalPriceCents,
+          status: a.status,
+          events: (r.events ?? []).map((e) => ({
+            at: new Date(e.at),
+            kind: e.kind,
+            actor: e.actor,
+            late: e.late,
+            reason: e.reason,
+            serviceChange:
+              e.from_service !== null && e.to_service !== null && e.from_price !== null && e.to_price !== null
+                ? { fromServiceName: e.from_service, toServiceName: e.to_service, fromPriceCents: e.from_price, toPriceCents: e.to_price }
+                : null,
+          })),
+        };
+      });
     },
 
     async bookingNotice() {

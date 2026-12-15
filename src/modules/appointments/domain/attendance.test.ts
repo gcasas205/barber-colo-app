@@ -10,6 +10,7 @@ import {
   overlapping,
   statusOnApproval,
   unmarkedByDay,
+  historyCounts,
 } from "./attendance";
 import type { AppointmentStatus } from "./policy";
 
@@ -230,5 +231,21 @@ describe("overlapping (RF-4, caso 10)", () => {
       "dentro",
     ]);
     expect(overlapping({ start: at("10:01"), end: at("10:15") }, others).map((o) => o.id)).toEqual(["fuera"]);
+  });
+});
+
+describe("historyCounts (RF-27)", () => {
+  it("cuenta asistencias, faltas, cancelaciones tarde y reprogramaciones tarde del cliente", () => {
+    const ev = (kind: string, actor: string, late: boolean) => ({ kind, actor, late });
+    expect(
+      historyCounts([
+        { status: "attended", events: [ev("rescheduled", "customer", true), ev("attended", "barber", false)] },
+        { status: "attended", events: [ev("rescheduled", "customer", false)] },
+        { status: "no_show", events: [ev("rescheduled", "barber", true)] },
+        { status: "cancelled_late", events: [ev("cancelled", "customer", true)] },
+        { status: "cancelled", events: [] },
+      ]),
+    ).toEqual({ attended: 2, noShows: 1, lateCancels: 1, lateReschedules: 1 });
+    expect(historyCounts([])).toEqual({ attended: 0, noShows: 0, lateCancels: 0, lateReschedules: 0 });
   });
 });

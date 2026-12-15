@@ -115,3 +115,14 @@ export function overlapping<T extends Period>(period: Period, others: readonly T
     .filter((o) => o.start < period.end && period.start < o.end)
     .sort((a, b) => a.start.getTime() - b.start.getTime());
 }
+
+/** RF-27: cifras de la ficha del cliente a partir de sus turnos y eventos. */
+export function historyCounts(
+  items: readonly { status: AppointmentStatus; events: readonly { kind: string; actor: string; late: boolean }[] }[],
+): { attended: number; noShows: number; lateCancels: number; lateReschedules: number } {
+  const count = (s: AppointmentStatus) => items.filter((i) => i.status === s).length;
+  const lateReschedules = items
+    .flatMap((i) => i.events)
+    .filter((e) => e.kind === "rescheduled" && e.actor === "customer" && e.late).length;
+  return { attended: count("attended"), noShows: count("no_show"), lateCancels: count("cancelled_late"), lateReschedules };
+}

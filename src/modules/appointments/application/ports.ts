@@ -240,9 +240,32 @@ export interface AppointmentsTx {
   pendingApprovalCandidates(now: Date, limit: number): Promise<string[]>;
   /** `for update skip locked`: null si no existe o si otra corrida del reloj lo tiene. */
   lockPendingApproval(id: string): Promise<Appointment | null>;
+  /** RF-27: los turnos del cliente con sus eventos, del más nuevo al más viejo (hasta `limit`). */
+  customerHistory(customerId: string, limit: number): Promise<HistoryItem[]>;
 }
 
 export type BookingNotice = { minNoticeMinutes: number; approvalMinNoticeMinutes: number };
+
+/** Spec 008, RF-27: un turno de la ficha con su historial (quién hizo cada cambio y cuándo). */
+export type HistoryItem = {
+  id: string;
+  start: Date;
+  end: Date;
+  serviceName: string;
+  priceCents: number;
+  finalPriceCents: number | null;
+  status: AppointmentStatus;
+  events: HistoryEvent[];
+};
+export type HistoryEvent = {
+  at: Date;
+  kind: AppointmentEventKind;
+  actor: AppointmentEvent["actor"];
+  late: boolean;
+  reason: string | null;
+  /** P-17: "Corte $ 18.000 → Completo $ 20.000". */
+  serviceChange: { fromServiceName: string; toServiceName: string; fromPriceCents: number; toPriceCents: number } | null;
+};
 
 /** Avisos de día fijo (RF-5, RF-24). */
 export type DailyJob = "daily_summary" | "unreachable_tomorrow";

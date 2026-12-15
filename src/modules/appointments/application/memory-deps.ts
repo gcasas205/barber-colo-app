@@ -201,6 +201,23 @@ export function memory() {
             .filter((a) => a.id !== exclude && active(a) && overlaps(a, period))
             .map((a) => ({ id: a.id, start: a.start, end: a.end, customerName: a.customerName })),
         settle: async (q) => ({ finalPriceCents: q.basePriceCents }),
+        customerHistory: async (c, limit) =>
+          state.appts
+            .filter((a) => a.customerId === c)
+            .sort((a, b) => b.start.getTime() - a.start.getTime())
+            .slice(0, limit)
+            .map((a) => ({
+              id: a.id,
+              start: a.start,
+              end: a.end,
+              serviceName: a.serviceName,
+              priceCents: a.priceCents,
+              finalPriceCents: a.finalPriceCents,
+              status: a.status,
+              events: state.events
+                .filter((e) => e.appointmentId === a.id)
+                .map((e) => ({ at: e.at, kind: e.kind, actor: e.actor, late: e.late, reason: e.reason, serviceChange: null })),
+            })),
         eligibilityOf: async (c) => {
           const person = state.customers.get(c);
           const holder = [...state.customers].find(([, h]) => person?.holderName && h.name === person.holderName && h.account === person.account)?.[0];

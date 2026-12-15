@@ -112,11 +112,20 @@ se ajusta el plan antes de seguir.
     - `dedupeKey` de `approval_requested` = `approval_requested:<id>:<slotSetAt>` (reprogramar no vuelve a pedir:
       el `notify` se hace solo al reservar).
     - Aprobar desde la notificación con error (vencida, ya decidida) abre `/colo?dia=<día del turno>`.
-- [ ] **T5. [agente] Conducta: bloquear y desbloquear, y ficha del cliente (casos de uso).** RF-18 a RF-20, RF-27, RF-31
+- [x] **T5. [agente] Conducta: bloquear y desbloquear, y ficha del cliente (casos de uso).** RF-18 a RF-20, RF-27, RF-31
   - Hecho cuando: `conduct/application/blocks.ts`, `conduct/infrastructure/conduct-store.ts` y
     `src/server/customer-file.ts` (`getCustomerFile`); tests en memoria de los casos 12, 13 y 14 y de los conteos de la
     ficha (asistencias, faltas, cancelaciones y reprogramaciones tarde, faltas seguidas); integración del bloqueo con
     titular y persona a cargo; `tests/architecture.test.ts` en verde con el módulo nuevo.
+  - Nota (2026-12-15): hecha. `conduct/application/{ports,blocks,memory-store}.ts`, `conduct-store.ts` completo,
+    `src/server/conduct.ts` (`conductDeps`), `appointments/application/history.ts` (`getCustomerHistory`, con
+    `historyCounts` puro en `attendance.ts`) y `src/server/customer-file.ts`; integración en
+    `tests/integration/conduct.test.ts`. Asumido:
+    - `blockCustomer` no devuelve el turno futuro (Conducta no lee Turnos): la ficha trae `upcoming` y la pantalla lo
+      muestra después de bloquear (RF-20). Errores: `ALREADY_BLOCKED`, `NOT_BLOCKED`, `NOTE_LENGTH`, `NOT_FOUND`.
+    - La ficha se arma con lecturas en orden, no en una sola transacción (solo lee; el pool tiene una conexión).
+    - El historial trae hasta 200 turnos. Caso 13: las faltas siguen porque la vinculación de la 005 mueve los
+      turnos a la cuenta (test en memoria).
 - [ ] **T6. [agente] Agenda: pestañas con número, tarjetas, chips y aviso de días sin marcar (solo lectura).** RF-22, RF-23, RF-26, RF-28
   - Hecho cuando: `getDayAgenda` devuelve todos los turnos del día con su pestaña y números; `/colo` muestra las tres
     pestañas accesibles (`tablist`, flechas del teclado), tarjetas con `StatusMark` (suma `rejected`) y enlace a la
