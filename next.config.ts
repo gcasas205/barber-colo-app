@@ -46,6 +46,16 @@ const nextConfig: NextConfig = {
       { source: STATIC_PAGES, headers: [{ key: "Content-Security-Policy", value: csp }] },
       // Spec 005, RNF-1: va después de las comunes; con la misma clave, manda la última (Referrer-Policy).
       { source: LINK_PAGE, headers: [...LINK_PAGE_HEADERS] },
+      // Spec 006: el service worker siempre fresco (guía de PWA de Next) y con su propia CSP (no pasa por el proxy).
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'" },
+        ],
+      },
     ];
   },
 };

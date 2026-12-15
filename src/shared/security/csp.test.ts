@@ -24,6 +24,10 @@ describe("CSP de las pantallas con sesión (RNF-4)", () => {
     expect(csp).not.toMatch(/https?:|\*/);
   });
 
+  it("spec 006: el service worker solo puede salir del propio sitio (worker-src)", () => {
+    expect(directive(csp, "worker-src")).toBe("worker-src 'self'");
+  });
+
   it("solo en desarrollo permite eval (lo necesita la recarga en caliente)", () => {
     expect(sessionCsp("n", true)).toContain("'unsafe-eval'");
     expect(csp).not.toContain("unsafe-eval");
@@ -48,7 +52,9 @@ describe("orden y forma de las directivas (ub-mode)", () => {
       const names = csp.split("; ").map((d) => d.split(" ")[0]);
       expect(names.slice(0, 2)).toEqual(["default-src", "script-src"]);
       expect(new Set(names).size).toBe(names.length);
-      expect(names).toHaveLength(10);
     }
+    expect(publicCsp(false).split("; ")).toHaveLength(10);
+    // Spec 006: worker-src solo en las pantallas con sesión (registran el service worker).
+    expect(sessionCsp("abc", false).split("; ")).toHaveLength(11);
   });
 });

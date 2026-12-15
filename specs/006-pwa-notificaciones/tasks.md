@@ -115,11 +115,23 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
     exporta `GET` (Next responde 405 solo); (c) `app_url` en Vault con o sin `/` al final (`rtrim`); (d) no se
     verificó si `pg_net` borra solo `net._http_response` (riesgo 5 del plan): queda para T10. **Pendiente:**
     crapper, dryer y mutator (no están en `tools/ub/` en este entorno).
-- [ ] **T6. [agente] Manifest, service worker, CSP y proxy.** RF-1, RF-16, RF-37 a RF-39, RF-41, RNF-4
+- [x] **T6. [agente] Manifest, service worker, CSP y proxy.** RF-1, RF-16, RF-37 a RF-39, RF-41, RNF-4
   - Hecho cuando: `manifest.ts` con íconos 192/512/maskable, `public/sw.js` con tests en `vm` (push con `tag`, clic
     con acción `direct`, con acción `open` sin llamar al servidor y sin acción, `postMessage`), `worker-src 'self'`
     en `sessionCsp` con test, `matcher` del proxy y cabeceras de `/sw.js`; Chrome DevTools (Application → Manifest)
     no muestra errores de instalación en `next start` local.
+  - Nota (2026-12-15): `src/app/manifest.ts` (con test), íconos en `public/icons/` (192, 512 y maskable 512 con
+    fondo esmalte azul, generados desde `src/app/icon.svg` con Chromium), `public/sw.js` (tests en
+    `tests/sw/sw.test.ts`), `worker-src 'self'` en `sessionCsp`, matcher del proxy sin `sw.js`,
+    `manifest.webmanifest` e `icons/`, cabeceras de `/sw.js` en `next.config.ts`, `appleWebApp` en el layout y
+    `src/app/_sesion/ServiceWorker.tsx` (registro, en el layout raíz). Verificado en `next start` local con Chromium:
+    service worker `activated`, `Page.getInstallabilityErrors` vacío y sin errores de consola. **Asumido:** (a) el
+    registro va en el layout raíz (desde la 004 todas las pantallas tienen sesión); (b) `/sw.js` lleva su propia
+    CSP mínima (no pasa por el proxy); (c) `pushsubscriptionchange` solo vuelve a suscribir con las mismas opciones:
+    la tarjeta (T8) guarda la suscripción en el servidor cada vez que se abre la app, así que no hace falta una ruta
+    con sesión para el service worker; (d) el clic sin acción enfoca una ventana abierta y la lleva a la url (o abre
+    una); una url que no sea de la app lleva a `/`; (e) las acciones directas mandan el `endpoint` de la suscripción
+    actual (`pushManager.getSubscription()`).
 - [ ] **T7. [agente] Acciones desde la notificación.** RF-38 a RF-40, RF-43
   - Hecho cuando: `POST /api/notifications/action` y `src/server/notice-actions.ts` (registro vacío de §4) con
     tests usando un handler falso: se ejecuta una sola vez (caso 7), misma respuesta para token inválido, usado,

@@ -42,5 +42,7 @@ export function sessionCsp(nonce: string, dev: boolean): string {
     COMMON[0],
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' '${THEME_SCRIPT_HASH}'${dev ? " 'unsafe-eval'" : ""}`,
     ...COMMON.slice(1),
+    // Spec 006: con 'strict-dynamic', script-src 'self' no alcanza para registrar /sw.js.
+    "worker-src 'self'",
   ].join("; ");
 }

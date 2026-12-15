@@ -12,4 +12,8 @@ describe("matcher del proxy", () => {
   it("spec 006: el reloj no pasa por el proxy (no hay sesión que refrescar)", () => {
     expect(matches("/api/cron/tick")).toBe(false);
   });
+
+  it("spec 006: el service worker, el manifest y los íconos se sirven sin proxy", () => {
+    for (const p of ["/sw.js", "/manifest.webmanifest", "/icons/icon-192.png"]) expect(matches(p), p).toBe(false);
+  });
 });
