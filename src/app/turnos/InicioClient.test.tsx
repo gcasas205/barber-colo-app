@@ -4,7 +4,7 @@ import { InicioClient, type Person } from "./InicioClient";
 import type { TurnoView } from "./turno-view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
-const actions = vi.hoisted(() => ({ cancelAction: vi.fn(), dismissNoticeAction: vi.fn() }));
+const actions = vi.hoisted(() => ({ cancelAction: vi.fn(), dismissNoticeAction: vi.fn(), confirmAction: vi.fn() }));
 vi.mock("./actions", () => actions);
 
 const NOW = new Date("2026-11-24T12:00:00-03:00").getTime();
@@ -12,6 +12,7 @@ const at = (hhmm: string) => new Date(`2026-11-26T${hhmm}:00-03:00`).getTime();
 const turno = (customerId: string, customerName: string, isSelf: boolean, start: string): TurnoView => ({
   id: `t-${customerId}`, customerId, customerName, isSelf, serviceId: "1", serviceName: "Corte",
   start: at(start), end: at(start) + 30 * 60_000, status: "reserved", priceCents: 1_800_000, customerReschedules: 0, bookedAt: NOW - 3_600_000,
+  confirmationRequestedAt: null, lateConfirmed: false,
 });
 const vos: Person = { customerId: "c1", name: "Vos", isSelf: true };
 const render = (p: Partial<Parameters<typeof InicioClient>[0]>) =>
@@ -79,3 +80,49 @@ describe("Inicio con ?cancelar= (spec 006, RF-38, casos 8 a 10)", () => {
   });
 });
 
+
+// Spec 007, T6: la tarjeta en cada estado de la confirmación (RF-11 a RF-15, RF-18).
+describe("confirmación en Inicio (spec 007)", () => {
+  const mine = (p: Partial<TurnoView>) => ({ ...turno("c1", "Martín", true, "16:00"), ...p });
+  it("antes de la ventana: Reservado y a qué hora se pide", () => {
+    const html = render({ turnos: [mine({})] });
+    expect(html).toContain("Reservado");
+    expect(html).toContain("Te pedimos que lo confirmes a las 15:00.");
+  });
+
+  it("ventana abierta: Confirmar hasta las 15:30", () => {
+    const html = render({ turnos: [mine({ confirmationRequestedAt: at("15:00") })], serverNow: at("15:10") });
+    expect(html).toMatch(/>Confirmar<\/button>/);
+    expect(html).toContain("Tenés hasta las 15:30.");
+  });
+
+  it("vencida antes de que corra el reloj: ya muestra 'Voy igual'", () => {
+    const html = render({ turnos: [mine({ confirmationRequestedAt: at("15:00") })], serverNow: at("15:30") });
+    expect(html).toContain("Voy igual");
+    expect(html).not.toMatch(/>Confirmar<\/button>/);
+  });
+
+  it("Sin confirmar: chip, Colo decide y 'Voy igual'; avisado, solo el texto", () => {
+    const html = render({ turnos: [mine({ status: "unconfirmed", confirmationRequestedAt: at("15:00") })], serverNow: at("15:35") });
+    expect(html).toContain("Sin confirmar");
+    expect(html).toContain("Colo decide si lo mantiene");
+    expect(html).toContain("Voy igual");
+    const sent = render({ turnos: [mine({ status: "unconfirmed", lateConfirmed: true })], serverNow: at("15:35") });
+    expect(sent).toContain("Le avisamos a Colo que vas igual.");
+  });
+
+  it("Confirmado: el chip, sin botón de confirmar", () => {
+    const html = render({ turnos: [mine({ status: "confirmed" })], serverNow: at("15:10") });
+    expect(html).toContain("Confirmado");
+    expect(html).not.toContain("Confirmar</button>");
+  });
+
+  it("RF-18: Colo liberó el turno: aviso con la explicación, sin motivo", () => {
+    const html = render({
+      notice: { eventId: "9", kind: "released", serviceName: "Corte", fromStart: at("16:00"), toStart: null, reason: "", customerName: "Martín", isSelf: true },
+    });
+    expect(html).toContain("Colo liberó tu turno de Corte del jueves 26 de noviembre a las 16:00.");
+    expect(html).toContain("No se confirmó a tiempo. Si querés, elegí otro horario.");
+    expect(html).not.toContain("Motivo");
+  });
+});

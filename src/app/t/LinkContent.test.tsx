@@ -16,8 +16,9 @@ const turno: LinkTurno = {
   started: false,
   notice: null,
   confirm: null,
+  lateConfirmed: false,
 };
-const api: LinkApi = { retry: vi.fn(), cancel: vi.fn(), reschedule: vi.fn() };
+const api: LinkApi = { retry: vi.fn(), cancel: vi.fn(), reschedule: vi.fn(), confirm: vi.fn() };
 const render = (state: LinkState) => renderToStaticMarkup(<LinkContent state={state} whatsapp="+5491138163491" api={api} />);
 const open = (t: Partial<LinkTurno> = {}, message: string | null = null): LinkState => ({ kind: "open", open: { turno: { ...turno, ...t }, snapshot: null }, message });
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -110,5 +111,30 @@ describe("página del enlace (spec 005)", () => {
 
   it("ninguna pantalla usa el botón rojo para algo que no sea la acción principal (DESIGN.md)", () => {
     for (const s of [open(), { kind: "invalid" } as LinkState]) expect(render(s)).not.toContain("bg-poste");
+  });
+});
+
+// Spec 007, T6: la confirmación en la página del enlace (RF-30, RF-31, caso 28).
+describe("confirmación en el enlace (spec 007)", () => {
+  it("RF-30: antes de la ventana dice a qué hora se pide; en la ventana, Confirmar", () => {
+    expect(text(render(open({ confirm: { kind: "too_early", at: at("15:00") } })))).toContain("Te pedimos que lo confirmes a las 15:00.");
+    const html = render(open({ confirm: { kind: "open", until: at("15:30") } }));
+    expect(html).toMatch(/<button[^>]*>Confirmar<\/button>/);
+    expect(text(html)).toContain("¿Confirmás el turno?");
+  });
+
+  it("RF-31: Sin confirmar, Colo decide y 'Voy igual'", () => {
+    const t = text(render(open({ status: "unconfirmed", confirm: { kind: "late" } })));
+    expect(t).toContain("Sin confirmar");
+    expect(t).toContain("Colo decide si lo mantiene");
+    expect(t).toContain("Voy igual");
+  });
+
+  it("caso 28: Liberado: el aviso y el estado, sin acciones", () => {
+    const html = render(open({ status: "released", notice: { kind: "released" }, canReschedule: false }));
+    expect(text(html)).toContain("Colo liberó este turno porque no se confirmó.");
+    expect(text(html)).toContain("Liberado");
+    expect(html).not.toContain("Cancelar turno");
+    expect(html).not.toContain("Cambiar horario");
   });
 });

@@ -20,5 +20,8 @@ export const TURNO_MESSAGES: Record<string, string> = {
   STARTED: "El turno ya empezó: no se puede cambiar desde la app. Escribile a Colo.",
   NOT_FOUND: "Ese turno ya no está activo.",
   PHONE_HAS_ACCOUNT: "Ese celular ya tiene una cuenta. Ingresá con ella para reservar.",
+  // Spec 007.
+  TOO_EARLY: "Todavía no se puede confirmar: te lo pedimos 1 hora antes del turno.",
+  CHANGED: "El turno cambió, actualizamos la pantalla.",
 };
 export const turnosError = (code: string) => TURNO_MESSAGES[code] ?? errorText(code) ?? errorText("TRY_AGAIN")!;

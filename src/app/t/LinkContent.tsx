@@ -1,9 +1,9 @@
 "use client";
 
-import { CalendarCheck2, CalendarClock, CircleCheck, Clock3, Megaphone, Minus, TriangleAlert } from "lucide-react";
+import { CalendarClock, CircleCheck, Megaphone, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
-import { APPOINTMENT_POLICY, isActiveStatus, type AppointmentStatus } from "@/modules/appointments";
+import { APPOINTMENT_POLICY, isActiveStatus } from "@/modules/appointments";
 import type { Service } from "@/modules/pricing";
 import { computeAvailability, type ScheduleSnapshot } from "@/modules/schedule";
 import { formatDayLong, formatDayShort, formatPesos, localDateOf, serverClock, type LocalDate } from "@/shared/kernel";
@@ -11,6 +11,7 @@ import { BrandLoader } from "@/ui/brand/BrandLoader";
 import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
 import { BookingView } from "../_reservar/BookingView";
+import { ConfirmBox, StatusChip } from "../_reservar/ConfirmBox";
 import { ContactLink } from "../_reservar/ContactLink";
 import { rescheduleInput } from "../_reservar/reschedule-input";
 import { cap, hour, turnosError, when } from "../_reservar/turno-text";
@@ -34,6 +35,8 @@ export type LinkApi = {
   retry: () => void;
   cancel: (confirmLate: boolean) => Promise<LinkResult<{ late: boolean }>>;
   reschedule: (start: number, confirmLate: boolean) => Promise<LinkResult<LinkOpen>>;
+  /** Spec 007, RF-30 y RF-31: confirmar o "Voy igual". */
+  confirm: () => Promise<LinkResult<LinkOpen>>;
 };
 
 const TICK_MS = 30_000;
@@ -169,17 +172,6 @@ function ColoNotice({ notice }: { notice: NonNullable<LinkTurno["notice"]> }) {
   );
 }
 
-/** Estado con ícono y palabra (DESIGN.md), sobre la chapa de esmalte como en Inicio. */
-function Status({ status }: { status: AppointmentStatus }) {
-  const [Icon, label] =
-    status === "confirmed" ? [CalendarCheck2, "Confirmado"] : status === "reserved" ? [Clock3, "Reservado"] : [Minus, "Cancelado"];
-  return (
-    <p className="inline-flex items-center gap-2 self-start rounded-full bg-[rgb(243_245_244/0.14)] px-3 py-1 text-[15px] font-bold">
-      <Icon aria-hidden size={18} strokeWidth={2.5} /> {label}
-    </p>
-  );
-}
-
 /** RF-11 y RF-12: la chapa del turno, con cambiar de horario y cancelar (reglas de la 004). */
 function TurnoCard({ turno, onChange, api }: { turno: LinkTurno; onChange: () => void; api: LinkApi }) {
   const [confirming, setConfirming] = useState(false);
@@ -191,11 +183,12 @@ function TurnoCard({ turno, onChange, api }: { turno: LinkTurno; onChange: () =>
         <p className="cifra text-[34px] leading-tight">
           {cap(formatDayShort(localDateOf(new Date(turno.start))))} · {hour(turno.start)}
         </p>
-        <Status status={turno.status} />
+        <StatusChip status={turno.status} />
         <p className="text-sobre-esmalte-suave">
           {turno.serviceName} · {hour(turno.start)} a {hour(turno.end)} ·{" "}
           <span className="cifra text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
         </p>
+        {active ? <LinkConfirm turno={turno} api={api} /> : null}
         {!active ? null : turno.started ? (
           <p className="text-sobre-esmalte-suave">{LINK_MESSAGES.STARTED}</p>
         ) : confirming ? null : (
@@ -205,6 +198,19 @@ function TurnoCard({ turno, onChange, api }: { turno: LinkTurno; onChange: () =>
       {confirming && active && !turno.started ? <CancelBox turno={turno} api={api} onBack={() => setConfirming(false)} /> : null}
     </article>
   );
+}
+
+/** Spec 007: confirmar desde el enlace; la página se actualiza con lo que devuelve el servidor (LinkClient). */
+function LinkConfirm({ turno, api }: { turno: LinkTurno; api: LinkApi }) {
+  const [pending, run] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const confirm = () =>
+    run(async () => {
+      setError(null);
+      const r = await api.confirm();
+      if (!r.ok) setError(linkError(r.error));
+    });
+  return <ConfirmBox confirm={turno.confirm} lateSent={turno.lateConfirmed} pending={pending} onConfirm={confirm} error={error} />;
 }
 
 /** El servidor manda la foto de la agenda siempre que `canReschedule` (actions.ts). */

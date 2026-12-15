@@ -28,6 +28,7 @@ const view: LinkView = {
   changeIsLate: false,
   notice: null,
   confirm: null,
+  lateConfirmed: false,
 };
 const ok = <T,>(value: T) => ({ ok: true, value });
 const err = (error: string) => ({ ok: false, error });

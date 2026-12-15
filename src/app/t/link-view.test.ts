@@ -15,6 +15,7 @@ const view: LinkView = {
   changeIsLate: false,
   notice: null,
   confirm: null,
+  lateConfirmed: false,
 };
 
 describe("el turno del enlace tal como lo ve la página (spec 005, RF-11)", () => {
@@ -32,6 +33,7 @@ describe("el turno del enlace tal como lo ve la página (spec 005, RF-11)", () =
       started: false,
       notice: null,
       confirm: null,
+      lateConfirmed: false,
     });
   });
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { when } from "../_reservar/turno-text";
-import { cancelLinkAction, openLinkAction, rescheduleLinkAction, type LinkResult } from "./actions";
+import { cancelLinkAction, confirmLinkAction, openLinkAction, rescheduleLinkAction, type LinkResult } from "./actions";
 import { LinkContent, type LinkApi, type LinkState } from "./LinkContent";
 
 const NETWORK: LinkResult<never> = { ok: false, error: "TRY_AGAIN" };
@@ -49,6 +49,14 @@ export function LinkClient({ whatsapp }: { whatsapp: string }) {
       const r = await rescheduleLinkAction(token.current, start, confirmLate).catch(() => NETWORK);
       if (r.ok) setState({ kind: "open", open: r.value, message: `Listo: tu turno pasó al ${when(r.value.turno.start).toLowerCase()}.` });
       else if (r.error === "INVALID") setState(INVALID);
+      return r;
+    },
+    confirm: async () => {
+      const r = await confirmLinkAction(token.current).catch(() => NETWORK);
+      if (r.ok) {
+        const confirmed = r.value.turno.status === "confirmed";
+        setState({ kind: "open", open: r.value, message: confirmed ? "Listo: confirmaste tu turno." : null });
+      } else if (r.error === "INVALID") setState(INVALID);
       return r;
     },
   };

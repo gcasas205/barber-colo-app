@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { book, cancelByCustomer, dismissBarberNotice, rescheduleByCustomer } from "@/modules/appointments";
+import { book, cancelByCustomer, confirmAppointment, dismissBarberNotice, getMyAppointments, rescheduleByCustomer } from "@/modules/appointments";
 import { saveContact } from "@/modules/customers";
 import type { Actor } from "@/modules/identity";
 import { appointmentsDeps } from "@/server/appointments";
 import { getActor } from "@/server/auth/actor";
 import { customersStore } from "@/server/customers";
-import type { TurnoView } from "./turno-view";
+import { toTurnoView, type TurnoView } from "./turno-view";
 
 /** Lo que vuelve a la pantalla. Los códigos se pasan a palabras en el cliente (`turnosError`). */
 export type TurnoResult =
@@ -82,6 +82,20 @@ export async function cancelAction(id: unknown, confirmLate: unknown): Promise<T
   if (result.error === "CONFIRM_LATE") return fail("CONFIRM_LATE", { confirmLate: true });
   revalidatePath("/turnos");
   return fail(result.error);
+}
+
+/** Spec 007, RF-11 a RF-13: confirmar en la ventana o, tarde, "Voy igual". Devuelve el turno como quedó. */
+export async function confirmAction(id: unknown): Promise<TurnoResult> {
+  const actor = await client();
+  if (typeof id !== "string") return fail("TRY_AGAIN");
+  const now = new Date();
+  const result = await confirmAppointment(appointmentsDeps(), actor, id, now);
+  revalidatePath("/turnos");
+  if (!result.ok) return fail(result.error);
+  const mine = await getMyAppointments(appointmentsDeps(), actor, now);
+  const a = mine.appointments.find((x) => x.id === id);
+  const turno = a ? toTurnoView(a, a.isSelf) : null;
+  return turno ? done({ turno }) : fail("NOT_FOUND");
 }
 
 /** RF-16 a RF-18. */

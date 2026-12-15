@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck2, CalendarClock, CalendarPlus, CircleCheck, Clock3, Megaphone, TriangleAlert } from "lucide-react";
+import { CalendarClock, CalendarPlus, CircleCheck, Megaphone, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -10,8 +10,9 @@ import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
 import { cap, hour, of, TURNO_MESSAGES, turnosError, when } from "../_reservar/turno-text";
 import { FormAlert } from "../_sesion/FormBits";
-import { cancelAction, dismissNoticeAction, type TurnoResult } from "./actions";
-import type { TurnoView } from "./turno-view";
+import { ConfirmBox, StatusChip } from "../_reservar/ConfirmBox";
+import { cancelAction, confirmAction, dismissNoticeAction, type TurnoResult } from "./actions";
+import { turnoConfirm, type TurnoView } from "./turno-view";
 
 const TICK_MS = 30_000;
 
@@ -111,6 +112,7 @@ export function InicioClient({
             now={now}
             title={t.isSelf ? "Tu próximo turno" : `Turno de ${t.customerName}`}
             askCancel={t.id === cancelId}
+            onChanged={(next) => setOverride({ base: turnos, turnos: current.map((x) => (x.id === next.id ? next : x)) })}
             onCancelled={(text) => {
               setOverride({ base: turnos, turnos: current.filter((x) => x.id !== t.id) });
               setMessage(text);
@@ -184,6 +186,7 @@ function TurnoCard({
   title,
   askCancel,
   onCancelled,
+  onChanged,
 }: {
   turno: TurnoView;
   now: Date;
@@ -191,6 +194,8 @@ function TurnoCard({
   /** Spec 006, RF-38: abre la confirmación de cancelar al mostrarse (nunca cancela sola). */
   askCancel: boolean;
   onCancelled: (text: string) => void;
+  /** Spec 007: el turno como quedó después de confirmar. */
+  onChanged: (t: TurnoView) => void;
 }) {
   const [confirming, setConfirming] = useState(askCancel);
   // Next reusa la pantalla: si llega otro pedido de cancelar desde una notificación, se vuelve a abrir.
@@ -212,6 +217,18 @@ function TurnoCard({
   const limit = turno.customerReschedules >= APPOINTMENT_POLICY.maxCustomerReschedules;
   const day = localDateOf(new Date(turno.start));
 
+  // Spec 007, RF-11 y RF-13: confirmar o "Voy igual". La tarjeta cambia con la respuesta; Inicio se revalida.
+  const [confirmPending, runConfirm] = useTransition();
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  function confirm() {
+    setConfirmError(null);
+    runConfirm(async () => {
+      const r: TurnoResult = await confirmAction(turno.id);
+      if (r.ok && r.turno) onChanged(r.turno);
+      else if (!r.ok) setConfirmError(turnosError(r.error));
+    });
+  }
+
   function cancel() {
     run(async () => {
       const r: TurnoResult = await cancelAction(turno.id, late);
@@ -229,20 +246,11 @@ function TurnoCard({
         <p className="cifra text-[34px] leading-tight">
           {cap(formatDayShort(day))} · {hour(turno.start)}
         </p>
-        <p className="inline-flex items-center gap-2 self-start rounded-full bg-[rgb(243_245_244/0.14)] px-3 py-1 text-[15px] font-bold">
-          {turno.status === "confirmed" ? (
-            <>
-              <CalendarCheck2 aria-hidden size={18} strokeWidth={2.5} /> Confirmado
-            </>
-          ) : (
-            <>
-              <Clock3 aria-hidden size={18} strokeWidth={2.5} /> Reservado
-            </>
-          )}
-        </p>
+        <StatusChip status={turno.status} />
         <p className="text-sobre-esmalte-suave">
           {turno.serviceName} · {hour(turno.start)} a {hour(turno.end)} · <span className="cifra text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
         </p>
+        <ConfirmBox confirm={turnoConfirm(turno, now)} lateSent={turno.lateConfirmed} pending={confirmPending} onConfirm={confirm} error={confirmError} />
         {started ? (
           <p className="text-sobre-esmalte-suave">{TURNO_MESSAGES.STARTED}</p>
         ) : !confirming ? (

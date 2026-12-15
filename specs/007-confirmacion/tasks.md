@@ -117,10 +117,18 @@ mutator sin sobrevivientes) en los archivos tocados de `src/modules`.
     "Mantuviste el turno de Lucas de las 16:00." con título "Listo". Si no se hizo, abre `/turnos` o `/colo`.
     `relativeDay` pasa a la API pública de Avisos.
 
-- [ ] **T6. [agente] Pantallas del cliente: `/turnos` y `/t`.** RF-11 a RF-15, RF-18, RF-30, RF-31
+- [x] **T6. [agente] Pantallas del cliente: `/turnos` y `/t`.** RF-11 a RF-15, RF-18, RF-30, RF-31
   - Hecho cuando: tests de componentes de la tarjeta en cada estado de `confirmView` (antes de la ventana,
     abierta, tarde, confirmado, liberado) en `/turnos` y en `/t` (`src/app/t/`, de la 005); capturas en 360 px,
     claro y oscuro, de `/turnos` y `/t` en esos estados.
+  - Hecha (2026-12-15). Asumido: componentes compartidos `src/app/_reservar/ConfirmBox.tsx` (`ConfirmBox` y
+    `StatusChip`, también para `/t`). En `/turnos` la confirmación se calcula **en el dispositivo** con
+    `confirmView` y la hora del servidor (la ventana se abre y se cierra sin recargar); en `/t`, la calcula el
+    servidor al abrir (como el resto de la página). "Confirmar" es el botón rojo (`principal`); con dos turnos en
+    ventana a la vez habría dos (raro: aceptado). Después de "Voy igual" queda el texto "Le avisamos a Colo que
+    vas igual." (`lateConfirmed`). `confirmAction` y `confirmLinkAction` devuelven el turno como quedó; Inicio se
+    actualiza con eso y `revalidatePath` (sin `router.refresh()`, MEMORY). Errores nuevos: `TOO_EARLY`, `CHANGED`.
+    Capturas: se sacan en el e2e de la T8 (una corrida para todo, pedido de ahorrar tokens).
 
 - [ ] **T7. [agente] Pantallas de Colo: agenda y Ajustes → Avisos.** RF-6, RF-10, RF-17 a RF-20, RF-26, RF-29, RF-33
   - Hecho cuando: tests de componentes (chips de estado con `released` en `StatusMark`, Mantener/Liberar solo

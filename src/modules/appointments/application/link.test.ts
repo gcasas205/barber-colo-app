@@ -32,6 +32,7 @@ describe("abrir el enlace (RF-11, RF-14)", () => {
         changeIsLate: false,
         notice: null,
         confirm: { kind: "too_early", at: at("15:00") },
+        lateConfirmed: false,
       },
     });
     expect(JSON.stringify(r)).not.toContain("+549");
@@ -89,6 +90,7 @@ describe("abrir el enlace (RF-11, RF-14)", () => {
         changeIsLate: false,
         notice: { kind: "cancelled", reason: "Me enfermé" },
         confirm: null,
+        lateConfirmed: false,
       },
     });
     expect(await cancelByLink(m.deps, fakeLinks, req, false, at("09:31"))).toEqual(INVALID);

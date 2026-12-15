@@ -1,6 +1,6 @@
 "use server";
 
-import { cancelByLink, openLink, rescheduleByLink, type LinkRequest, type LinkView } from "@/modules/appointments";
+import { cancelByLink, confirmByLink, openLink, rescheduleByLink, type LinkRequest, type LinkView } from "@/modules/appointments";
 import { appointmentsDeps } from "@/server/appointments";
 import { queries } from "@/server/composition";
 import { ipHash } from "@/server/customers";
@@ -50,4 +50,14 @@ export async function rescheduleLinkAction(token: unknown, start: unknown, confi
   const now = new Date();
   const r = await rescheduleByLink(appointmentsDeps(), links(), await request(token), new Date(start), confirmLate === true, now);
   return r.ok ? { ok: true, value: await opened(r.value, now) } : fail(r.error);
+}
+
+/** Spec 007, RF-30 y RF-31: confirmar en la ventana o, tarde, "Voy igual". Devuelve el turno como quedó. */
+export async function confirmLinkAction(token: unknown): Promise<LinkResult<LinkOpen>> {
+  const now = new Date();
+  const req = await request(token);
+  const r = await confirmByLink(appointmentsDeps(), links(), req, now);
+  if (!r.ok) return fail(r.error);
+  const view = await openLink(appointmentsDeps(), links(), req, now);
+  return view.ok ? { ok: true, value: await opened(view.value, now) } : fail(view.error);
 }

@@ -33,6 +33,8 @@ export type LinkView = {
     | null;
   /** Spec 007, RF-30 y RF-31: la confirmación (antes de la ventana, abierta, tarde o confirmado). */
   confirm: ConfirmView;
+  /** Spec 007, RF-13: ya avisó "Voy igual". */
+  lateConfirmed: boolean;
 };
 
 type Found = { a: Appointment; linked: boolean } | null;
@@ -76,6 +78,7 @@ async function viewOf(tx: AppointmentsTx, a: Appointment, now: Date): Promise<Li
     changeIsLate: changeTiming(a, now) === "late",
     notice: await movedNotice(tx, a.id),
     confirm: confirmView(a, now),
+    lateConfirmed: !!a.lateConfirmedAt,
   };
 }
 
@@ -98,7 +101,7 @@ async function closedByBarber(tx: AppointmentsTx, found: Found, now: Date): Prom
     notice = reason === null ? null : { kind: "cancelled", reason };
   }
   if (!notice) return null;
-  return { firstName: firstName(a.customerName), serviceName: a.serviceName, start: a.start, end: a.end, status: a.status, priceCents: a.priceCents, canReschedule: false, changeIsLate: false, notice, confirm: null };
+  return { firstName: firstName(a.customerName), serviceName: a.serviceName, start: a.start, end: a.end, status: a.status, priceCents: a.priceCents, canReschedule: false, changeIsLate: false, notice, confirm: null, lateConfirmed: false };
 }
 
 /** Spec 005, RF-11, RF-14 a RF-16: abrir el enlace. */
