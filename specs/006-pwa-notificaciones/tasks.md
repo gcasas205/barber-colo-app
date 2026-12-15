@@ -97,13 +97,24 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
     solo con un código (`console.warn("[avisos] …", code)`), nunca el mensaje; (h) `appointmentsDeps(db, { notifier })`
     acepta otro `Notifier` solo para los tests. `npm audit --omit=dev`: 0 vulnerabilidades (las 2 de `npm audit`
     son de dependencias de desarrollo que ya estaban).
-- [ ] **T5. [agente] Reloj cada minuto (lo usan también la 007 y la 008).** RF-19, RF-24, RF-46, RNF-2
+- [x] **T5. [agente] Reloj cada minuto (lo usan también la 007 y la 008).** RF-19, RF-24, RF-46, RNF-2
   - Hecho cuando: `src/server/tick.ts` (`runTick`, `TICK_STEPS` con `deliverPendingStep` último) y
     `POST /api/cron/tick` con tests (sin secreto o incorrecto → 401; `GET` → 405; con secreto → corre los pasos y
     responde solo contadores; un paso que lanza no frena `deliverPending`, caso 22; sin claves de push el reloj
     corre, caso 23); `/api/cron` fuera del `matcher` del proxy; migración `20261215100100_tick_cron.sql` con
     `pg_net` y la tarea `avisos-tic` (sin secretos en Vault no llama a nada); con la base local, un aviso pendiente
     sale en el tic siguiente; dos tics a la vez sin envíos duplicados (caso 13).
+  - Nota (2026-12-15): `src/server/tick.ts` (`TickStep`, `deliverPendingStep`, `TICK_STEPS`, `runTick`),
+    `src/app/api/cron/tick/route.ts`, `src/shared/security/cron-secret.ts` (`sameSecret`), matcher del proxy sin
+    `api/cron/` (`src/proxy.test.ts`) y `supabase/migrations/20261215100100_tick_cron.sql`. Integración en
+    `tests/integration/tick.test.ts` (sin secretos no encola nada; con secretos encola el POST con la cabecera; un
+    aviso pendiente sale aunque otro paso falle); el caso 13 ya lo cubre `notifications.test.ts` (T4).
+    **Asumido:** (a) `runTick(now, steps, budgetMs = 8000, reloj)`: cada paso recibe lo que queda del presupuesto
+    (nunca negativo); un paso que lanza responde `{ error: 1 }` y se registra solo el código; (b) la ruta lee
+    `cronEnv()`; si falta o es inválido (menos de 32), 401 a todo; responde con `Cache-Control: no-store`; no
+    exporta `GET` (Next responde 405 solo); (c) `app_url` en Vault con o sin `/` al final (`rtrim`); (d) no se
+    verificó si `pg_net` borra solo `net._http_response` (riesgo 5 del plan): queda para T10. **Pendiente:**
+    crapper, dryer y mutator (no están en `tools/ub/` en este entorno).
 - [ ] **T6. [agente] Manifest, service worker, CSP y proxy.** RF-1, RF-16, RF-37 a RF-39, RF-41, RNF-4
   - Hecho cuando: `manifest.ts` con íconos 192/512/maskable, `public/sw.js` con tests en `vm` (push con `tag`, clic
     con acción `direct`, con acción `open` sin llamar al servidor y sin acción, `postMessage`), `worker-src 'self'`

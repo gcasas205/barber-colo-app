@@ -54,7 +54,8 @@ export const config = {
     // Sin los prefetch de next/link: no hace falta CSP ni sesión para eso (documentación de Next).
     {
       // Spec 004: todas las pantallas (la principal es el ingreso), menos archivos estáticos y el prototipo.
-      source: "/((?!_next/|prototipo|favicon\\.ico|icon\\.svg|apple-icon\\.png|robots\\.txt).*)",
+      // Spec 006: tampoco el reloj (no hay sesión que refrescar).
+      source: "/((?!_next/|api/cron/|prototipo|favicon\\.ico|icon\\.svg|apple-icon\\.png|robots\\.txt).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },
