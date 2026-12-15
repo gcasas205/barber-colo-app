@@ -176,6 +176,31 @@ export interface AppointmentsTx {
    * falla, el cambio del turno sigue (RNF-3).
    */
   notify: Notifier["notify"];
+
+  // Spec 007, pasos del reloj (plan §4).
+  /**
+   * Turnos que pueden tener algo pendiente: Reservado o Confirmado, con inicio entre ayer y pasado mañana, sin
+   * recordatorio o con el pedido pendiente o por vencer. Los más próximos primero.
+   */
+  deadlineCandidates(now: Date, limit: number): Promise<string[]>;
+  /** `for update skip locked`: null si no existe o si otra corrida del reloj lo tiene (caso 11). */
+  lockForDeadline(id: string): Promise<Appointment | null>;
+  /** RF-2: marca el recordatorio si todavía no estaba. */
+  markReminded(id: string, at: Date): Promise<boolean>;
+  /** RF-7: marca el pedido si todavía no estaba (abre la ventana). */
+  markConfirmationRequested(id: string, at: Date): Promise<boolean>;
+  /** RF-25, RF-27: `true` solo la primera vez para ese trabajo y día. */
+  claimRun(job: DailyJob, day: LocalDate): Promise<boolean>;
+  /** Los turnos activos de ese día local, por hora (RF-5, RF-24). */
+  dayAppointments(day: LocalDate): Promise<{ id: string; start: Date }[]>;
+  /** Cuáles de esos turnos le llegan al celular de su cliente ("Recibe avisos" de la 006, D7-21). Lo arma el servidor. */
+  reachable(appointmentIds: string[]): Promise<Set<string>>;
+  /** RF-29. */
+  lastTickAt(): Promise<Date | null>;
+  touchTick(at: Date): Promise<void>;
 }
+
+/** Avisos de día fijo (RF-5, RF-24). */
+export type DailyJob = "daily_summary" | "unreachable_tomorrow";
 
 export type AppointmentsDeps = { transaction<T>(fn: (tx: AppointmentsTx) => Promise<T>): Promise<T> };

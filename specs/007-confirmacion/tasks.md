@@ -83,13 +83,26 @@ mutator sin sobrevivientes) en los archivos tocados de `src/modules`.
       veces ya mandó el pedido y lo sacó de la cola) y `manual.test.ts` caso 2 (`deadlock detected` entre dos
       inserciones simultáneas que chocan en la exclusión; Postgres lo puede dar en lugar de 23P01).
 
-- [ ] **T4. [agente] Pasos del reloj: plazos, avisos de día fijo y salud.** RF-2 a RF-5, RF-7 a RF-9, RF-16, RF-24, RF-25, RF-27, RF-29
+- [x] **T4. [agente] Pasos del reloj: plazos, avisos de día fijo y salud.** RF-2 a RF-5, RF-7 a RF-9, RF-16, RF-24, RF-25, RF-27, RF-29
   - Hecho cuando: `touchTick`, `processDueActions` y `runDailyJobs` con el store real e insertados en
     `TICK_STEPS` de la 006 antes de `deliverPendingStep`; `src/server/appointments.ts` conecta `notify` con
     `notifierFor(tx)` y llama a `deliverSoon()` después del commit; tests en memoria (casos 7 a 11, 20, 21, 27; un
     turno que falla no frena los demás) e integración: dos corridas a la vez dan un solo evento y un solo aviso;
     `claimRun` dos veces el mismo día da una; `curl` local a `/api/cron/tick` con `x-cron-secret` procesa un
     turno de prueba. Sin ruta, tarea de cron ni secreto nuevos.
+  - Hecha (2026-12-15). Asumido:
+    - Los pasos viven en `appointments/application/clock.ts` (no en un segundo `deadlines.ts`, para no confundirlo
+      con el del dominio); `tickHealth(deps, actor, now)` es la lectura para la agenda.
+    - "Sin avisos" (D7-21): el puerto `reachable(ids)` lo arma `src/server/appointments.ts` con
+      `reachableAppointments` de la 006 en la misma transacción; el store da `dayAppointments(día)` (activos que
+      empiezan ese día local, bordes con `instantAt`). Así no se duplica la consulta de la 006.
+    - Candidatos: Reservado o Confirmado con inicio entre ayer y pasado mañana, sin recordatorio o Reservado (pedido o
+      vencimiento pendientes), los más próximos primero, hasta 50 por minuto. Alcanza para la agenda de un barbero.
+    - El recordatorio vence (push) al inicio del turno; el pedido, al final de la ventana. Un error de un turno se
+      registra con su id y un código (nunca el mensaje).
+    - El `curl` local a `/api/cron/tick` se prueba en el e2e de la T8 (`confirmacion.py`).
+    - Se arregló la intermitencia de `tests/integration/tick.test.ts` (006): el pedido de pg_net se lee dentro de
+      una transacción sin confirmar, así el worker no lo saca de la cola antes.
 
 - [ ] **T5. [agente] Acciones de la notificación.** RF-11, RF-14, RF-17, RF-33, RNF-6
   - Hecho cuando: `confirm` y `keep` registrados en `NOTICE_ACTIONS` (`src/server/notice-actions.ts` de la 006)

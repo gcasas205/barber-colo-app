@@ -27,6 +27,12 @@ export function isActiveStatus(s: AppointmentStatus): s is ActiveStatus {
   return (ACTIVE_STATUSES as readonly AppointmentStatus[]).includes(s);
 }
 
+/**
+ * Spec 007: los que reciben recordatorio y pedido de confirmación (el reloj los mira). SinConfirmar ya pasó por el
+ * pedido; Por aprobar (008) nunca lo recibe.
+ */
+export const DEADLINE_STATUSES = ["reserved", "confirmed"] as const satisfies readonly ActiveStatus[];
+
 const CANCELLED = ["cancelled", "cancelled_late"] as const;
 
 /** Transiciones de la máquina de estados de la spec 007 (la 008 suma las suyas). Los estados finales no salen. */

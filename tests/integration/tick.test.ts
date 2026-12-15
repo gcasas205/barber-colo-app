@@ -44,9 +44,14 @@ describe("tarea avisos-tic (Supabase Cron + pg_net)", () => {
 
   it("con los secretos, hace POST a <app_url>/api/cron/tick con la cabecera x-cron-secret", async () => {
     await admin.query("select vault.create_secret('http://127.0.0.1:9/', 'app_url'), vault.create_secret($1, 'cron_secret')", ["z".repeat(40)]);
-    const { rows } = await admin.query(`${(await tickCommand()).trim().replace(/;$/, "")}`);
+    const command = (await tickCommand()).trim().replace(/;$/, "");
+    // Dentro de una transacción sin confirmar: el worker de pg_net no ve el pedido y no lo saca de la cola antes de
+    // leerlo (si no, el test falla de vez en cuando).
+    await admin.query("begin");
+    const { rows } = await admin.query(command);
     const id = Object.values(rows[0])[0];
     const req = await admin.query("select method, url, headers from net.http_request_queue where id = $1", [id]);
+    await admin.query("rollback");
     expect(req.rows[0]).toMatchObject({ method: "POST", url: "http://127.0.0.1:9/api/cron/tick" });
     expect(req.rows[0].headers["x-cron-secret"]).toBe("z".repeat(40));
     await admin.query("delete from vault.secrets where name in ('app_url', 'cron_secret')");

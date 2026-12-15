@@ -1,6 +1,11 @@
 import "server-only";
+import { processDueActions, runDailyJobs, touchTick } from "@/modules/appointments";
 import { deliverPending } from "@/modules/notifications";
+import { appointmentsDeps } from "./appointments";
 import { DELIVERY_BUDGET_MS, notificationsDeps } from "./notifications";
+
+/** Un código para el log, nunca el mensaje (puede traer datos, RNF-3). */
+const codeOf = (e: unknown) => String((e as { code?: unknown } | null)?.code ?? (e instanceof Error ? e.name : "ERROR"));
 
 /** Un paso del reloj (plan §4). Hace sus cambios en transacciones cortas y responde solo contadores. */
 export type TickStep = { name: string; run: (now: Date, budgetMs: number) => Promise<Record<string, number>> };
@@ -11,14 +16,33 @@ export const deliverPendingStep: TickStep = {
   run: (now, budgetMs) => deliverPending(notificationsDeps(), now, budgetMs),
 };
 
+/** Spec 007, RF-29: la corrida de este minuto (la agenda avisa si el reloj se detuvo). */
+export const touchTickStep: TickStep = {
+  name: "touchTick",
+  run: async (now) => (await touchTick(appointmentsDeps(), now), { ok: 1 }),
+};
+
+/** Spec 007, RF-2 a RF-16: recordatorios, pedidos de confirmación y vencimientos. */
+export const processDueActionsStep: TickStep = {
+  name: "processDueActions",
+  run: (now) =>
+    processDueActions(appointmentsDeps(), now, {
+      // El id del turno y un código; nunca el mensaje (RNF-5).
+      onError: (id, e) => console.warn(`[reloj] falló el turno ${id}:`, codeOf(e)),
+    }),
+};
+
+/** Spec 007, RF-5, RF-24, RF-25: resumen del día y aviso de clientes sin avisos. */
+export const runDailyJobsStep: TickStep = {
+  name: "runDailyJobs",
+  run: (now) => runDailyJobs(appointmentsDeps(), now),
+};
+
 /**
  * Pasos del reloj, en orden. La 007 y la 008 insertan los suyos **antes** de `deliverPendingStep`, que va
  * siempre último para mandar en el mismo minuto lo que crearon los demás (RNF-3).
  */
-export const TICK_STEPS: TickStep[] = [deliverPendingStep];
-
-/** Un código para el log, nunca el mensaje (puede traer datos, RNF-3). */
-const codeOf = (e: unknown) => String((e as { code?: unknown } | null)?.code ?? (e instanceof Error ? e.name : "ERROR"));
+export const TICK_STEPS: TickStep[] = [touchTickStep, processDueActionsStep, runDailyJobsStep, deliverPendingStep];
 
 /**
  * RF-46: corre los pasos uno por uno, cada uno en su `try` (uno que falla no frena a los siguientes, caso 22),

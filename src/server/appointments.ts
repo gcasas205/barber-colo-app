@@ -7,7 +7,7 @@ import { createBlockOccupations, createScheduleRepository } from "@/modules/sche
 import { database, type Database } from "@/shared/db/client";
 import { guarded } from "@/shared/db/guarded";
 import { sql } from "kysely";
-import { deliverSoon, noticesForEvent, notifierFor } from "./notifications";
+import { deliverSoon, noticesForEvent, notifierFor, reachableAppointments } from "./notifications";
 
 /** Eventos que avisan por `noticesForAppointmentEvent` de la 006. */
 const EVENT_NOTICES = new Set<AppointmentEvent["kind"]>(["booked", "cancelled", "rescheduled"]);
@@ -38,6 +38,8 @@ export function appointmentsDeps(db: Database = database(), opts: { notifier?: (
             // Los eventos de la 007 avisan con `notify` explícito (plan §1.1): no hace falta buscar el turno.
             if (EVENT_NOTICES.has(e.kind) && (await noticesForEvent(tx, notifier, eventId, e))) queued = true;
           },
+          // Spec 007: "Recibe avisos" de la 006 (D7-21), con la misma transacción.
+          reachable: (ids) => reachableAppointments(ids, tx),
           // Spec 007: avisos en la misma transacción; si fallan, vuelve al savepoint y el cambio sigue (RNF-3).
           notify: async (input, now) => {
             const r = await guarded(tx, () => notifier.notify(input, now), (err) => {

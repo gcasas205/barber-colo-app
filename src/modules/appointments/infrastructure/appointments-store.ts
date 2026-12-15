@@ -1,9 +1,9 @@
 import { sql } from "kysely";
 import type { Interval } from "@/modules/schedule";
-import type { LocalDate } from "@/shared/kernel";
+import { addDays, instantAt, type LocalDate } from "@/shared/kernel";
 import type { Database } from "@/shared/db/client";
 import { guarded } from "@/shared/db/guarded";
-import { ACTIVE_STATUSES, type AppointmentStatus } from "../domain/policy";
+import { ACTIVE_STATUSES, DEADLINE_STATUSES, type AppointmentStatus } from "../domain/policy";
 import type { AgendaItem, Appointment, AppointmentEvent, AppointmentsTx, BarberNotice } from "../application/ports";
 
 const range = (i: Interval) => sql<string>`tstzrange(${i.start}, ${i.end}, '[)')`;
@@ -58,7 +58,7 @@ const toAppointment = (r: Row): Appointment => ({
  * Turnos (spec 004). `db` es la transacción que abre `src/server/appointments.ts`. Lee clientes y servicios
  * solo para mostrar (nombre del servicio, datos del cliente en la agenda) y para bloquear la fila del cliente.
  */
-export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent" | "notify"> & {
+export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent" | "notify" | "reachable"> & {
   /** Spec 006: devuelve el id del evento (los avisos lo usan como clave, RF-23). */
   addEvent(e: AppointmentEvent): Promise<string>;
   activeIntervals(r: Interval, exclude: string | null): Promise<Interval[]>;
@@ -468,6 +468,74 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         .where("late_confirmed_at", "is", null)
         .executeTakeFirst();
       return Number(r.numUpdatedRows) === 1;
+    },
+
+    async deadlineCandidates(now, limit) {
+      // Índice appointments_due_idx. Lo fino (qué toca y cuándo) lo decide `dueAction`.
+      const rows = await db
+        .selectFrom("app.appointments")
+        .select("id")
+        .where("status", "in", DEADLINE_STATUSES)
+        .where(sql<boolean>`lower(period) > ${now}::timestamptz - interval '1 day'`)
+        .where(sql<boolean>`lower(period) < ${now}::timestamptz + interval '2 days'`)
+        .where((eb) => eb.or([eb("reminder_sent_at", "is", null), eb("status", "=", "reserved")]))
+        .orderBy(sql`lower(period)`)
+        .limit(limit)
+        .execute();
+      return rows.map((r) => r.id);
+    },
+
+    async lockForDeadline(id) {
+      if (!isUuid(id)) return null;
+      const row = await base().where("a.id", "=", id).forUpdate("a").skipLocked().executeTakeFirst();
+      return row ? toAppointment(row as Row) : null;
+    },
+
+    async markReminded(id, at) {
+      const r = await db.updateTable("app.appointments").set({ reminder_sent_at: at }).where("id", "=", id).where("reminder_sent_at", "is", null).executeTakeFirst();
+      return Number(r.numUpdatedRows) === 1;
+    },
+
+    async markConfirmationRequested(id, at) {
+      const r = await db
+        .updateTable("app.appointments")
+        .set({ confirmation_requested_at: at })
+        .where("id", "=", id)
+        .where("confirmation_requested_at", "is", null)
+        .executeTakeFirst();
+      return Number(r.numUpdatedRows) === 1;
+    },
+
+    async claimRun(job, day) {
+      const r = await db
+        .insertInto("app.scheduled_runs")
+        .values({ job, day })
+        .onConflict((oc) => oc.columns(["job", "day"]).doNothing())
+        .returning("job")
+        .executeTakeFirst();
+      return !!r;
+    },
+
+    async dayAppointments(day) {
+      const rows = await db
+        .selectFrom("app.appointments")
+        .select(["id", sql<Date>`lower(period)`.as("start")])
+        .where("status", "in", ACTIVE)
+        // Los que empiezan ese día en Buenos Aires (el kernel calcula los bordes, skill fechas-locales).
+        .where(sql<boolean>`lower(period) >= ${instantAt(day, 0)}`)
+        .where(sql<boolean>`lower(period) < ${instantAt(addDays(day, 1), 0)}`)
+        .orderBy(sql`lower(period)`)
+        .execute();
+      return rows.map((r) => ({ id: r.id, start: new Date(r.start) }));
+    },
+
+    async lastTickAt() {
+      const r = await db.selectFrom("app.system_status").select("last_tick_at").executeTakeFirst();
+      return r?.last_tick_at ? new Date(r.last_tick_at) : null;
+    },
+
+    async touchTick(at) {
+      await db.updateTable("app.system_status").set({ last_tick_at: at }).where("id", "=", 1).execute();
     },
   };
 }

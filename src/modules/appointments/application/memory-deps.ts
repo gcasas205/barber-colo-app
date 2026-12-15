@@ -1,7 +1,8 @@
 import type { Actor } from "@/modules/identity";
 import type { NotifyInput } from "@/modules/notifications";
 import type { Interval, WeeklyRange } from "@/modules/schedule";
-import { isActiveStatus } from "../domain/policy";
+import { localDateOf } from "@/shared/kernel";
+import { DEADLINE_STATUSES, isActiveStatus } from "../domain/policy";
 import { FRESH_MARKS, type AgendaItem, type Appointment, type AppointmentEvent, type AppointmentsDeps, type BarberNotice, type LinkIssuer, type ServiceInfo } from "./ports";
 
 /** Lo que Colo hizo y el cliente ve en su pantalla (RF-20 de la 004, RF-18 de la 007). */
@@ -20,6 +21,7 @@ export const services: ServiceInfo[] = [
 ];
 
 const overlaps = (a: Interval, b: Interval) => a.start < b.end && b.start < a.end;
+const DAY = 86_400_000;
 
 /** Turnos en memoria, con la misma garantía que la restricción de exclusión de la base. */
 export function memory() {
@@ -45,8 +47,20 @@ export function memory() {
     /** Spec 007: horas de los avisos y doble del `Notifier` de la 006 (deduplica por `dedupeKey`, RF-23). */
     noticeSettings: { reminderMinute: 1200, dailySummaryMinute: 480 },
     notices: [] as (NotifyInput & { at: Date })[],
+    /** Spec 007, reloj: trabajos de día fijo hechos, turnos que reciben avisos, última corrida y turnos que fallan. */
+    runs: new Set<string>(),
+    reachable: new Set<string>(),
+    lastTick: null as Date | null,
+    failing: new Set<string>(),
+    locked: new Set<string>(),
   };
   const active = (a: Appointment) => isActiveStatus(a.status);
+  const mark = (id: string, field: "reminderSentAt" | "confirmationRequestedAt", when: Date) => {
+    const a = state.appts.find((x) => x.id === id)!;
+    if (a[field]) return false;
+    a[field] = when;
+    return true;
+  };
   const bookedBy = (id: string) => state.events.find((e) => e.appointmentId === id && e.kind === "booked" && e.actor === "customer")?.actorUserId ?? null;
   const deps: AppointmentsDeps = {
     transaction: (fn) =>
@@ -141,6 +155,28 @@ export function memory() {
           a.lateConfirmedAt = when;
           return true;
         },
+        deadlineCandidates: async (now, limit) =>
+          state.appts
+            .filter((a) => (DEADLINE_STATUSES as readonly string[]).includes(a.status) && Math.abs(a.start.getTime() - now.getTime()) < 2 * DAY)
+            .sort((a, b) => a.start.getTime() - b.start.getTime())
+            .slice(0, limit)
+            .map((a) => a.id),
+        lockForDeadline: async (id) => {
+          if (state.failing.has(id)) throw Object.assign(new Error("falla de prueba"), { code: "XX000" });
+          const a = state.appts.find((x) => x.id === id);
+          return a && !state.locked.has(id) ? { ...a } : null;
+        },
+        markReminded: async (id, when) => mark(id, "reminderSentAt", when),
+        markConfirmationRequested: async (id, when) => mark(id, "confirmationRequestedAt", when),
+        claimRun: async (job, day) => !state.runs.has(`${job}:${day}`) && !!state.runs.add(`${job}:${day}`),
+        dayAppointments: async (day) =>
+          state.appts
+            .filter((a) => isActiveStatus(a.status) && localDateOf(a.start) === day)
+            .sort((a, b) => a.start.getTime() - b.start.getTime())
+            .map((a) => ({ id: a.id, start: a.start })),
+        reachable: async (ids) => new Set(ids.filter((id) => state.reachable.has(id))),
+        lastTickAt: async () => state.lastTick,
+        touchTick: async (when) => void (state.lastTick = when),
         notify: async (input, when) => {
           if (state.notices.some((n) => n.dedupeKey === input.dedupeKey)) return "duplicate";
           state.notices.push({ ...input, at: when });

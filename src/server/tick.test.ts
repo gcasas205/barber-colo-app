@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const m = vi.hoisted(() => ({ deliverPending: vi.fn(), deps: vi.fn() }));
+const m = vi.hoisted(() => ({ deliverPending: vi.fn(), deps: vi.fn(), touchTick: vi.fn(), processDueActions: vi.fn(), runDailyJobs: vi.fn() }));
 vi.mock("@/modules/notifications", () => ({ deliverPending: m.deliverPending }));
+vi.mock("@/modules/appointments", () => ({ touchTick: m.touchTick, processDueActions: m.processDueActions, runDailyJobs: m.runDailyJobs }));
 vi.mock("./notifications", () => ({ notificationsDeps: m.deps, DELIVERY_BUDGET_MS: 8000 }));
+vi.mock("./appointments", () => ({ appointmentsDeps: () => "turnos" }));
 
 const { runTick, TICK_STEPS, deliverPendingStep } = await import("./tick");
 const NOW = new Date("2026-12-15T10:00:00-03:00");
@@ -11,6 +13,20 @@ const NOW = new Date("2026-12-15T10:00:00-03:00");
 describe("reloj de cada minuto (spec 006, RF-46)", () => {
   it("deliverPendingStep va último en TICK_STEPS", () => {
     expect(TICK_STEPS.at(-1)).toBe(deliverPendingStep);
+  });
+
+  it("spec 007: touchTick → processDueActions → runDailyJobs → deliverPending", async () => {
+    expect(TICK_STEPS.map((s) => s.name)).toEqual(["touchTick", "processDueActions", "runDailyJobs", "deliverPending"]);
+    m.processDueActions.mockImplementation(async (_d, _n, opts) => (opts.onError("a1", Object.assign(new Error("Juan"), { code: "23505" })), { reminded: 1, requested: 0, expired: 0, failed: 1 }));
+    m.runDailyJobs.mockResolvedValue({ summary: 1, unreachable: 0 });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const out = await runTick(NOW, TICK_STEPS.slice(0, 3));
+    expect(out).toEqual({ touchTick: { ok: 1 }, processDueActions: { reminded: 1, requested: 0, expired: 0, failed: 1 }, runDailyJobs: { summary: 1, unreachable: 0 } });
+    expect(m.touchTick).toHaveBeenCalledWith("turnos", NOW);
+    expect(m.processDueActions).toHaveBeenCalledWith("turnos", NOW, expect.anything());
+    expect(JSON.stringify(warn.mock.calls)).toContain("23505");
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("Juan");
+    warn.mockRestore();
   });
 
   it("corre los pasos en orden y responde solo sus contadores", async () => {
