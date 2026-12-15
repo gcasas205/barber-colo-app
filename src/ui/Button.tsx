@@ -10,6 +10,12 @@ const VARIANT: Record<Variant, string> = {
   texto: "min-h-[44px] px-2 underline decoration-2 underline-offset-4",
 };
 
+const BASE =
+  "inline-flex min-h-[52px] items-center justify-center gap-2 rounded-[var(--radius-control)] px-5 text-[17px] font-bold transition-[background-color,transform,box-shadow] duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50";
+
+/** Las clases de un botón, para un enlace que se ve como botón (por ejemplo, abrir WhatsApp). */
+export const buttonClass = (variant: Variant, className?: string) => cx(BASE, VARIANT[variant], className);
+
 /**
  * Botones. "principal" (rojo poste) es la única acción principal de la pantalla.
  * Todos miden 52 px de alto como mínimo: se usan con el pulgar y por personas mayores.
@@ -22,11 +28,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={cx(
-        "inline-flex min-h-[52px] items-center justify-center gap-2 rounded-[var(--radius-control)] px-5 text-[17px] font-bold transition-[background-color,transform,box-shadow] duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
-        VARIANT[variant],
-        className,
-      )}
+      className={buttonClass(variant, className)}
       {...rest}
     />
   );

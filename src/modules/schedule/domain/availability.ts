@@ -20,6 +20,11 @@ export type AvailabilityInput = {
   /** Lapsos ocupados: bloqueos (y, desde la spec 003, turnos). */
   occupations: Interval[];
   now: Date;
+  /**
+   * Spec 005, T9: al cambiar el horario de un turno, su horario actual (en ms) no se ofrece: elegirlo no cambia
+   * nada y gastaría un cambio. Los que se superponen con él sí (su lugar cuenta como libre).
+   */
+  skipStart?: number;
 };
 
 /** Un horario en que puede empezar el servicio. */
@@ -69,6 +74,7 @@ export function dayStarts(input: AvailabilityInput & { date: LocalDate }): Start
       const endMs = instantAt(date, m + serviceMinutes).getTime();
       if (startMs < earliest) continue; // RF-10: con la anticipación exacta, sí se ofrece
       if (occupations.some((o) => overlaps(startMs, endMs, o))) continue; // RF-9
+      if (startMs === input.skipStart) continue;
       starts.push({ start, label: formatMinute(m), range: { opensAt, closesAt } });
     }
   }

@@ -37,6 +37,7 @@ const MESSAGES: Record<string, string> = {
   PRICE_TOO_HIGH: "El precio puede ser hasta $ 9.999.999.",
   DURATION_NOT_MULTIPLE_OF_STEP: "La duración tiene que ser un múltiplo del paso de la agenda.",
   DURATION_OUT_OF_RANGE: "La duración puede ser hasta 10 horas.",
+  NOTICE_MINUTE: "Elegí una hora de la lista (de 00:00 a 23:45, de a 15 minutos).",
   TRY_AGAIN: "No pudimos guardar. Probá de nuevo.",
 };
 

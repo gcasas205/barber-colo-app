@@ -1,6 +1,9 @@
 import type { Interval, ScheduleConfig, WeeklyRange } from "@/modules/schedule";
 import type { LocalDate } from "@/shared/kernel";
-import type { ActiveStatus, AppointmentStatus } from "../domain/policy";
+import type { Notifier } from "@/modules/notifications";
+import type { NoticeSettings } from "../domain/deadlines";
+import type { Eligibility, Mark } from "@/modules/conduct";
+import type { ActiveStatus, AppointmentStatus, MarkStatus } from "../domain/policy";
 
 export type Appointment = {
   id: string;
@@ -16,7 +19,26 @@ export type Appointment = {
   priceCents: number;
   customerReschedules: number;
   bookedAt: Date;
+  /** Spec 007 (RN-29, D7-11): reserva o última reprogramación. */
+  slotSetAt: Date;
+  /** Spec 007: marcas de lo que ya pasó con el turno (cada una, una sola vez: RF-27). */
+  reminderSentAt: Date | null;
+  confirmationRequestedAt: Date | null;
+  lateConfirmedAt: Date | null;
+  /** Spec 008: hora de la primera marca (Asistió o Faltó, DA-4) y precio final si Asistió (RNF-08). */
+  markedAt: Date | null;
+  finalPriceCents: number | null;
 };
+
+/** Spec 007: un turno recién reservado o cargado (sin recordatorio, pedido ni respuesta tarde; 008: sin marca). */
+export const FRESH_MARKS = (bookedAt: Date) => ({
+  slotSetAt: bookedAt,
+  reminderSentAt: null,
+  confirmationRequestedAt: null,
+  lateConfirmedAt: null,
+  markedAt: null,
+  finalPriceCents: null,
+});
 
 /** Lo último que hizo Colo con un turno del cliente y el cliente todavía no vio (RF-20). */
 export type BarberNotice = {
@@ -24,7 +46,8 @@ export type BarberNotice = {
   /** Para quién era el turno (spec 004b, RF-14). */
   customerId: string;
   customerName: string;
-  kind: "cancelled" | "rescheduled";
+  /** Spec 007: "released", Colo liberó el turno sin confirmar (RF-18). */
+  kind: "cancelled" | "rescheduled" | "released";
   serviceName: string;
   fromStart: Date;
   toStart: Date | null;
@@ -37,21 +60,68 @@ export type AgendaItem = Appointment & {
   customer: { name: string; nickname: string | null; phone: string | null; isGuest: boolean; holderName: string | null };
   /** Última reserva o reprogramación hecha por el cliente (para "Nuevo"). */
   lastCustomerChangeAt: Date | null;
+  /** Spec 005: lo sacó el cliente o lo cargó Colo ("Cargado por Colo" en la agenda). */
+  origin: AppointmentOrigin;
 };
+
+/** Spec 005, RF-5: el turno lo sacó el cliente o lo cargó Colo. */
+export type AppointmentOrigin = "customer" | "barber";
+
+/**
+ * Spec 005: el cliente del turno y a quién escribirle. `hasAccount`: titular o persona a cargo (sin enlace,
+ * RF-10). De una persona a cargo, `phone` es el del titular y `holderName` su nombre.
+ */
+export type CustomerContact = { name: string; phone: string | null; hasAccount: boolean; holderName: string | null };
+
+/**
+ * Spec 005, plan §2: arma el enlace del turno. Lo implementa el servidor con los secretos; los casos de uso no
+ * los conocen. `issue` crea uno nuevo (nonce al azar); `url` rearma el de un nonce guardado (RF-9).
+ */
+export interface LinkIssuer {
+  issue(appointmentId: string): { nonce: Uint8Array; hash: Uint8Array; url: string };
+  url(appointmentId: string, nonce: Uint8Array): string;
+  /** RF-14: el hash con el que se busca un token recibido; null si no puede ser un token (no se busca). */
+  hash(token: string): Uint8Array | null;
+}
 
 export type ServiceInfo = { id: string; name: string; durationMinutes: number; priceCents: number; active: boolean };
 
 export type AppointmentEvent = {
   appointmentId: string;
   at: Date;
-  actor: "customer" | "barber";
-  actorUserId: string;
-  kind: "booked" | "cancelled" | "rescheduled";
+  /** Spec 007: "system" es el reloj (sin usuario). */
+  actor: "customer" | "barber" | "system";
+  /** null: el cliente desde el enlace del turno, sin sesión (spec 005, RF-12), o el sistema. */
+  actorUserId: string | null;
+  kind: AppointmentEventKind;
   from: Interval | null;
   to: Interval | null;
   late: boolean;
   reason: string | null;
+  /** Spec 008 (P-17, RF-3): cambio de servicio al marcar Asistió. */
+  serviceChange?: ServiceChange | null;
 };
+
+export type ServiceChange = { fromServiceId: string; toServiceId: string; fromPriceCents: number; toPriceCents: number };
+
+/** RF-1 de la 007 (RNF-13): cada paso del proceso de confirmación queda en el historial. */
+export type AppointmentEventKind =
+  | "booked"
+  | "cancelled"
+  | "rescheduled"
+  | "reminder_sent"
+  | "confirmation_requested"
+  | "confirmed"
+  | "expired"
+  | "late_confirmation"
+  | "kept"
+  | "released"
+  // Spec 008 (RF-10).
+  | "approved"
+  | "rejected"
+  | "attended"
+  | "no_show"
+  | "attendance_corrected";
 
 /** Lo que necesita Turnos de Agenda para recalcular los horarios libres en el servidor (RF-9). */
 export type SlotContext = { ranges: WeeklyRange[]; config: ScheduleConfig; occupations: Interval[] };
@@ -65,19 +135,48 @@ export interface AppointmentsTx {
   /** Franjas, configuración y lapsos ocupados (bloqueos y turnos activos, menos `exclude`) en `range`. */
   slotContext(range: Interval, exclude: string | null): Promise<SlotContext>;
   service(id: string): Promise<ServiceInfo | null>;
-  /** El turno activo del cliente que todavía no terminó, si hay. */
-  upcomingFor(customerId: string, now: Date): Promise<Appointment | null>;
+  /**
+   * El turno activo del cliente que todavía no terminó, si hay. Con `bookedBy`, solo uno que sacó esa sesión
+   * de invitado (002 RF-17).
+   */
+  upcomingFor(customerId: string, now: Date, bookedBy?: string | null): Promise<Appointment | null>;
+  /** La sesión del cliente que sacó el turno (evento `booked` del cliente), o null si lo cargó Colo. */
+  bookedBy(appointmentId: string): Promise<string | null>;
   /** Con la fila bloqueada. */
   get(id: string): Promise<Appointment | null>;
-  /** "OVERLAP" si la restricción de exclusión de la base lo frenó (RF-12). */
-  insert(a: { customerId: string; serviceId: string; period: Interval; status: ActiveStatus; priceCents: number; bookedAt: Date }): Promise<
-    string | "OVERLAP"
-  >;
-  move(id: string, period: Interval, status: ActiveStatus, customerReschedules: number): Promise<"ok" | "OVERLAP">;
+  /** "OVERLAP" si la restricción de exclusión de la base lo frenó (RF-12). Spec 005: `origin` = quién lo cargó. */
+  insert(a: {
+    customerId: string;
+    serviceId: string;
+    period: Interval;
+    status: ActiveStatus;
+    priceCents: number;
+    bookedAt: Date;
+    origin: AppointmentOrigin;
+  }): Promise<string | "OVERLAP">;
+  /** Spec 005, RF-5: guarda el nonce y el hash del enlace (nunca el token). */
+  setLink(id: string, link: { nonce: Uint8Array; hash: Uint8Array }): Promise<void>;
+  /** Spec 005, plan §2: el turno se canceló o su cliente se vinculó; el enlace deja de existir. */
+  clearLink(id: string): Promise<void>;
+  /** Spec 005, RF-14: el turno de ese hash de enlace y si su cliente ya está vinculado. */
+  findByLinkHash(hash: Uint8Array): Promise<{ id: string; linked: boolean } | null>;
+  /** Spec 005, RF-15: enlaces que no sirvieron desde esa conexión después de `after` (sin incluirlo). */
+  countLinkFailures(ipHash: string, after: Date): Promise<number>;
+  recordLinkFailure(ipHash: string, at: Date): Promise<void>;
+  /** Spec 005, RF-16: la última vez que Colo movió este turno, con su motivo. */
+  lastBarberMove(appointmentId: string): Promise<{ fromStart: Date; toStart: Date; reason: string } | null>;
+  /** Spec 005, RF-16: el motivo, si lo último que pasó con el turno es que Colo lo canceló; si no, null. */
+  lastBarberCancel(appointmentId: string): Promise<string | null>;
+  /** Spec 005, RF-9: el nonce del enlace vigente, para rearmar el mismo enlace; null si no tiene. */
+  linkNonce(id: string): Promise<Uint8Array | null>;
+  /** Spec 005, RF-8 y RF-10: a quién se le escribe por WhatsApp por un turno de este cliente. */
+  contactFor(customerId: string): Promise<CustomerContact | null>;
+  /** Spec 007, RF-21: `at` pasa a ser el momento de referencia y se limpian las marcas de recordatorio y pedido. */
+  move(id: string, period: Interval, status: ActiveStatus, customerReschedules: number, at: Date): Promise<"ok" | "OVERLAP">;
   setStatus(id: string, status: AppointmentStatus): Promise<void>;
   addEvent(e: AppointmentEvent): Promise<void>;
   /** Lo último que hizo Colo con un turno de estos clientes y no se vio. */
-  unseenBarberNotice(customerIds: string[]): Promise<BarberNotice | null>;
+  unseenBarberNotice(customerIds: string[], bookedBy?: string | null): Promise<BarberNotice | null>;
   markNoticeSeen(eventId: string, customerIds: string[], at: Date): Promise<void>;
   /** Spec 004b: el titular y sus personas a cargo activas (la cuenta), titular primero. */
   accountMembers(accountUserId: string): Promise<{ customerId: string; name: string; isHolder: boolean }[]>;
@@ -85,6 +184,92 @@ export interface AppointmentsTx {
   /** Cuándo vio Colo por última vez la agenda de cada día, desde `since` (fecha local) en adelante. */
   agendaSeen(userId: string, since: LocalDate): Promise<Map<LocalDate, Date>>;
   setAgendaSeen(userId: string, day: LocalDate, at: Date): Promise<void>;
+
+  // Spec 007.
+  /** Horas del recordatorio y del resumen (Ajustes, RF-26). */
+  noticeSettings(): Promise<NoticeSettings>;
+  /** Cambia el estado solo si sigue en `from` (gana el primero, caso 17). */
+  setStatusIf(id: string, from: AppointmentStatus, to: AppointmentStatus): Promise<boolean>;
+  /** RF-13: marca la respuesta tarde si todavía no estaba (una sola vez, caso 15). */
+  markLateConfirmed(id: string, at: Date): Promise<boolean>;
+  /**
+   * Avisos de la 006 (`Notifier`), en la misma transacción. El servidor lo envuelve en un savepoint: si el aviso
+   * falla, el cambio del turno sigue (RNF-3).
+   */
+  notify: Notifier["notify"];
+
+  // Spec 007, pasos del reloj (plan §4).
+  /**
+   * Turnos que pueden tener algo pendiente: Reservado o Confirmado, con inicio entre ayer y pasado mañana, sin
+   * recordatorio o con el pedido pendiente o por vencer. Los más próximos primero.
+   */
+  deadlineCandidates(now: Date, limit: number): Promise<string[]>;
+  /** `for update skip locked`: null si no existe o si otra corrida del reloj lo tiene (caso 11). */
+  lockForDeadline(id: string): Promise<Appointment | null>;
+  /** RF-2: marca el recordatorio si todavía no estaba. */
+  markReminded(id: string, at: Date): Promise<boolean>;
+  /** RF-7: marca el pedido si todavía no estaba (abre la ventana). */
+  markConfirmationRequested(id: string, at: Date): Promise<boolean>;
+  /** RF-25, RF-27: `true` solo la primera vez para ese trabajo y día. */
+  claimRun(job: DailyJob, day: LocalDate): Promise<boolean>;
+  /** Los turnos activos de ese día local, por hora (RF-5, RF-24). */
+  dayAppointments(day: LocalDate): Promise<{ id: string; start: Date }[]>;
+  /** Cuáles de esos turnos le llegan al celular de su cliente ("Recibe avisos" de la 006, D7-21). Lo arma el servidor. */
+  reachable(appointmentIds: string[]): Promise<Set<string>>;
+  /** RF-29. */
+  lastTickAt(): Promise<Date | null>;
+  touchTick(at: Date): Promise<void>;
+
+  // Spec 008 (plan §4.1).
+  /** Las marcas del cliente (Asistió y Faltó, por inicio) para contar las faltas seguidas (RF-6). */
+  marksOf(customerId: string): Promise<Mark[]>;
+  /** RF-2, RF-3, RF-5, RF-8: guarda la marca y, si cambió el servicio, el servicio, el período y el precio base. */
+  setMark(
+    id: string,
+    m: { status: MarkStatus; markedAt: Date; finalPriceCents: number | null; service?: { id: string; period: Interval; priceCents: number } },
+  ): Promise<void>;
+  /** RF-4: los turnos activos (con su cliente) que se superponen con `period`, sin `exclude`. */
+  activeOverlapping(period: Interval, exclude: string): Promise<{ id: string; start: Date; end: Date; customerName: string }[]>;
+  /** El lugar de los descuentos (S-3): en la 008 devuelve el precio base; la 009 lo reemplaza. */
+  settle(q: { customerId: string; serviceId: string; basePriceCents: number; date: LocalDate }): Promise<{ finalPriceCents: number }>;
+  /** RF-11, RF-19: habilitación de la persona (bloqueo propio o del titular, y faltas seguidas). Lo arma el servidor con Conducta. */
+  eligibilityOf(customerId: string): Promise<{ eligibility: Eligibility; consecutiveNoShows: number }>;
+  /** RF-11 (DA-5): las dos anticipaciones de los ajustes de la agenda. */
+  bookingNotice(): Promise<BookingNotice>;
+  /** RF-15: ids de reservas Por aprobar vencidas (inicio − 1 h <= now), las más próximas primero. */
+  pendingApprovalCandidates(now: Date, limit: number): Promise<string[]>;
+  /** `for update skip locked`: null si no existe o si otra corrida del reloj lo tiene. */
+  lockPendingApproval(id: string): Promise<Appointment | null>;
+  /** RF-27: los turnos del cliente con sus eventos, del más nuevo al más viejo (hasta `limit`). */
+  customerHistory(customerId: string, limit: number): Promise<HistoryItem[]>;
+  /** RF-26: turnos que se pueden marcar (Reservado, Confirmado, Sin confirmar) con inicio antes de `before`. */
+  unmarkedBefore(before: Date): Promise<{ status: AppointmentStatus; start: Date }[]>;
 }
+
+export type BookingNotice = { minNoticeMinutes: number; approvalMinNoticeMinutes: number };
+
+/** Spec 008, RF-27: un turno de la ficha con su historial (quién hizo cada cambio y cuándo). */
+export type HistoryItem = {
+  id: string;
+  start: Date;
+  end: Date;
+  serviceName: string;
+  priceCents: number;
+  finalPriceCents: number | null;
+  status: AppointmentStatus;
+  events: HistoryEvent[];
+};
+export type HistoryEvent = {
+  at: Date;
+  kind: AppointmentEventKind;
+  actor: AppointmentEvent["actor"];
+  late: boolean;
+  reason: string | null;
+  /** P-17: "Corte $ 18.000 → Completo $ 20.000". */
+  serviceChange: { fromServiceName: string; toServiceName: string; fromPriceCents: number; toPriceCents: number } | null;
+};
+
+/** Avisos de día fijo (RF-5, RF-24). */
+export type DailyJob = "daily_summary" | "unreachable_tomorrow";
 
 export type AppointmentsDeps = { transaction<T>(fn: (tx: AppointmentsTx) => Promise<T>): Promise<T> };

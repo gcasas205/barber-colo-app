@@ -9,11 +9,13 @@ import { formatDayLong, formatMinute, localDateOf, minuteOfDayOf } from "@/share
 import { getActor } from "@/server/auth/actor";
 import { queries } from "@/server/composition";
 import { customersStore } from "@/server/customers";
+import { pushPublicKey } from "@/server/notifications";
 import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
 import { DemoBanner } from "../_sesion/DemoBanner";
 import { AppFrame } from "../_sesion/AppFrame";
-import { signOut } from "../ingresar/actions";
+import { AvisosCard } from "../avisos/AvisosCard";
+import { SignOutForm } from "../_sesion/SignOutForm";
 import { Dependents, type DependentItem } from "./Dependents";
 import { ProfileForm } from "./ProfileForm";
 
@@ -55,12 +57,14 @@ async function Profile() {
   );
   if (!profile && actor.kind !== "guest") redirect("/");
   const demo = actor.kind === "customer" && actor.demo;
+  // Spec 006, RF-5: en Mi perfil, siempre.
+  const avisos = <AvisosCard publicKey={pushPublicKey()} audience="customer" />;
   const salir = (
-    <form action={signOut}>
+    <SignOutForm>
       <Button type="submit" variant="texto">
         <LogOut aria-hidden size={20} strokeWidth={2.5} /> Salir
       </Button>
-    </form>
+    </SignOutForm>
   );
 
   if (actor.kind === "guest") {
@@ -78,6 +82,7 @@ async function Profile() {
           )}
           <p className="text-tinta-suave">Como invitado no acumulás visitas para los descuentos. Podés crear tu cuenta cuando quieras.</p>
         </Plate>
+        {avisos}
         {salir}
       </AppFrame>
     );
@@ -97,6 +102,7 @@ async function Profile() {
         }}
       />
       {actor.customerId && actor.profileComplete ? <Dependents items={items} upcoming={upcoming} limit={DEPENDENTS_LIMIT} /> : null}
+      {avisos}
       {salir}
     </AppFrame>
   );

@@ -1,13 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { sessionCsp } from "./shared/security/csp";
+import { needsSession } from "./shared/security/link-page";
 
 /**
  * Pantallas con sesión (spec 002):
  * 1. CSP con un nonce nuevo en cada pedido (RNF-4). Next lo lee del encabezado del pedido y se lo pone a
  *    sus propios scripts; cualquier otro script, sin ese nonce, no corre.
  * 2. Refresca la sesión de Supabase (ADR-07).
- * Desde la spec 004 corre en todas las pantallas (la principal es el ingreso).
+ * Desde la spec 004 corre en todas las pantallas (la principal es el ingreso). En el enlace del turno (spec 005,
+ * `/t`) solo pone la CSP: esa página no usa la sesión.
  */
 export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -25,7 +27,7 @@ export async function proxy(request: NextRequest) {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return response;
+  if (!url || !key || !needsSession(request.nextUrl.pathname)) return response;
 
   const supabase = createServerClient(url, key, {
     // Igual que SESSION_COOKIE en src/server/auth/supabase.ts (el proxy no puede importar "server-only").
@@ -52,7 +54,8 @@ export const config = {
     // Sin los prefetch de next/link: no hace falta CSP ni sesión para eso (documentación de Next).
     {
       // Spec 004: todas las pantallas (la principal es el ingreso), menos archivos estáticos y el prototipo.
-      source: "/((?!_next/|prototipo|favicon\\.ico|icon\\.svg|apple-icon\\.png|robots\\.txt).*)",
+      // Spec 006: tampoco el reloj (no hay sesión que refrescar), el service worker, el manifest ni los íconos.
+      source: "/((?!_next/|api/cron/|icons/|prototipo|sw\\.js|manifest\\.webmanifest|favicon\\.ico|icon\\.svg|apple-icon\\.png|robots\\.txt).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

@@ -12,7 +12,7 @@
     "test:watch": "vitest",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build",
     "prepare": "husky",
-    "test:tz": "TEST_TZ=UTC vitest run src && TEST_TZ=Asia/Tokyo vitest run src",
+    "test:tz": "node scripts/test-tz.mjs",
     "test:integration": "vitest run --config vitest.integration.config.mts",
     "db:start": "supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,studio,mailpit,postgres-meta,supavisor",
     "db:reset": "supabase db reset",
@@ -32,6 +32,7 @@
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "web-push": "3.6.7",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -40,6 +41,7 @@
     "@types/pg": "8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "3.6.4",
     "eslint": "^10",
     "eslint-config-next": "16.4.6",
     "husky": "^9.1.7",

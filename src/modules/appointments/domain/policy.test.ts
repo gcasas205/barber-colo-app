@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { changeTiming, customerCanReschedule, initialStatus, isUpcoming, validateBarberReason } from "./policy";
+import {
+  ACTIVE_STATUSES,
+  canTransition,
+  changeTiming,
+  customerCanReschedule,
+  initialStatus,
+  isActiveStatus,
+  isUpcoming,
+  validateBarberReason,
+  type AppointmentStatus,
+} from "./policy";
 
 const at = (hhmm: string, day = "2026-11-25") => new Date(`${day}T${hhmm}:00-03:00`);
 const appt = (start: string, bookedAt: string, extra: Partial<{ end: string; reschedules: number }> = {}) => ({
@@ -68,5 +78,78 @@ describe("largo del motivo de Colo (ub-mode)", () => {
     expect(validateBarberReason("ab").ok).toBe(false);
     expect(validateBarberReason("a".repeat(200)).ok).toBe(true);
     expect(validateBarberReason("a".repeat(201)).ok).toBe(false);
+  });
+});
+
+describe("estados de la 007 y la 008 (RF-1, D7-22, RF-11)", () => {
+  it("activos: Por aprobar, Reservado, Confirmado y SinConfirmar; los finales no", () => {
+    expect(ACTIVE_STATUSES).toEqual(["pending_approval", "reserved", "confirmed", "unconfirmed"]);
+    for (const s of ["pending_approval", "reserved", "confirmed", "unconfirmed"] as const) expect(isActiveStatus(s)).toBe(true);
+    for (const s of ["cancelled", "cancelled_late", "released", "rejected", "attended", "no_show"] as const) {
+      expect(isActiveStatus(s)).toBe(false);
+    }
+  });
+
+  it("RF-11: quien requiere aprobación nace Por aprobar aunque falte menos de 1 h", () => {
+    expect(initialStatus(at("16:00"), at("13:00"), "requires_approval")).toBe("pending_approval");
+    expect(initialStatus(at("16:00"), at("15:30"), "requires_approval")).toBe("pending_approval");
+    expect(initialStatus(at("16:00"), at("13:00"), "normal")).toBe("reserved");
+  });
+
+  // La tabla de la máquina de estados de las specs 007 y 008.
+  const allowed: [AppointmentStatus, AppointmentStatus][] = [
+    ["reserved", "confirmed"], // confirma en la ventana o reprograma a menos de 1 h
+    ["reserved", "unconfirmed"], // vence la ventana
+    ["reserved", "reserved"], // reprogramar
+    ["reserved", "cancelled"],
+    ["reserved", "cancelled_late"],
+    ["confirmed", "reserved"], // reprogramar a 1 h o más
+    ["confirmed", "confirmed"], // reprogramar a menos de 1 h (asumido)
+    ["confirmed", "cancelled"],
+    ["confirmed", "cancelled_late"],
+    ["unconfirmed", "confirmed"], // Colo mantiene o reprograma a menos de 1 h
+    ["unconfirmed", "released"], // Colo libera
+    ["unconfirmed", "reserved"], // reprogramar a 1 h o más
+    ["unconfirmed", "cancelled"],
+    ["unconfirmed", "cancelled_late"],
+    // Spec 008.
+    ["pending_approval", "pending_approval"], // reprogramar sigue Por aprobar (DA-14)
+    ["pending_approval", "reserved"], // aprobar
+    ["pending_approval", "confirmed"], // aprobar (si cambian los plazos)
+    ["pending_approval", "rejected"], // rechazar o vencer
+    ["pending_approval", "cancelled"], // cancelar nunca es tarde (DA-15)
+    ["reserved", "attended"],
+    ["reserved", "no_show"],
+    ["confirmed", "attended"],
+    ["confirmed", "no_show"],
+    ["unconfirmed", "attended"], // P-09, caso 17
+    ["unconfirmed", "no_show"],
+    ["attended", "no_show"], // corrección (P-06)
+    ["no_show", "attended"],
+  ];
+  const statuses: AppointmentStatus[] = [
+    "pending_approval",
+    "reserved",
+    "confirmed",
+    "unconfirmed",
+    "cancelled",
+    "cancelled_late",
+    "released",
+    "rejected",
+    "attended",
+    "no_show",
+  ];
+  const pairs = statuses.flatMap((from) => statuses.map((to) => [from, to] as [AppointmentStatus, AppointmentStatus]));
+
+  it.each(pairs)("canTransition %s → %s según la tabla", (from, to) => {
+    const expected = allowed.some(([f, t]) => f === from && t === to);
+    expect(canTransition(from, to)).toBe(expected);
+  });
+
+  it("los estados finales no salen; Liberado no vuelve a activo; el sistema nunca libera solo desde Reservado", () => {
+    expect(canTransition("released", "reserved")).toBe(false);
+    expect(canTransition("reserved", "released")).toBe(false);
+    expect(canTransition("confirmed", "unconfirmed")).toBe(false);
+    expect(canTransition("unconfirmed", "unconfirmed")).toBe(false);
   });
 });

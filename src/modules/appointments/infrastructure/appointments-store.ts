@@ -1,17 +1,23 @@
 import { sql } from "kysely";
 import type { Interval } from "@/modules/schedule";
-import type { LocalDate } from "@/shared/kernel";
+import { addDays, instantAt, type LocalDate } from "@/shared/kernel";
 import type { Database } from "@/shared/db/client";
 import { guarded } from "@/shared/db/guarded";
-import type { AppointmentStatus } from "../domain/policy";
-import type { AgendaItem, Appointment, AppointmentsTx, BarberNotice } from "../application/ports";
+import { MARKABLE_STATUSES } from "../domain/attendance";
+import { ACTIVE_STATUSES, DEADLINE_STATUSES, type AppointmentStatus } from "../domain/policy";
+import type { AgendaItem, Appointment, AppointmentEvent, AppointmentsTx, BarberNotice } from "../application/ports";
 
 const range = (i: Interval) => sql<string>`tstzrange(${i.start}, ${i.end}, '[)')`;
 const isUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 /** La restricción de exclusión frenó el turno (RF-12). */
 const isOverlap = (e: unknown) => (e as { code?: string }).code === "23P01";
 
-const ACTIVE = ["reserved", "confirmed"] as const;
+const ACTIVE = ACTIVE_STATUSES;
+
+/** 002 RF-17: el turno `a` lo sacó la sesión de invitado `userId` (su evento `booked` como cliente). */
+const bookedByIs = (userId: string) =>
+  sql<boolean>`exists (select 1 from app.appointment_events b where b.appointment_id = a.id and b.kind = 'booked'
+    and b.actor = 'customer' and b.actor_user_id = ${userId})`;
 
 type Row = {
   id: string;
@@ -25,7 +31,25 @@ type Row = {
   price_cents: number;
   customer_reschedules: number;
   booked_at: Date;
+  slot_set_at: Date;
+  reminder_sent_at: Date | null;
+  confirmation_requested_at: Date | null;
+  late_confirmed_at: Date | null;
+  marked_at: Date | null;
+  final_price_cents: number | null;
 };
+type HistoryEventRow = {
+  at: string;
+  kind: AppointmentEvent["kind"];
+  actor: AppointmentEvent["actor"];
+  late: boolean;
+  reason: string | null;
+  from_service: string | null;
+  to_service: string | null;
+  from_price: number | null;
+  to_price: number | null;
+};
+const dateOrNull = (d: Date | null) => (d ? new Date(d) : null);
 const toAppointment = (r: Row): Appointment => ({
   id: r.id,
   customerId: r.customer_id,
@@ -38,13 +62,23 @@ const toAppointment = (r: Row): Appointment => ({
   priceCents: r.price_cents,
   customerReschedules: r.customer_reschedules,
   bookedAt: new Date(r.booked_at),
+  slotSetAt: new Date(r.slot_set_at),
+  reminderSentAt: dateOrNull(r.reminder_sent_at),
+  confirmationRequestedAt: dateOrNull(r.confirmation_requested_at),
+  lateConfirmedAt: dateOrNull(r.late_confirmed_at),
+  markedAt: dateOrNull(r.marked_at),
+  finalPriceCents: r.final_price_cents,
 });
 
 /**
  * Turnos (spec 004). `db` es la transacción que abre `src/server/appointments.ts`. Lee clientes y servicios
  * solo para mostrar (nombre del servicio, datos del cliente en la agenda) y para bloquear la fila del cliente.
  */
-export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service"> & {
+export function createAppointmentsStore(
+  db: Database,
+): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent" | "notify" | "reachable" | "settle" | "eligibilityOf"> & {
+  /** Spec 006: devuelve el id del evento (los avisos lo usan como clave, RF-23). */
+  addEvent(e: AppointmentEvent): Promise<string>;
   activeIntervals(r: Interval, exclude: string | null): Promise<Interval[]>;
   upcomingActive(now: Date): Promise<{ id: string; start: Date; end: Date; customerName: string; serviceName: string }[]>;
 } {
@@ -65,6 +99,12 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         "a.price_cents",
         "a.customer_reschedules",
         "a.booked_at",
+        "a.slot_set_at",
+        "a.reminder_sent_at",
+        "a.confirmation_requested_at",
+        "a.late_confirmed_at",
+        "a.marked_at",
+        "a.final_price_cents",
       ]);
 
   return {
@@ -110,15 +150,28 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
       return !!row;
     },
 
-    async upcomingFor(customerId, now) {
-      if (!isUuid(customerId)) return null;
-      const row = await base()
-        .where("a.customer_id", "=", customerId)
+    async upcomingFor(customerId, now, bookedBy) {
+      if (!isUuid(customerId) || (bookedBy && !isUuid(bookedBy))) return null;
+      let q = base().where("a.customer_id", "=", customerId);
+      if (bookedBy) q = q.where(bookedByIs(bookedBy));
+      const row = await q
         .where("a.status", "in", ACTIVE)
         .where(sql<boolean>`upper(a.period) > ${now}`)
         .orderBy(sql`lower(a.period)`)
         .executeTakeFirst();
       return row ? toAppointment(row as Row) : null;
+    },
+
+    async bookedBy(appointmentId) {
+      if (!isUuid(appointmentId)) return null;
+      const row = await db
+        .selectFrom("app.appointment_events")
+        .select("actor_user_id")
+        .where("appointment_id", "=", appointmentId)
+        .where("kind", "=", "booked")
+        .where("actor", "=", "customer")
+        .executeTakeFirst();
+      return row?.actor_user_id ?? null;
     },
 
     async get(id) {
@@ -140,6 +193,8 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
               status: a.status,
               price_cents: a.priceCents,
               booked_at: a.bookedAt,
+              slot_set_at: a.bookedAt, // spec 007, RN-29: momento de referencia
+              origin: a.origin,
             })
             .returning("id")
             .executeTakeFirstOrThrow();
@@ -149,7 +204,95 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
       );
     },
 
-    async move(id, period, status, customerReschedules) {
+    async setLink(id, link) {
+      await db
+        .updateTable("app.appointments")
+        .set({ link_nonce: Buffer.from(link.nonce), link_token_hash: Buffer.from(link.hash), updated_at: new Date() })
+        .where("id", "=", id)
+        .execute();
+    },
+
+    async clearLink(id) {
+      await db.updateTable("app.appointments").set({ link_nonce: null, link_token_hash: null }).where("id", "=", id).execute();
+    },
+
+    async findByLinkHash(hash) {
+      const r = await db
+        .selectFrom("app.appointments as a")
+        .innerJoin("app.customers as c", "c.id", "a.customer_id")
+        .select(["a.id", "c.linked_to"])
+        .where("a.link_token_hash", "=", Buffer.from(hash))
+        .executeTakeFirst();
+      return r ? { id: r.id, linked: r.linked_to !== null } : null;
+    },
+
+    async countLinkFailures(ipHash, after) {
+      const r = await db
+        .selectFrom("app.link_attempts")
+        .select((eb) => eb.fn.countAll<string>().as("n"))
+        .where("ip_hash", "=", ipHash)
+        .where("attempted_at", ">", after)
+        .executeTakeFirstOrThrow();
+      return Number(r.n);
+    },
+
+    async recordLinkFailure(ipHash, at) {
+      await db.insertInto("app.link_attempts").values({ ip_hash: ipHash, attempted_at: at }).execute();
+    },
+
+    async lastBarberMove(appointmentId) {
+      const r = await db
+        .selectFrom("app.appointment_events")
+        .select([sql<Date>`lower(from_period)`.as("from_start"), sql<Date>`lower(to_period)`.as("to_start"), "reason"])
+        .where("appointment_id", "=", appointmentId)
+        .where("actor", "=", "barber")
+        .where("kind", "=", "rescheduled")
+        .orderBy("at", "desc")
+        .orderBy("id", "desc")
+        .executeTakeFirst();
+      return r ? { fromStart: new Date(r.from_start), toStart: new Date(r.to_start), reason: r.reason ?? "" } : null;
+    },
+
+    async lastBarberCancel(appointmentId) {
+      const r = await db
+        .selectFrom("app.appointment_events")
+        .select(["actor", "kind", "reason"])
+        .where("appointment_id", "=", appointmentId)
+        .orderBy("at", "desc")
+        .orderBy("id", "desc")
+        .executeTakeFirst();
+      return r && r.actor === "barber" && r.kind === "cancelled" ? r.reason : null;
+    },
+
+    async linkNonce(id) {
+      if (!isUuid(id)) return null;
+      const r = await db.selectFrom("app.appointments").select("link_nonce").where("id", "=", id).executeTakeFirst();
+      return r?.link_nonce ? new Uint8Array(r.link_nonce) : null;
+    },
+
+    /** Spec 005: de una persona a cargo, el celular y el nombre de su titular (la misma cuenta). */
+    async contactFor(customerId) {
+      if (!isUuid(customerId)) return null;
+      const r = await db
+        .selectFrom("app.customers as c")
+        .leftJoin("app.customers as h", (j) =>
+          j.onRef("h.account_user_id", "=", "c.account_user_id").on("h.role", "=", "holder").on("c.role", "=", "dependent"),
+        )
+        .select(["c.full_name", "c.phone_e164", "c.role", "h.full_name as holder_name", "h.phone_e164 as holder_phone"])
+        .where("c.id", "=", customerId)
+        .where("c.anonymized_at", "is", null)
+        .executeTakeFirst();
+      if (!r) return null;
+      const dependent = r.role === "dependent";
+      return {
+        name: r.full_name,
+        phone: dependent ? r.holder_phone : r.phone_e164,
+        hasAccount: r.role !== "guest",
+        holderName: dependent ? r.holder_name : null,
+      };
+    },
+
+    async move(id, period, status, customerReschedules, at) {
       return guarded(
         db,
         async () => {
@@ -159,6 +302,11 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
               period: range(period),
               status,
               customer_reschedules: customerReschedules,
+              // Spec 007, RF-21: el cambio es el nuevo momento de referencia; recordatorio y pedido de nuevo.
+              slot_set_at: at,
+              reminder_sent_at: null,
+              confirmation_requested_at: null,
+              late_confirmed_at: null,
               updated_at: new Date(),
             })
             .where("id", "=", id)
@@ -174,7 +322,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
     },
 
     async addEvent(e) {
-      await db
+      const r = await db
         .insertInto("app.appointment_events")
         .values({
           appointment_id: e.appointmentId,
@@ -186,14 +334,20 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
           to_period: e.to ? range(e.to) : null,
           late: e.late,
           reason: e.reason,
+          from_service_id: e.serviceChange ? Number(e.serviceChange.fromServiceId) : null,
+          to_service_id: e.serviceChange ? Number(e.serviceChange.toServiceId) : null,
+          from_price_cents: e.serviceChange?.fromPriceCents ?? null,
+          to_price_cents: e.serviceChange?.toPriceCents ?? null,
         })
-        .execute();
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      return String(r.id);
     },
 
-    async unseenBarberNotice(customerIds): Promise<BarberNotice | null> {
+    async unseenBarberNotice(customerIds, bookedBy): Promise<BarberNotice | null> {
       const ids = customerIds.filter(isUuid);
-      if (ids.length === 0) return null;
-      const row = await db
+      if (ids.length === 0 || (bookedBy && !isUuid(bookedBy))) return null;
+      let q = db
         .selectFrom("app.appointment_events as e")
         .innerJoin("app.appointments as a", "a.id", "e.appointment_id")
         .innerJoin("app.services as s", "s.id", "a.service_id")
@@ -210,11 +364,13 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         ])
         .where("a.customer_id", "in", ids)
         .where("e.actor", "=", "barber")
-        .where("e.kind", "in", ["cancelled", "rescheduled"])
-        .where("e.seen_by_customer_at", "is", null)
+        .where("e.kind", "in", ["cancelled", "rescheduled", "released"])
+        .where("e.seen_by_customer_at", "is", null);
+      if (bookedBy) q = q.where(bookedByIs(bookedBy));
+      const row = await q
         .orderBy("e.at", "desc")
         .executeTakeFirst();
-      if (!row || row.kind === "booked") return null;
+      if (!row || (row.kind !== "cancelled" && row.kind !== "rescheduled" && row.kind !== "released")) return null;
       return {
         eventId: String(row.id),
         customerId: row.customer_id,
@@ -268,6 +424,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
           "c.role",
           "h.full_name as holder_name",
           "h.phone_e164 as holder_phone",
+          "a.origin",
           (eb) =>
             eb
               .selectFrom("app.appointment_events as e")
@@ -290,6 +447,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
           holderName: x.holder_name,
         },
         lastCustomerChangeAt: x.last_customer_change_at ? new Date(x.last_customer_change_at) : null,
+        origin: x.origin,
       }));
     },
 
@@ -309,6 +467,216 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         .values({ auth_user_id: userId, day, seen_at: at })
         .onConflict((oc) => oc.columns(["auth_user_id", "day"]).doUpdateSet({ seen_at: at }))
         .execute();
+    },
+
+    async noticeSettings() {
+      const r = await db.selectFrom("app.schedule_settings").select(["reminder_minute", "daily_summary_minute"]).executeTakeFirstOrThrow();
+      return { reminderMinute: r.reminder_minute, dailySummaryMinute: r.daily_summary_minute };
+    },
+
+    // Spec 008.
+    async marksOf(customerId) {
+      if (!isUuid(customerId)) return [];
+      // Índice appointments_customer_marks_idx.
+      const rows = await db
+        .selectFrom("app.appointments")
+        .select(["status", sql<Date>`lower(period)`.as("start")])
+        .where("customer_id", "=", customerId)
+        .where("status", "in", ["attended", "no_show"])
+        .execute();
+      return rows.map((r) => ({ start: new Date(r.start), outcome: r.status as "attended" | "no_show" }));
+    },
+
+    async setMark(id, m) {
+      await db
+        .updateTable("app.appointments")
+        .set({
+          status: m.status,
+          marked_at: m.markedAt,
+          final_price_cents: m.finalPriceCents,
+          ...(m.service ? { service_id: Number(m.service.id), period: range(m.service.period), price_cents: m.service.priceCents } : {}),
+          updated_at: new Date(),
+        })
+        .where("id", "=", id)
+        .execute();
+    },
+
+    async activeOverlapping(period, exclude) {
+      let q = base().where("a.status", "in", ACTIVE).where(sql<boolean>`a.period && ${range(period)}`);
+      if (isUuid(exclude)) q = q.where("a.id", "<>", exclude);
+      const rows = await q.orderBy(sql`lower(a.period)`).execute();
+      return rows.map((r) => ({ id: r.id, start: new Date(r.start), end: new Date(r.end), customerName: r.customer_name }));
+    },
+
+    async customerHistory(customerId, limit) {
+      if (!isUuid(customerId)) return [];
+      const rows = await base()
+        .select((eb) => [
+          eb
+            .selectFrom("app.appointment_events as e")
+            .leftJoin("app.services as fs", "fs.id", "e.from_service_id")
+            .leftJoin("app.services as ts", "ts.id", "e.to_service_id")
+            .select(
+              sql<HistoryEventRow[]>`coalesce(json_agg(json_build_object('at', e.at, 'kind', e.kind, 'actor', e.actor, 'late', e.late,
+                'reason', e.reason, 'from_service', fs.name, 'to_service', ts.name, 'from_price', e.from_price_cents,
+                'to_price', e.to_price_cents) order by e.at, e.id), '[]'::json)`.as("events"),
+            )
+            .whereRef("e.appointment_id", "=", "a.id")
+            .as("events"),
+        ])
+        .where("a.customer_id", "=", customerId)
+        .orderBy(sql`lower(a.period)`, "desc")
+        .limit(limit)
+        .execute();
+      return rows.map((r) => {
+        const a = toAppointment(r as Row);
+        return {
+          id: a.id,
+          start: a.start,
+          end: a.end,
+          serviceName: a.serviceName,
+          priceCents: a.priceCents,
+          finalPriceCents: a.finalPriceCents,
+          status: a.status,
+          events: (r.events ?? []).map((e) => ({
+            at: new Date(e.at),
+            kind: e.kind,
+            actor: e.actor,
+            late: e.late,
+            reason: e.reason,
+            serviceChange:
+              e.from_service !== null && e.to_service !== null && e.from_price !== null && e.to_price !== null
+                ? { fromServiceName: e.from_service, toServiceName: e.to_service, fromPriceCents: e.from_price, toPriceCents: e.to_price }
+                : null,
+          })),
+        };
+      });
+    },
+
+    async unmarkedBefore(before) {
+      // Índice appointments_unmarked_idx. RF-26: lo que todavía hay que marcar de días anteriores.
+      const rows = await db
+        .selectFrom("app.appointments")
+        .select(["status", sql<Date>`lower(period)`.as("start")])
+        .where("status", "in", MARKABLE_STATUSES)
+        .where(sql<boolean>`upper(period) <= ${before}`)
+        .execute();
+      return rows.map((r) => ({ status: r.status, start: new Date(r.start) }));
+    },
+
+    async bookingNotice() {
+      const r = await db
+        .selectFrom("app.schedule_settings")
+        .select(["min_notice_minutes", "approval_min_notice_minutes"])
+        .executeTakeFirstOrThrow();
+      return { minNoticeMinutes: r.min_notice_minutes, approvalMinNoticeMinutes: r.approval_min_notice_minutes };
+    },
+
+    async pendingApprovalCandidates(now, limit) {
+      // Índice appointments_pending_idx. RF-15: vence a 1 h del inicio (lo fino lo decide `approvalExpired`).
+      const rows = await db
+        .selectFrom("app.appointments")
+        .select("id")
+        .where("status", "=", "pending_approval")
+        .where(sql<boolean>`lower(period) <= ${now}::timestamptz + interval '1 hour'`)
+        .orderBy(sql`lower(period)`)
+        .limit(limit)
+        .execute();
+      return rows.map((r) => r.id);
+    },
+
+    async lockPendingApproval(id) {
+      if (!isUuid(id)) return null;
+      const row = await base().where("a.id", "=", id).where("a.status", "=", "pending_approval").forUpdate("a").skipLocked().executeTakeFirst();
+      return row ? toAppointment(row as Row) : null;
+    },
+
+    async setStatusIf(id, from, to) {
+      const r = await db
+        .updateTable("app.appointments")
+        .set({ status: to, updated_at: new Date() })
+        .where("id", "=", id)
+        .where("status", "=", from)
+        .executeTakeFirst();
+      return Number(r.numUpdatedRows) === 1;
+    },
+
+    async markLateConfirmed(id, at) {
+      const r = await db
+        .updateTable("app.appointments")
+        .set({ late_confirmed_at: at })
+        .where("id", "=", id)
+        .where("late_confirmed_at", "is", null)
+        .executeTakeFirst();
+      return Number(r.numUpdatedRows) === 1;
+    },
+
+    async deadlineCandidates(now, limit) {
+      // Índice appointments_due_idx. Lo fino (qué toca y cuándo) lo decide `dueAction`.
+      const rows = await db
+        .selectFrom("app.appointments")
+        .select("id")
+        .where("status", "in", DEADLINE_STATUSES)
+        .where(sql<boolean>`lower(period) > ${now}::timestamptz - interval '1 day'`)
+        .where(sql<boolean>`lower(period) < ${now}::timestamptz + interval '2 days'`)
+        .where((eb) => eb.or([eb("reminder_sent_at", "is", null), eb("status", "=", "reserved")]))
+        .orderBy(sql`lower(period)`)
+        .limit(limit)
+        .execute();
+      return rows.map((r) => r.id);
+    },
+
+    async lockForDeadline(id) {
+      if (!isUuid(id)) return null;
+      const row = await base().where("a.id", "=", id).forUpdate("a").skipLocked().executeTakeFirst();
+      return row ? toAppointment(row as Row) : null;
+    },
+
+    async markReminded(id, at) {
+      const r = await db.updateTable("app.appointments").set({ reminder_sent_at: at }).where("id", "=", id).where("reminder_sent_at", "is", null).executeTakeFirst();
+      return Number(r.numUpdatedRows) === 1;
+    },
+
+    async markConfirmationRequested(id, at) {
+      const r = await db
+        .updateTable("app.appointments")
+        .set({ confirmation_requested_at: at })
+        .where("id", "=", id)
+        .where("confirmation_requested_at", "is", null)
+        .executeTakeFirst();
+      return Number(r.numUpdatedRows) === 1;
+    },
+
+    async claimRun(job, day) {
+      const r = await db
+        .insertInto("app.scheduled_runs")
+        .values({ job, day })
+        .onConflict((oc) => oc.columns(["job", "day"]).doNothing())
+        .returning("job")
+        .executeTakeFirst();
+      return !!r;
+    },
+
+    async dayAppointments(day) {
+      const rows = await db
+        .selectFrom("app.appointments")
+        .select(["id", sql<Date>`lower(period)`.as("start")])
+        .where("status", "in", ACTIVE)
+        // Los que empiezan ese día en Buenos Aires (el kernel calcula los bordes, skill fechas-locales).
+        .where(sql<boolean>`lower(period) >= ${instantAt(day, 0)}`)
+        .where(sql<boolean>`lower(period) < ${instantAt(addDays(day, 1), 0)}`)
+        .orderBy(sql`lower(period)`)
+        .execute();
+      return rows.map((r) => ({ id: r.id, start: new Date(r.start) }));
+    },
+
+    async lastTickAt() {
+      const r = await db.selectFrom("app.system_status").select("last_tick_at").executeTakeFirst();
+      return r?.last_tick_at ? new Date(r.last_tick_at) : null;
+    },
+
+    async touchTick(at) {
+      await db.updateTable("app.system_status").set({ last_tick_at: at }).where("id", "=", 1).execute();
     },
   };
 }

@@ -1,23 +1,26 @@
 "use client";
 
-import { CalendarCheck2, CalendarClock, CalendarPlus, CircleCheck, Clock3, Megaphone, TriangleAlert } from "lucide-react";
+import { CalendarClock, CalendarPlus, CircleCheck, Megaphone, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { APPOINTMENT_POLICY, changeTiming } from "@/modules/appointments";
 import { formatDayLong, formatDayShort, formatPesos, localDateOf, serverClock } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
 import { cap, hour, of, TURNO_MESSAGES, turnosError, when } from "../_reservar/turno-text";
 import { FormAlert } from "../_sesion/FormBits";
-import { cancelAction, dismissNoticeAction, type TurnoResult } from "./actions";
-import type { TurnoView } from "./turno-view";
+import { BlockedNotice } from "../_reservar/ConductNotice";
+import { ConfirmBox, StatusChip } from "../_reservar/ConfirmBox";
+import { cancelAction, confirmAction, dismissNoticeAction, type TurnoResult } from "./actions";
+import { turnoConfirm, type TurnoView } from "./turno-view";
 
 const TICK_MS = 30_000;
 
 export type NoticeView = {
   eventId: string;
-  kind: "cancelled" | "rescheduled";
+  /** Spec 007: "released", Colo liberó el turno porque no se confirmó (RF-18). */
+  kind: "cancelled" | "rescheduled" | "released";
   serviceName: string;
   fromStart: number;
   toStart: number | null;
@@ -27,7 +30,8 @@ export type NoticeView = {
   isSelf: boolean;
 };
 /** Las personas de la cuenta, para mostrar a quien no tiene turno (spec 004c, RF-7). */
-export type Person = { customerId: string; name: string; isSelf: boolean };
+/** `blocked` (spec 008, RF-19): Colo la bloqueó (o a su titular): no se le ofrece "Reservar turno". */
+export type Person = { customerId: string; name: string; isSelf: boolean; blocked?: boolean };
 /** Lo que se acaba de hacer en Reservar (RF-12, RF-13): Inicio arma el mensaje con sus propios datos. */
 export type Done = { kind: "reserva" | "cambio"; turnoId: string } | null;
 
@@ -44,14 +48,20 @@ export function InicioClient({
   people,
   notice,
   done,
+  cancelId = null,
   serverNow,
+  whatsapp = null,
 }: {
   name: string | null;
   turnos: TurnoView[];
   people: Person[];
   notice: NoticeView | null;
   done: Done;
+  /** Spec 006, RF-38: el turno cuya cancelación se abre (desde "Cancelar turno" en la notificación). */
+  cancelId?: string | null;
   serverNow: number;
+  /** Spec 008, RF-19: WhatsApp del local para quien está bloqueado. */
+  whatsapp?: string | null;
 }) {
   const [nowMs, setNowMs] = useState(serverNow);
   useEffect(() => {
@@ -77,8 +87,8 @@ export function InicioClient({
   }
   // El mensaje de Reservar vive en la dirección: se limpia para que no vuelva a salir al recargar.
   useEffect(() => {
-    if (done) window.history.replaceState(null, "", "/turnos");
-  }, [done]);
+    if (done || cancelId) window.history.replaceState(null, "", "/turnos");
+  }, [done, cancelId]);
 
   const busy = new Set(current.map((t) => t.customerId));
   const free = people.filter((p) => !busy.has(p.customerId));
@@ -106,6 +116,8 @@ export function InicioClient({
             turno={t}
             now={now}
             title={t.isSelf ? "Tu próximo turno" : `Turno de ${t.customerName}`}
+            askCancel={t.id === cancelId}
+            onChanged={(next) => setOverride({ base: turnos, turnos: current.map((x) => (x.id === next.id ? next : x)) })}
             onCancelled={(text) => {
               setOverride({ base: turnos, turnos: current.filter((x) => x.id !== t.id) });
               setMessage(text);
@@ -125,7 +137,12 @@ export function InicioClient({
           : null}
       </div>
 
-      {free.length > 0 ? (
+      {free
+        .filter((p) => p.blocked)
+        .map((p) => (
+          <BlockedNotice key={p.customerId} name={p.isSelf ? null : p.name} whatsapp={whatsapp} />
+        ))}
+      {free.some((p) => !p.blocked) ? (
         <Link href="/reservar" className={RESERVAR}>
           <CalendarPlus aria-hidden size={22} strokeWidth={2.5} /> Reservar turno
         </Link>
@@ -141,20 +158,30 @@ function doneText(done: Done, turnos: TurnoView[]): string | null {
   return t && !t.isSelf ? `¡Listo! Reservaste el turno de ${t.customerName}.` : "¡Listo! Reservaste tu turno.";
 }
 
-/** RF-20 de la 004: lo que hizo Colo, hasta que el cliente lo cierra. */
+const dayOf = (ms: number) => formatDayLong(localDateOf(new Date(ms)));
+
+function barberNoticeText(n: NoticeView): string {
+  if (n.kind === "cancelled") return `Colo canceló ${of(n)} de ${n.serviceName} del ${dayOf(n.fromStart)} a las ${hour(n.fromStart)}.`;
+  if (n.kind === "released") return `Colo liberó ${of(n)} de ${n.serviceName} del ${dayOf(n.fromStart)} a las ${hour(n.fromStart)}.`;
+  return `Colo pasó ${of(n)} de ${n.serviceName} al ${dayOf(n.toStart!)} a las ${hour(n.toStart!)}.`;
+}
+
+/** RF-20 de la 004 (y RF-18 de la 007): lo que hizo Colo, hasta que el cliente lo cierra. */
 function BarberNotice({ notice }: { notice: NoticeView }) {
   const [pending, run] = useTransition();
   return (
     <Plate className="flex flex-col items-start gap-3 p-5 shadow-[inset_0_0_0_2px_var(--alerta)]" role="alert">
       <p className="inline-flex items-start gap-2 text-[18px] font-bold">
         <Megaphone aria-hidden size={22} strokeWidth={2.5} className="mt-0.5 shrink-0 text-alerta" />
-        {notice.kind === "cancelled"
-          ? `Colo canceló ${of(notice)} de ${notice.serviceName} del ${formatDayLong(localDateOf(new Date(notice.fromStart)))} a las ${hour(notice.fromStart)}.`
-          : `Colo pasó ${of(notice)} de ${notice.serviceName} al ${formatDayLong(localDateOf(new Date(notice.toStart!)))} a las ${hour(notice.toStart!)}.`}
+        {barberNoticeText(notice)}
       </p>
-      <p>
-        <span className="font-bold">Motivo:</span> {notice.reason}
-      </p>
+      {notice.kind === "released" ? (
+        <p>No se confirmó a tiempo. Si querés, elegí otro horario.</p>
+      ) : (
+        <p>
+          <span className="font-bold">Motivo:</span> {notice.reason}
+        </p>
+      )}
       <Button variant="secundario" disabled={pending} onClick={() => run(() => dismissNoticeAction(notice.eventId))}>
         Entendido
       </Button>
@@ -163,8 +190,34 @@ function BarberNotice({ notice }: { notice: NoticeView }) {
 }
 
 /** RF-6 (y RF-13 a RF-19 de la 004): la chapa del turno, con cambiar de horario y cancelar. */
-function TurnoCard({ turno, now, title, onCancelled }: { turno: TurnoView; now: Date; title: string; onCancelled: (text: string) => void }) {
-  const [confirming, setConfirming] = useState(false);
+function TurnoCard({
+  turno,
+  now,
+  title,
+  askCancel,
+  onCancelled,
+  onChanged,
+}: {
+  turno: TurnoView;
+  now: Date;
+  title: string;
+  /** Spec 006, RF-38: abre la confirmación de cancelar al mostrarse (nunca cancela sola). */
+  askCancel: boolean;
+  onCancelled: (text: string) => void;
+  /** Spec 007: el turno como quedó después de confirmar. */
+  onChanged: (t: TurnoView) => void;
+}) {
+  const [confirming, setConfirming] = useState(askCancel);
+  // Next reusa la pantalla: si llega otro pedido de cancelar desde una notificación, se vuelve a abrir.
+  const [asked, setAsked] = useState(askCancel);
+  if (askCancel !== asked) {
+    setAsked(askCancel);
+    if (askCancel) setConfirming(true);
+  }
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (askCancel) ref.current?.scrollIntoView({ block: "center" });
+  }, [askCancel]);
   const [lateAsked, setLateAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, run] = useTransition();
@@ -173,6 +226,18 @@ function TurnoCard({ turno, now, title, onCancelled }: { turno: TurnoView; now: 
   const started = timing === "started";
   const limit = turno.customerReschedules >= APPOINTMENT_POLICY.maxCustomerReschedules;
   const day = localDateOf(new Date(turno.start));
+
+  // Spec 007, RF-11 y RF-13: confirmar o "Voy igual". La tarjeta cambia con la respuesta; Inicio se revalida.
+  const [confirmPending, runConfirm] = useTransition();
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  function confirm() {
+    setConfirmError(null);
+    runConfirm(async () => {
+      const r: TurnoResult = await confirmAction(turno.id);
+      if (r.ok && r.turno) onChanged(r.turno);
+      else if (!r.ok) setConfirmError(turnosError(r.error));
+    });
+  }
 
   function cancel() {
     run(async () => {
@@ -185,26 +250,20 @@ function TurnoCard({ turno, now, title, onCancelled }: { turno: TurnoView; now: 
   }
 
   return (
-    <article aria-label={title} className="flex flex-col gap-3">
+    <article ref={ref} aria-label={title} className="flex flex-col gap-3">
       <Plate tone="esmalte" className="flex flex-col gap-3 p-5">
         <p className="text-[16px] font-bold text-sobre-esmalte-suave">{title}</p>
         <p className="cifra text-[34px] leading-tight">
           {cap(formatDayShort(day))} · {hour(turno.start)}
         </p>
-        <p className="inline-flex items-center gap-2 self-start rounded-full bg-[rgb(243_245_244/0.14)] px-3 py-1 text-[15px] font-bold">
-          {turno.status === "confirmed" ? (
-            <>
-              <CalendarCheck2 aria-hidden size={18} strokeWidth={2.5} /> Confirmado
-            </>
-          ) : (
-            <>
-              <Clock3 aria-hidden size={18} strokeWidth={2.5} /> Reservado
-            </>
-          )}
-        </p>
+        <StatusChip status={turno.status} />
+        {turno.status === "pending_approval" ? (
+          <p className="font-bold">Colo tiene que aprobarlo. Si no lo aprueba hasta 1 h antes, se cancela solo.</p>
+        ) : null}
         <p className="text-sobre-esmalte-suave">
           {turno.serviceName} · {hour(turno.start)} a {hour(turno.end)} · <span className="cifra text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
         </p>
+        <ConfirmBox confirm={turnoConfirm(turno, now)} lateSent={turno.lateConfirmed} pending={confirmPending} onConfirm={confirm} error={confirmError} />
         {started ? (
           <p className="text-sobre-esmalte-suave">{TURNO_MESSAGES.STARTED}</p>
         ) : !confirming ? (

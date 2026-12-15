@@ -1,17 +1,27 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, Sparkles, TriangleAlert } from "lucide-react";
+import type { AgendaTab } from "@/modules/appointments";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, formatDayLong, formatDayShort, type LocalDate } from "@/shared/kernel";
 import { BrandLoader } from "@/ui/brand/BrandLoader";
+import { Button } from "@/ui/Button";
 import { AgendaDay, type AgendaBlock, type AgendaTurno } from "./AgendaDay";
 import { loadAgendaDayAction, markAgendaSeenAction } from "./agenda-actions";
+import { AgendaServices } from "./AttendanceActions";
+import { LoadTurno, type LoadService } from "./LoadTurno";
 
 export type AgendaData = {
   day: LocalDate;
   turnos: AgendaTurno[];
   blocks: AgendaBlock[];
+  /** Spec 008: números de cada pestaña (RF-22), el turno de "Ahora" (RF-25) y días anteriores sin marcar (RF-26). */
+  counts: Record<AgendaTab, number>;
+  current: string | null;
+  unmarkedDays: { date: LocalDate; count: number }[];
   newElsewhere: { date: LocalDate; count: number }[];
+  /** Spec 007, RF-29. */
+  tickStale: boolean;
 };
 
 const ARROW =
@@ -25,11 +35,29 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * siguiente se precargan de fondo, así las flechas responden al instante. El día en pantalla se marca
  * como visto (RF-23); precargar no lo marca.
  */
-export function AgendaScreen({ initial, today, renderedAt }: { initial: AgendaData; today: LocalDate; renderedAt: number }) {
+export function AgendaScreen({
+  initial,
+  today,
+  renderedAt,
+  services,
+  releaseId = null,
+  rejectId = null,
+}: {
+  initial: AgendaData;
+  today: LocalDate;
+  renderedAt: number;
+  /** Spec 005: lo que Colo puede cargar a mano. */
+  services: LoadService[];
+  /** Spec 007, RF-33: "Liberar" desde la notificación abre la confirmación de ese turno (nunca libera sola). */
+  releaseId?: string | null;
+  /** Spec 008, RF-32: "Rechazar" desde la notificación abre el rechazo de esa reserva (nunca rechaza sola). */
+  rejectId?: string | null;
+}) {
   const cache = useRef(new Map<LocalDate, AgendaData>([[initial.day, initial]]));
   const loading = useRef(new Map<LocalDate, Promise<AgendaData | null>>());
   const [data, setData] = useState(initial);
   const [pendingDay, setPendingDay] = useState<LocalDate | null>(null);
+  const [loadingTurno, setLoadingTurno] = useState(false);
 
   const load = useCallback((day: LocalDate, fresh = false) => {
     if (!fresh) {
@@ -88,9 +116,27 @@ export function AgendaScreen({ initial, today, renderedAt }: { initial: AgendaDa
     if (d) setData(d);
   }
 
+  /** Spec 005: cargó un turno; la agenda muestra ese día, pedido de nuevo. */
+  function showLoaded(loaded: LocalDate) {
+    cache.current.delete(loaded);
+    if (loaded === day) void refresh();
+    else void go(loaded);
+  }
+
+  /** Spec 005, RF-7: movió o canceló otro turno desde "Cargar turno": se olvida lo guardado. */
+  function forgetAll() {
+    cache.current = new Map();
+    void refresh();
+  }
+
   const shown = pendingDay ?? day;
   return (
     <>
+      {data.tickStale ? (
+        <p role="status" className="inline-flex items-start gap-2 rounded-[var(--radius-control)] bg-espera-fondo px-4 py-3 font-bold shadow-[inset_0_0_0_2px_var(--espera)]">
+          <TriangleAlert aria-hidden size={20} strokeWidth={2.5} className="mt-0.5 shrink-0" /> Los avisos automáticos están detenidos.
+        </p>
+      ) : null}
       <div className="flex items-center gap-3">
         <button type="button" className={ARROW} aria-label="Día anterior" onClick={() => go(addDays(shown, -1))}>
           <ChevronLeft aria-hidden size={24} strokeWidth={2.5} />
@@ -108,6 +154,13 @@ export function AgendaScreen({ initial, today, renderedAt }: { initial: AgendaDa
           Volver a hoy
         </button>
       ) : null}
+      {loadingTurno ? (
+        <LoadTurno services={services} day={shown} today={today} onClose={() => setLoadingTurno(false)} onLoaded={showLoaded} onAgendaChanged={forgetAll} />
+      ) : (
+        <Button variant="esmalte" className="w-full" onClick={() => setLoadingTurno(true)}>
+          <CalendarPlus aria-hidden size={20} strokeWidth={2.5} /> Cargar turno
+        </Button>
+      )}
       {data.newElsewhere.filter((n) => n.date !== shown).length > 0 ? (
         <section aria-labelledby="titulo-nuevos" className="flex flex-col gap-2 rounded-[var(--radius-chapa)] bg-chapa px-4 py-3 shadow-[inset_0_0_0_3px_var(--espera)]">
           <h2 id="titulo-nuevos" className="inline-flex items-center gap-2 font-bold">
@@ -126,12 +179,42 @@ export function AgendaScreen({ initial, today, renderedAt }: { initial: AgendaDa
           </ul>
         </section>
       ) : null}
+      {data.unmarkedDays.filter((n) => n.date !== shown).length > 0 ? (
+        <section aria-labelledby="titulo-sin-marcar" className="flex flex-col gap-2 rounded-[var(--radius-chapa)] bg-chapa px-4 py-3 shadow-[inset_0_0_0_3px_var(--espera)]">
+          <h2 id="titulo-sin-marcar" className="inline-flex items-center gap-2 font-bold">
+            <ClipboardCheck aria-hidden size={18} strokeWidth={2.5} /> Turnos sin marcar
+          </h2>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
+            {data.unmarkedDays
+              .filter((n) => n.date !== shown)
+              .map((n) => (
+                <li key={n.date}>
+                  <button type="button" onClick={() => go(n.date)} className="inline-flex min-h-[44px] items-center font-bold underline decoration-2 underline-offset-4">
+                    {cap(formatDayShort(n.date))}: {n.count === 1 ? "1 turno" : `${n.count} turnos`}
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </section>
+      ) : null}
       {pendingDay ? (
         <div className="grid place-items-center py-10">
           <BrandLoader label="Buscando turnos…" />
         </div>
       ) : (
-        <AgendaDay key={day} day={day} turnos={data.turnos} blocks={data.blocks} onChanged={refresh} />
+        <AgendaServices value={services}>
+          <AgendaDay
+            key={day}
+            day={day}
+            turnos={data.turnos}
+            counts={data.counts}
+            current={data.current}
+            blocks={data.blocks}
+            onChanged={refresh}
+            releaseId={releaseId}
+            rejectId={rejectId}
+          />
+        </AgendaServices>
       )}
     </>
   );

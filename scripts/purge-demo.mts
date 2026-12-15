@@ -18,7 +18,26 @@ export async function purgeDemo(client: pg.Client): Promise<PurgeCounts> {
     //    de ellos recupera el suyo sin chocar con el índice único.
     await client.query("update app.customers set phone_e164 = null where is_demo and role <> 'guest'");
     await client.query("update app.customers set linked_to = null where linked_to in (select id from app.customers where is_demo)");
+    // Spec 005: un cliente real vinculado a uno de prueba recupera los turnos que se movieron (los que siguen
+    // ahí; sin enlace: Colo lo reenvía si hace falta). Después, las vinculaciones de prueba se borran.
+    await client.query(`update app.appointments a set customer_id = l.manual_customer_id
+      from app.customer_links l
+      where l.unlinked_at is null and a.id = any (l.moved_appointment_ids) and a.customer_id = l.target_customer_id
+        and l.target_customer_id in (select id from app.customers where is_demo)
+        and l.manual_customer_id in (select id from app.customers where not is_demo)`);
+    await client.query(
+      "delete from app.customer_links where manual_customer_id in (select id from app.customers where is_demo) or target_customer_id in (select id from app.customers where is_demo)",
+    );
     // 2. Lo que cuelga de los clientes y cuentas de prueba.
+    // Spec 006 (caso 21): avisos sobre clientes de prueba o para sus sesiones, y las suscripciones de esas sesiones
+    // (Colo demo incluida). Van antes de borrar `demo_accounts` y `guest_devices`, que dicen cuáles son.
+    const demoSessions = `select auth_user_id from app.demo_accounts
+      union select auth_user_id from app.guest_devices where customer_id in (select id from app.customers where is_demo)`;
+    await client.query(`delete from app.notifications
+      where customer_id in (select id from app.customers where is_demo) or recipient_user_id in (${demoSessions})`);
+    await client.query(`delete from app.push_subscriptions where auth_user_id in (${demoSessions})`);
+    // Spec 008: los bloqueos de los clientes de prueba.
+    await client.query("delete from app.customer_blocks where customer_id in (select id from app.customers where is_demo)");
     // Spec 004: los turnos de los clientes de prueba (y su historial) se van con ellos.
     await client.query("delete from app.appointments where customer_id in (select id from app.customers where is_demo)");
     await client.query("delete from app.agenda_views where auth_user_id in (select auth_user_id from app.demo_accounts)");

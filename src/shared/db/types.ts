@@ -5,15 +5,23 @@
 
 import type { ColumnType } from "kysely";
 
-export type AppActorKind = "barber" | "customer";
+export type AppActorKind = "barber" | "customer" | "system";
 
-export type AppAppointmentEventKind = "booked" | "cancelled" | "rescheduled";
+export type AppAppointmentEventKind = "approved" | "attendance_corrected" | "attended" | "booked" | "cancelled" | "confirmation_requested" | "confirmed" | "expired" | "kept" | "late_confirmation" | "no_show" | "rejected" | "released" | "reminder_sent" | "rescheduled";
 
-export type AppAppointmentStatus = "cancelled" | "cancelled_late" | "confirmed" | "reserved";
+export type AppAppointmentOrigin = "barber" | "customer";
+
+export type AppAppointmentStatus = "attended" | "cancelled" | "cancelled_late" | "confirmed" | "no_show" | "pending_approval" | "rejected" | "released" | "reserved" | "unconfirmed";
 
 export type AppCustomerRole = "dependent" | "guest" | "holder";
 
 export type AppDemoKind = "barber" | "client_1" | "client_2";
+
+export type AppLinkActor = "barber" | "system";
+
+export type AppNoticeAudience = "barber" | "customer";
+
+export type AppPushStatus = "expired" | "failed" | "pending" | "sent" | "skipped";
 
 export type AppRegisteredBy = "barber" | "self";
 
@@ -49,24 +57,60 @@ export interface AppAppointmentEvents {
   appointment_id: string;
   at: Generated<Timestamp>;
   from_period: string | null;
+  from_price_cents: number | null;
+  from_service_id: number | null;
   id: Generated<Int8>;
   kind: AppAppointmentEventKind;
   late: Generated<boolean>;
   reason: string | null;
   seen_by_customer_at: Timestamp | null;
   to_period: string | null;
+  to_price_cents: number | null;
+  to_service_id: number | null;
 }
 
 export interface AppAppointments {
   booked_at: Generated<Timestamp>;
+  confirmation_requested_at: Timestamp | null;
   customer_id: string;
   customer_reschedules: Generated<number>;
+  final_price_cents: number | null;
   id: Generated<string>;
+  late_confirmed_at: Timestamp | null;
+  link_nonce: Buffer | null;
+  link_token_hash: Buffer | null;
+  marked_at: Timestamp | null;
+  origin: Generated<AppAppointmentOrigin>;
   period: string;
   price_cents: number;
+  reminder_sent_at: Timestamp | null;
   service_id: number;
+  slot_set_at: Generated<Timestamp>;
   status: AppAppointmentStatus;
   updated_at: Generated<Timestamp>;
+}
+
+export interface AppCustomerBlocks {
+  blocked_at: Generated<Timestamp>;
+  blocked_by_user_id: string | null;
+  customer_id: string;
+  id: Generated<Int8>;
+  note: string | null;
+  unblocked_at: Timestamp | null;
+  unblocked_by_user_id: string | null;
+}
+
+export interface AppCustomerLinks {
+  id: Generated<Int8>;
+  linked_at: Timestamp;
+  linked_by: AppLinkActor;
+  linked_by_user_id: string | null;
+  manual_customer_id: string;
+  moved_appointment_ids: Generated<string[]>;
+  seen_by_barber_at: Timestamp | null;
+  target_customer_id: string;
+  unlinked_at: Timestamp | null;
+  unlinked_by_user_id: string | null;
 }
 
 export interface AppCustomers {
@@ -105,6 +149,36 @@ export interface AppGuestDevices {
   customer_id: string;
 }
 
+export interface AppLinkAttempts {
+  attempted_at: Generated<Timestamp>;
+  id: Generated<Int8>;
+  ip_hash: string;
+}
+
+export interface AppNotifications {
+  action_used_at: Timestamp | null;
+  actions: Generated<string[]>;
+  appointment_id: string | null;
+  attempts: Generated<number>;
+  audience: AppNoticeAudience;
+  body: string;
+  created_at: Timestamp;
+  customer_id: string | null;
+  dedupe_key: string;
+  expires_at: Timestamp | null;
+  id: Generated<Int8>;
+  kind: string;
+  last_error: string | null;
+  next_attempt_at: Timestamp | null;
+  push_status: AppPushStatus;
+  read_at: Timestamp | null;
+  recipient_user_id: string | null;
+  sent_at: Timestamp | null;
+  title: string;
+  urgent: Generated<boolean>;
+  url: string;
+}
+
 export interface AppPhoneChanges {
   changed_at: Generated<Timestamp>;
   changed_by: string | null;
@@ -112,6 +186,18 @@ export interface AppPhoneChanges {
   id: Generated<Int8>;
   new_phone: string | null;
   old_phone: string | null;
+}
+
+export interface AppPushSubscriptions {
+  audience: AppNoticeAudience;
+  auth_secret: string;
+  auth_user_id: string;
+  created_at: Generated<Timestamp>;
+  endpoint: string;
+  failure_count: Generated<number>;
+  id: Generated<Int8>;
+  last_success_at: Timestamp | null;
+  p256dh: string;
 }
 
 export interface AppScheduleBlocks {
@@ -125,12 +211,20 @@ export interface AppScheduleBlocks {
   period: string;
 }
 
+export interface AppScheduledRuns {
+  day: Timestamp;
+  job: string;
+  ran_at: Generated<Timestamp>;
+}
+
 export interface AppScheduleSettings {
   approval_min_notice_minutes: number;
   contact_whatsapp: string;
+  daily_summary_minute: Generated<number>;
   id: Generated<number>;
   max_advance_days: number;
   min_notice_minutes: number;
+  reminder_minute: Generated<number>;
   step_minutes: number;
   updated_at: Generated<Timestamp>;
 }
@@ -155,6 +249,11 @@ export interface AppSettingsChanges {
   id: Generated<Int8>;
 }
 
+export interface AppSystemStatus {
+  id: Generated<number>;
+  last_tick_at: Timestamp | null;
+}
+
 export interface AppUserActivity {
   auth_user_id: string;
   last_seen_at: Timestamp;
@@ -171,15 +270,22 @@ export interface DB {
   "app.agenda_views": AppAgendaViews;
   "app.appointment_events": AppAppointmentEvents;
   "app.appointments": AppAppointments;
+  "app.customer_blocks": AppCustomerBlocks;
+  "app.customer_links": AppCustomerLinks;
   "app.customers": AppCustomers;
   "app.demo_accounts": AppDemoAccounts;
   "app.guest_attempts": AppGuestAttempts;
   "app.guest_devices": AppGuestDevices;
+  "app.link_attempts": AppLinkAttempts;
+  "app.notifications": AppNotifications;
   "app.phone_changes": AppPhoneChanges;
+  "app.push_subscriptions": AppPushSubscriptions;
   "app.schedule_blocks": AppScheduleBlocks;
   "app.schedule_settings": AppScheduleSettings;
+  "app.scheduled_runs": AppScheduledRuns;
   "app.services": AppServices;
   "app.settings_changes": AppSettingsChanges;
+  "app.system_status": AppSystemStatus;
   "app.user_activity": AppUserActivity;
   "app.weekly_ranges": AppWeeklyRanges;
 }

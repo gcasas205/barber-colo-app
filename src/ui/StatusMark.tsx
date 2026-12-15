@@ -9,7 +9,9 @@ export type AppointmentStatus =
   | "attended"
   | "no_show"
   | "cancelled"
-  | "cancelled_late";
+  | "cancelled_late"
+  | "released"
+  | "rejected";
 
 /**
  * Estado de un turno: color + ícono + palabra. El color nunca va solo (daltonismo, sol en la pantalla).
@@ -23,6 +25,10 @@ const STATUS: Record<AppointmentStatus, { label: string; icon: typeof Check; ton
   no_show: { label: "Faltó", icon: X, tone: "bg-alerta-fondo text-alerta" },
   cancelled: { label: "Cancelado", icon: Minus, tone: "bg-neutro-fondo text-neutro" },
   cancelled_late: { label: "Canceló tarde", icon: Minus, tone: "bg-alerta-fondo text-alerta" },
+  // Spec 007: Colo liberó el horario de un turno sin confirmar (final, gris neutro).
+  released: { label: "Liberado", icon: Minus, tone: "bg-neutro-fondo text-neutro" },
+  // Spec 008: reserva por aprobar que Colo rechazó o que venció (final, gris neutro).
+  rejected: { label: "Rechazado", icon: X, tone: "bg-neutro-fondo text-neutro" },
 };
 
 export function StatusMark({ status, className }: { status: AppointmentStatus; className?: string }) {

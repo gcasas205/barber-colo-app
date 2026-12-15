@@ -5,15 +5,16 @@ import { CustomerCard } from "./CustomerCard";
 
 const base: CustomerListItem = {
   id: "1", role: "guest", fullName: "Lucas", phone: "+5491138163491" as CustomerListItem["phone"],
-  nickname: null, isDemo: false, createdAt: new Date(),
+  nickname: null, isDemo: false, createdAt: new Date(), linked: [],
 };
 
 describe("CustomerCard (RF-19, RF-20)", () => {
-  it("muestra nombre, celular y tipo con ícono y palabra", () => {
+  it("muestra nombre, celular y tipo con ícono y palabra; sin cuenta dice \"Sin cuenta\" (spec 005, T9)", () => {
     const html = renderToStaticMarkup(<CustomerCard customer={base} />);
     expect(html).toContain("Lucas");
     expect(html).toContain("11 3816-3491");
-    expect(html).toContain("Invitado");
+    expect(html).toContain("Sin cuenta");
+    expect(html).not.toContain("Invitado");
   });
 
   it("con sobrenombre, lo muestra primero y el nombre al lado", () => {
@@ -26,5 +27,10 @@ describe("CustomerCard (RF-19, RF-20)", () => {
     const html = renderToStaticMarkup(<CustomerCard customer={{ ...base, role: "holder", phone: null, isDemo: true }} />);
     expect(html).toContain("Prueba");
     expect(html).toContain("Sin celular todavía");
+  });
+
+  it("muestra lo que se le pase para vincular o desvincular (spec 005, T9)", () => {
+    const html = renderToStaticMarkup(<CustomerCard customer={base} linking={<p>vincular acá</p>} />);
+    expect(html).toContain("vincular acá");
   });
 });

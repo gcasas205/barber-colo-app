@@ -12,10 +12,44 @@ export type CustomerRow = {
   nickname: string | null;
   isDemo: boolean;
   createdAt: Date;
+  /** Spec 005: el cliente de la cuenta con el que se vinculó (I-11), o null. */
+  linkedTo: string | null;
 };
 
-export type CustomerListItem = Pick<CustomerRow, "id" | "role" | "fullName" | "phone" | "nickname" | "isDemo" | "createdAt">;
+export type CustomerListRow = Pick<CustomerRow, "id" | "role" | "fullName" | "phone" | "nickname" | "isDemo" | "createdAt">;
+/**
+ * Spec 005, RF-22b: un cliente sin cuenta vinculado a esta cuenta (vinculación abierta), para poder desvincularlo.
+ * `via`: la persona a cargo con la que se vinculó, o null si fue con el titular.
+ */
+export type LinkedCustomer = { manualId: string; name: string; via: string | null };
+/** Un cliente en la lista de Colo; en un titular, los vinculados a su cuenta (spec 005). */
+export type CustomerListItem = CustomerListRow & { linked: LinkedCustomer[] };
 export type ListCursor = { createdAt: Date; id: string };
+
+/**
+ * Spec 005, RF-2: un cliente que encuentra Colo al cargar un turno. De una persona a cargo, `phone` es el del
+ * titular y `holderName` su nombre (para reconocerla).
+ */
+export type CustomerMatch = {
+  id: string;
+  kind: CustomerRow["role"];
+  name: string;
+  nickname: string | null;
+  phone: PhoneE164 | null;
+  holderName: string | null;
+};
+
+/** Spec 005: qué buscar. `name` ya sin tildes ni mayúsculas; `digits`, parte del celular. */
+export type CustomerQuery = { name: string | null; digits: string | null; /** RF-19: solo titulares y personas a cargo. */ accountsOnly?: boolean };
+
+/** Spec 005, RF-18 a RF-22b: una vinculación abierta (lo que se movió, para devolverlo al desvincular). */
+export type Linking = { id: string; manualId: string; targetId: string; movedAppointmentIds: string[] };
+
+/** Spec 005, RF-18: aviso a Colo de una vinculación que hizo el sistema al registrarse el cliente. */
+export type LinkNotice = { id: string; manualId: string; manualName: string; targetName: string; linkedAt: Date };
+
+/** Spec 005, RF-22b: enlace nuevo de un turno (lo arma el servidor con sus secretos). */
+export type NewLink = (appointmentId: string) => { nonce: Uint8Array; hash: Uint8Array };
 
 /** Operaciones de clientes dentro de una transacción. */
 export interface CustomersTx {
@@ -32,7 +66,9 @@ export interface CustomersTx {
   findDemoAccount(authUserId: string): Promise<{ kind: DemoKind; customerId: string | null } | null>;
   saveDemoAccount(authUserId: string, kind: DemoKind, customerId: string | null): Promise<void>;
   createDemoHolder(authUserId: string, fullName: string): Promise<string>;
-  listCustomers(limit: number, after: ListCursor | null): Promise<CustomerListItem[]>;
+  listCustomers(limit: number, after: ListCursor | null): Promise<CustomerListRow[]>;
+  /** Spec 005, RF-22b: las vinculaciones abiertas con estos titulares o con sus personas a cargo, por fecha. */
+  linkedToHolders(holderIds: string[]): Promise<(LinkedCustomer & { holderId: string })[]>;
   setNickname(customerId: string, nickname: string | null): Promise<boolean>;
   /** Spec 004b: el titular de la cuenta, con la fila bloqueada (para contar y agregar de a uno). */
   lockHolder(accountUserId: string): Promise<CustomerRow | null>;
@@ -49,6 +85,29 @@ export interface CustomersTx {
    * tiene una sola conexión (ADR-02): pedir otra desde adentro se traba.
    */
   hasUpcomingAppointment(customerId: string, now: Date): Promise<boolean>;
+  /** Spec 005, RF-2: clientes activos (titulares, personas a cargo y sin cuenta), por nombre o celular. */
+  searchCustomers(query: CustomerQuery, limit: number): Promise<CustomerMatch[]>;
+  /** Spec 005, RNF-3: bloquea las filas de estos clientes no dados de baja, en orden por id (no se traban). */
+  lockCustomers(ids: string[]): Promise<CustomerRow[]>;
+  /**
+   * Spec 005, RF-20: pasa todos los turnos de `fromId` a `toId` y les borra el enlace. Devuelve cuáles movió.
+   * Escribe en la tabla de Turnos: va en la misma transacción que la vinculación (plan §4).
+   */
+  moveAppointments(fromId: string, toId: string): Promise<string[]>;
+  /** RF-22b: devuelve a `toId` los turnos `ids` que siguen en `fromId`. */
+  moveAppointmentsBack(ids: string[], fromId: string, toId: string): Promise<void>;
+  /** RF-22b: un enlace nuevo para cada turno futuro activo del cliente. */
+  reissueLinks(customerId: string, now: Date, newLink: NewLink): Promise<void>;
+  /** RF-22b: saca la vinculación. Si otro cliente activo tomó el celular, `PhoneConflictError`. */
+  unlinkCustomer(id: string): Promise<void>;
+  recordLinking(l: { manualId: string; targetId: string; at: Date; by: "system" | "barber"; userId: string | null; movedAppointmentIds: string[] }): Promise<void>;
+  openLinkingOf(manualId: string): Promise<Linking | null>;
+  closeLinking(id: string, at: Date, userId: string): Promise<void>;
+  /** RF-18: vinculaciones del sistema que Colo todavía no vio, la más nueva primero. */
+  unseenLinkNotices(): Promise<LinkNotice[]>;
+  markLinkNoticeSeen(id: string, at: Date): Promise<void>;
+  /** Spec 005, RF-3: cliente sin cuenta cargado por Colo (`guest` con `registered_by = 'barber'`). */
+  createManualCustomer(c: { fullName: string; phone: PhoneE164; isDemo: boolean }): Promise<string>;
 }
 
 export interface CustomersStore {

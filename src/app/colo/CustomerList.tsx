@@ -5,9 +5,10 @@ import type { CustomerListItem, ListCursor } from "@/modules/customers";
 import { Button } from "@/ui/Button";
 import { loadMoreCustomers } from "./actions";
 import { CustomerCard } from "./CustomerCard";
+import { LinkedList, LinkPanel } from "./Linking";
 import { NicknameEditor } from "./NicknameEditor";
 
-/** RF-19: la lista de a 50 con "Ver más". */
+/** RF-19: la lista de a 50 con "Ver más". Spec 005, T9: vincular (sin cuenta) y desvincular (en el titular). */
 export function CustomerList({ initial, next: initialNext }: { initial: CustomerListItem[]; next: ListCursor | null }) {
   const [extra, setExtra] = useState<CustomerListItem[]>([]);
   const [next, setNext] = useState(initialNext);
@@ -22,7 +23,11 @@ export function CustomerList({ initial, next: initialNext }: { initial: Customer
       <ul className="flex flex-col gap-3">
         {items.map((c) => (
           <li key={c.id}>
-            <CustomerCard customer={c} editor={<NicknameEditor customerId={c.id} nickname={c.nickname} name={c.fullName} />} />
+            <CustomerCard
+              customer={c}
+              editor={<NicknameEditor customerId={c.id} nickname={c.nickname} name={c.fullName} />}
+              linking={c.role === "guest" ? <LinkPanel manualId={c.id} manualName={c.fullName} /> : <LinkedList linked={c.linked} />}
+            />
           </li>
         ))}
       </ul>

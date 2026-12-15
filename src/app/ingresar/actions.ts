@@ -3,6 +3,9 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { enterAsDemo, enterAsGuest } from "@/modules/customers";
+import { forgetUser, unsubscribe } from "@/modules/notifications";
+import { getActor } from "@/server/auth/actor";
+import { notificationsDeps } from "@/server/notifications";
 import { customersStore, ipHash } from "@/server/customers";
 import { supabaseServer } from "@/server/auth/supabase";
 import { authEnv } from "@/shared/config/env";
@@ -52,14 +55,30 @@ export async function signInAsGuest(): Promise<GuestState> {
   redirect("/turnos");
 }
 
-/** RF-5: salir en este dispositivo. */
-export async function signOut(): Promise<void> {
+/** RF-5: salir en este dispositivo. Spec 006, RF-11: antes, borra la suscripción de este celular. */
+export async function signOut(form?: FormData): Promise<void> {
+  const endpoint = form?.get("endpoint");
+  await forgetDevice(async (actor) => {
+    if (typeof endpoint === "string" && endpoint.length > 0 && endpoint.length <= 1000) await unsubscribe(notificationsDeps(), actor, endpoint);
+  });
   await endSession("local");
 }
 
-/** RF-5b: Colo cierra todas sus sesiones (por ejemplo, si pierde el celular). */
+/** RF-5b: Colo cierra todas sus sesiones (por ejemplo, si pierde el celular): ningún celular suyo recibe más avisos. */
 export async function signOutEverywhere(): Promise<void> {
+  await forgetDevice(async (actor) => {
+    if (actor.kind === "barber") await notificationsDeps().transaction((tx) => forgetUser(tx, actor.userId));
+  });
   await endSession("global");
+}
+
+/** Si falla, igual se sale: la suscripción vieja se borra sola cuando el servicio de push responde 404/410. */
+async function forgetDevice(fn: (actor: Awaited<ReturnType<typeof getActor>>) => Promise<void>): Promise<void> {
+  try {
+    await fn(await getActor());
+  } catch {
+    // Nada: salir no puede depender de los avisos.
+  }
 }
 
 async function endSession(scope: "local" | "global"): Promise<never> {

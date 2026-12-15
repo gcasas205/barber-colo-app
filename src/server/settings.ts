@@ -1,4 +1,5 @@
 import "server-only";
+import type { NoticeSettingsDeps } from "@/modules/appointments";
 import type { ServiceAdminDeps } from "@/modules/pricing";
 import { createAppointmentsStore } from "@/modules/appointments/infrastructure/appointments-store";
 import { createServiceAdmin } from "@/modules/pricing/infrastructure/service-admin";
@@ -50,5 +51,38 @@ export function serviceAdminDeps(db: Database = database()): ServiceAdminDeps {
           currentStep: async () => (await schedule.lockSettings()).config.stepMinutes,
         });
       }),
+  };
+}
+
+/**
+ * Spec 007 (RF-26, D7-20): horas de los avisos en la misma fila de ajustes, con el mismo bloqueo y la misma
+ * auditoría (área "avisos") que el resto de Ajustes.
+ */
+export function noticeSettingsDeps(db: Database = database()): NoticeSettingsDeps {
+  return {
+    transaction: (fn) =>
+      db.transaction().execute((tx) =>
+        fn({
+          lock: async () => {
+            const r = await tx
+              .selectFrom("app.schedule_settings")
+              .select(["reminder_minute", "daily_summary_minute"])
+              .where("id", "=", 1)
+              .forUpdate()
+              .executeTakeFirstOrThrow();
+            return { reminderMinute: r.reminder_minute, dailySummaryMinute: r.daily_summary_minute };
+          },
+          save: async (s) => {
+            await tx
+              .updateTable("app.schedule_settings")
+              .set({ reminder_minute: s.reminderMinute, daily_summary_minute: s.dailySummaryMinute, updated_at: new Date() })
+              .where("id", "=", 1)
+              .execute();
+          },
+          audit: async (userId, detail) => {
+            await tx.insertInto("app.settings_changes").values({ area: "avisos", changed_by: userId, detail: JSON.stringify(detail) }).execute();
+          },
+        }),
+      ),
   };
 }

@@ -1,4 +1,5 @@
-import type { Appointment } from "@/modules/appointments";
+import { confirmView, isActiveStatus, type ActiveStatus, type Appointment } from "@/modules/appointments";
+import { toConfirmViewMs, type ConfirmViewMs } from "../_reservar/confirm-view";
 
 /** El turno tal como lo muestra la pantalla (fechas en milisegundos). */
 export type TurnoView = {
@@ -11,17 +12,20 @@ export type TurnoView = {
   serviceName: string;
   start: number;
   end: number;
-  status: "reserved" | "confirmed";
+  status: ActiveStatus;
   priceCents: number;
   customerReschedules: number;
   bookedAt: number;
+  /** Spec 007: cuándo salió el pedido de confirmación (null: todavía no) y si ya avisó "Voy igual". */
+  confirmationRequestedAt: number | null;
+  lateConfirmed: boolean;
 };
 
 /** "Tomi (demo)" → "Tomi": la marca de prueba no se muestra en los turnos. */
 export const displayName = (name: string) => name.replace(/ \(demo\)$/, "");
 
 export function toTurnoView(a: Appointment, isSelf: boolean): TurnoView | null {
-  if (a.status !== "reserved" && a.status !== "confirmed") return null;
+  if (!isActiveStatus(a.status)) return null;
   return {
     id: a.id,
     customerId: a.customerId,
@@ -35,5 +39,29 @@ export function toTurnoView(a: Appointment, isSelf: boolean): TurnoView | null {
     priceCents: a.priceCents,
     customerReschedules: a.customerReschedules,
     bookedAt: a.bookedAt.getTime(),
+    confirmationRequestedAt: a.confirmationRequestedAt?.getTime() ?? null,
+    lateConfirmed: !!a.lateConfirmedAt,
   };
+}
+
+/**
+ * Spec 007 (RF-11 a RF-13): la confirmación con la hora del dispositivo (corregida con la del servidor), así la
+ * ventana se abre y se cierra sin recargar la pantalla.
+ */
+export function turnoConfirm(t: TurnoView, now: Date): ConfirmViewMs {
+  const date = (ms: number) => new Date(ms);
+  return toConfirmViewMs(
+    confirmView(
+      {
+        status: t.status,
+        start: date(t.start),
+        end: date(t.end),
+        slotSetAt: date(t.bookedAt),
+        reminderSentAt: null,
+        confirmationRequestedAt: t.confirmationRequestedAt === null ? null : date(t.confirmationRequestedAt),
+        lateConfirmedAt: null,
+      },
+      now,
+    ),
+  );
 }

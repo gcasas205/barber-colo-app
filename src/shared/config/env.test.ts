@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { authEnv, serverEnv } from "./env";
+import { authEnv, cronEnv, linkEnv, pushEnv, serverEnv } from "./env";
 
 describe("serverEnv", () => {
   it("acepta una URL de Postgres", () => {
@@ -46,5 +46,61 @@ describe("authEnv", () => {
     expect(() => authEnv({ ...base, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "corta" })).toThrow(/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
     expect(() => authEnv({ ...base, IP_HASH_PEPPER: "pimienta-secreta" })).toThrow(/IP_HASH_PEPPER/);
     expect(() => authEnv({ ...base, IP_HASH_PEPPER: "pimienta-secreta" })).not.toThrow(/pimienta/);
+  });
+});
+
+describe("linkEnv (spec 005, enlace del turno)", () => {
+  const ok = { LINK_TOKEN_SECRET: "s".repeat(32), LINK_HASH_PEPPER: "p".repeat(32) };
+
+  it("exige las dos variables, de 32 caracteres o más", () => {
+    expect(linkEnv(ok)).toEqual({ LINK_TOKEN_SECRET: ok.LINK_TOKEN_SECRET, LINK_HASH_PEPPER: ok.LINK_HASH_PEPPER });
+    expect(() => linkEnv({ LINK_HASH_PEPPER: ok.LINK_HASH_PEPPER })).toThrow(/LINK_TOKEN_SECRET/);
+    expect(() => linkEnv({ ...ok, LINK_HASH_PEPPER: "corta" })).toThrow(/LINK_HASH_PEPPER/);
+  });
+
+  it("no acepta el mismo valor para las dos (si se filtra uno, no sirve para el otro)", () => {
+    expect(() => linkEnv({ LINK_TOKEN_SECRET: ok.LINK_TOKEN_SECRET, LINK_HASH_PEPPER: ok.LINK_TOKEN_SECRET })).toThrow(/LINK_HASH_PEPPER/);
+  });
+
+  it("nunca muestra los valores en el error", () => {
+    expect(() => linkEnv({ LINK_TOKEN_SECRET: "secreto-corto" })).not.toThrow(/secreto-corto/);
+  });
+});
+
+describe("pushEnv (spec 006, avisos por push)", () => {
+  const ok = {
+    VAPID_PUBLIC_KEY: "B".repeat(87),
+    VAPID_PRIVATE_KEY: "p".repeat(43),
+    VAPID_SUBJECT: "mailto:colo@example.com",
+    ACTION_TOKEN_SECRET: "a".repeat(32),
+  };
+
+  it("con las cuatro variables, el push está listo", () => {
+    expect(pushEnv(ok)).toEqual(ok);
+  });
+
+  it("caso 18: sin ninguna variable, no hay push (null), y la app sigue andando", () => {
+    expect(pushEnv({})).toBeNull();
+  });
+
+  it("acepta un sujeto https además de mailto", () => {
+    expect(pushEnv({ ...ok, VAPID_SUBJECT: "https://barber-colo.vercel.app" })?.VAPID_SUBJECT).toMatch(/^https:/);
+    expect(() => pushEnv({ ...ok, VAPID_SUBJECT: "colo@example.com" })).toThrow(/VAPID_SUBJECT/);
+  });
+
+  it("si está a medio cargar o algo es inválido, lo dice sin mostrar valores", () => {
+    expect(() => pushEnv({ ...ok, VAPID_PRIVATE_KEY: undefined })).toThrow(/VAPID_PRIVATE_KEY/);
+    expect(() => pushEnv({ ...ok, ACTION_TOKEN_SECRET: "secreto-corto" })).toThrow(/ACTION_TOKEN_SECRET/);
+    expect(() => pushEnv({ ...ok, ACTION_TOKEN_SECRET: "secreto-corto" })).not.toThrow(/secreto-corto/);
+    expect(() => pushEnv({ ...ok, VAPID_PUBLIC_KEY: "corta" })).toThrow(/VAPID_PUBLIC_KEY/);
+  });
+});
+
+describe("cronEnv (spec 006, reloj de cada minuto)", () => {
+  it("exige CRON_SECRET de 32 caracteres o más, aparte de las claves de push (DA-19)", () => {
+    expect(cronEnv({ CRON_SECRET: "c".repeat(32) })).toEqual({ CRON_SECRET: "c".repeat(32) });
+    expect(() => cronEnv({})).toThrow(/CRON_SECRET/);
+    expect(() => cronEnv({ CRON_SECRET: "reloj-corto" })).toThrow(/CRON_SECRET/);
+    expect(() => cronEnv({ CRON_SECRET: "reloj-corto" })).not.toThrow(/reloj-corto/);
   });
 });

@@ -1,0 +1,193 @@
+"use client";
+
+import { Check, TriangleAlert, X } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState, useTransition } from "react";
+import { formatMinute, formatPesos, minuteOfDayOf } from "@/shared/kernel";
+import { Button } from "@/ui/Button";
+import { Field, Select, TextInput } from "@/ui/Field";
+import { FormAlert } from "../_sesion/FormBits";
+import {
+  approveAction,
+  correctAttendanceAction,
+  markAttendedAction,
+  markNoShowAction,
+  rejectAction,
+  type MarkResultView,
+} from "./attendance-actions";
+
+// Spec 008, T7: acciones de asistencia y aprobación en la tarjeta del turno (RF-1 a RF-5, RF-8, RF-12 a RF-14,
+// RF-24, RF-32). Nunca "Eliminar" (I-03).
+
+/** Servicios activos para "Asistió con otro servicio" (P-17); los pone la agenda. */
+export const AgendaServices = createContext<{ id: string; name: string; priceCents: number }[]>([]);
+
+type Turn = { id: string; start: number; status: string; customer: { name: string } };
+const hour = (ms: number) => formatMinute(minuteOfDayOf(new Date(ms)));
+const firstName = (name: string) => name.replace(/ \(demo\)$/, "").split(" ")[0];
+
+/** Corre una acción y muestra su error (o los choques, RF-4). */
+function useAct(onChanged: () => void) {
+  const [result, setResult] = useState<MarkResultView | null>(null);
+  const [pending, run] = useTransition();
+  const act = (fn: () => Promise<MarkResultView>) =>
+    run(async () => {
+      setResult(null);
+      const r = await fn();
+      if (r.ok) onChanged();
+      else setResult(r);
+    });
+  return { result, setResult, pending, act };
+}
+
+function ErrorOf({ result }: { result: MarkResultView | null }) {
+  return result && !result.ok && "error" in result ? <FormAlert title="No se guardó">{result.error}</FormAlert> : null;
+}
+
+/**
+ * Asistió con otro servicio: los servicios activos con su precio de hoy; si choca con otro turno, lo avisa con la
+ * hora y el cliente y deja "Marcar igual" (RF-3, RF-4, P-17).
+ */
+function OtherService({ save, onClose, pending, result }: { save: (serviceId: string, force: boolean) => void; onClose: () => void; pending: boolean; result: MarkResultView | null }) {
+  const services = useContext(AgendaServices);
+  const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
+  const overlaps = result && !result.ok && "overlaps" in result ? result.overlaps : null;
+  return (
+    <div className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-chapa p-4 shadow-[inset_0_0_0_2px_var(--linea)]">
+      <Field label="Servicio que hiciste">
+        <Select value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
+          {services.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} · {formatPesos(s.priceCents)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {overlaps ? (
+        <p role="alert" className="inline-flex items-start gap-2 rounded-[var(--radius-control)] bg-espera-fondo px-4 py-3 font-bold shadow-[inset_0_0_0_2px_var(--espera)]">
+          <TriangleAlert aria-hidden size={20} strokeWidth={2.5} className="mt-0.5 shrink-0" />
+          Se superpone con {overlaps.map((o) => `el turno de las ${hour(o.start)} (${firstName(o.customerName)})`).join(" y ")}.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="esmalte" disabled={pending || !serviceId} onClick={() => save(serviceId, !!overlaps)}>
+          {pending ? "Guardando…" : overlaps ? "Marcar igual" : "Marcar Asistió"}
+        </Button>
+        <Button variant="texto" disabled={pending} onClick={onClose}>
+          Volver
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** RF-1, RF-25: Asistió y No vino. En "Ahora", Asistió es el botón rojo de la pantalla (DA-12). */
+export function MarkActions({ t, isNow = false, onChanged }: { t: Turn; isNow?: boolean; onChanged: () => void }) {
+  const { result, pending, act } = useAct(onChanged);
+  const [other, setOther] = useState(false);
+  return (
+    <div className="flex flex-col gap-3 border-t-2 border-linea pt-3">
+      <ErrorOf result={result} />
+      {other ? (
+        <OtherService
+          pending={pending}
+          result={result}
+          onClose={() => setOther(false)}
+          save={(serviceId, force) => act(() => markAttendedAction(t.id, serviceId, force))}
+        />
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button variant={isNow ? "principal" : "secundario"} disabled={pending} onClick={() => act(() => markAttendedAction(t.id))}>
+            <Check aria-hidden size={20} strokeWidth={2.75} /> {pending ? "Guardando…" : "Asistió"}
+          </Button>
+          <Button variant="secundario" disabled={pending} onClick={() => act(() => markNoShowAction(t.id))}>
+            <X aria-hidden size={20} strokeWidth={2.75} /> No vino
+          </Button>
+          <Button variant="texto" disabled={pending} onClick={() => setOther(true)}>
+            Asistió con otro servicio
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** RF-8: corregir la marca dentro de las 48 h (a la contraria). */
+export function CorrectAction({ t, onChanged }: { t: Turn; onChanged: () => void }) {
+  const { result, pending, act } = useAct(onChanged);
+  const [open, setOpen] = useState(false);
+  const to = t.status === "attended" ? "no_show" : "attended";
+  if (!open) {
+    return (
+      <Button variant="texto" className="self-start" onClick={() => setOpen(true)}>
+        Corregir
+      </Button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3 border-t-2 border-linea pt-3">
+      <ErrorOf result={result} />
+      <p className="font-bold">{to === "no_show" ? "¿No vino? Se borra el cobro y se le avisa la falta." : "¿Vino? Se cobra el servicio del turno."}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="esmalte" disabled={pending} onClick={() => act(() => correctAttendanceAction(t.id, to))}>
+          {pending ? "Guardando…" : to === "no_show" ? "Cambiar a No vino" : "Cambiar a Asistió"}
+        </Button>
+        <Button variant="texto" disabled={pending} onClick={() => setOpen(false)}>
+          Volver
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * RF-13, RF-14, RF-32: Aprobar (un toque) o Rechazar (con motivo opcional, confirmado en pantalla). Desde la
+ * notificación, `askReject` abre el rechazo: nunca rechaza solo (caso 23).
+ */
+export function ApprovalActions({ t, askReject = false, onChanged }: { t: Turn; askReject?: boolean; onChanged: () => void }) {
+  const { result, pending, act } = useAct(onChanged);
+  const [rejecting, setRejecting] = useState(askReject);
+  // Next reusa la pantalla: otro pedido de rechazar desde una notificación la vuelve a abrir.
+  const [asked, setAsked] = useState(askReject);
+  if (askReject !== asked) {
+    setAsked(askReject);
+    if (askReject) setRejecting(true);
+  }
+  const [reason, setReason] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (askReject) ref.current?.scrollIntoView({ block: "center" });
+  }, [askReject]);
+  return (
+    <div ref={ref} className="flex flex-col gap-3 border-t-2 border-linea pt-3">
+      <ErrorOf result={result} />
+      {rejecting ? (
+        <div className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-alerta-fondo p-4 shadow-[inset_0_0_0_2px_var(--alerta)]">
+          <p className="font-bold">¿Rechazás la reserva de las {hour(t.start)}? Le avisamos a {firstName(t.customer.name)}.</p>
+          <Field label="Motivo (opcional)" hint="Le llega al cliente.">
+            <TextInput value={reason} maxLength={220} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secundario" disabled={pending} onClick={() => act(() => rejectAction(t.id, reason))}>
+              {pending ? "Guardando…" : "Rechazar la reserva"}
+            </Button>
+            <Button variant="texto" disabled={pending} onClick={() => setRejecting(false)}>
+              Volver
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="font-bold">Faltó a sus últimos turnos. ¿Aprobás la reserva?</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="esmalte" disabled={pending} onClick={() => act(() => approveAction(t.id))}>
+              {pending ? "Guardando…" : "Aprobar"}
+            </Button>
+            <Button variant="secundario" disabled={pending} onClick={() => setRejecting(true)}>
+              Rechazar
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

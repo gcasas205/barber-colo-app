@@ -3,6 +3,7 @@ import { err, ok, type Result } from "@/shared/kernel";
 import { normalizeArPhone, type PhoneE164 } from "../domain/phone";
 import { withDemoMark } from "../domain/dependent";
 import { claimPhone } from "../domain/phone-claim";
+import { linkInTx } from "./linking";
 import { validateBirthday, validateName, type Birthday } from "../domain/profile";
 import { PhoneConflictError, type CustomerListItem, type CustomerRow, type CustomersStore, type CustomersTx, type ListCursor } from "./ports";
 
@@ -45,6 +46,7 @@ export async function saveProfile(
   deps: { store: CustomersStore },
   actor: Actor,
   input: { name: string; phone: string; birthday: Birthday | null },
+  now: Date = new Date(),
 ): Promise<Result<{ merged: boolean }, "NOT_ALLOWED" | FormError>> {
   if (actor.kind !== "customer" || !actor.customerId) return err("NOT_ALLOWED");
   const customerId = actor.customerId;
@@ -56,7 +58,7 @@ export async function saveProfile(
       deps.store.transaction(async (tx) => {
         const me = await tx.getCustomer(customerId);
         if (!me || me.role !== "holder") return err("NOT_ALLOWED" as const);
-        return applyProfile(tx, me, actor.userId, profile);
+        return applyProfile(tx, me, actor.userId, profile, now);
       }),
     taken, // caso 5
   );
@@ -67,14 +69,15 @@ async function applyProfile(
   me: CustomerRow,
   userId: string,
   { name, phone, birthday }: { name: string; phone: PhoneE164; birthday: Birthday | null },
+  now: Date,
 ): Promise<Result<{ merged: boolean }, FormError>> {
   const previousPhone = me.phone; // antes de actualizar: no depender de si `me` es una copia
   const owner = await tx.lockPhoneOwner(phone);
   const claim = claimPhone("account", owned(owner, me.id));
   if (claim === "taken_by_account") return err({ fields: { phone: "PHONE_TAKEN" } });
-  // RF-12: el invitado se une a la cuenta. Sus faltas la siguen; sus turnos futuros pasan a la
-  // cuenta cuando existan los turnos (spec 004).
-  if (claim === "guest_to_merge") await tx.linkGuest(owner!.id, me.id);
+  // RF-12: el invitado (o el cliente que cargó Colo) se une a la cuenta con sus turnos. Spec 005, RF-18: queda
+  // registrado como vinculación del sistema, con aviso a Colo, que la puede deshacer.
+  if (claim === "guest_to_merge") await linkInTx(tx, owner!.id, me.id, { kind: "system", userId: null }, now);
   // RF-25: los clientes de prueba conservan la marca "(demo)" aunque cambien el nombre.
   await tx.updateProfile(me.id, { fullName: withDemoMark(name, me.isDemo), phone, birthday });
   if (previousPhone !== phone) await tx.recordPhoneChange({ customerId: me.id, oldPhone: previousPhone, newPhone: phone, changedBy: userId });
@@ -108,8 +111,9 @@ export async function saveContact(
   deps: { store: CustomersStore },
   actor: Actor,
   input: { name: string; phone: string },
+  now: Date = new Date(),
 ): Promise<Result<{ customerId: string }, "NOT_ALLOWED" | FormError>> {
-  if (actor.kind === "customer") return saveHolderContact(deps, actor, input);
+  if (actor.kind === "customer") return saveHolderContact(deps, actor, input, now);
   if (actor.kind !== "guest") return err("NOT_ALLOWED");
   if (actor.customerId) return ok({ customerId: actor.customerId }); // ya cargó sus datos
   return saveGuestContact(deps, actor.userId, input);
@@ -120,11 +124,12 @@ async function saveHolderContact(
   deps: { store: CustomersStore },
   actor: Extract<Actor, { kind: "customer" }>,
   input: { name: string; phone: string },
+  now: Date,
 ): Promise<Result<{ customerId: string }, "NOT_ALLOWED" | FormError>> {
   const id = actor.customerId;
   const me = id ? await deps.store.transaction((tx) => tx.getCustomer(id)) : null;
   if (!id || !me) return err("NOT_ALLOWED");
-  const saved = await saveProfile(deps, actor, { ...input, birthday: me.birthday });
+  const saved = await saveProfile(deps, actor, { ...input, birthday: me.birthday }, now);
   return saved.ok ? ok({ customerId: id }) : saved;
 }
 
@@ -179,8 +184,16 @@ export async function listCustomers(
   after: ListCursor | null,
 ): Promise<Result<{ items: CustomerListItem[]; next: ListCursor | null }, "NOT_ALLOWED">> {
   if (actor.kind !== "barber") return err("NOT_ALLOWED");
-  const rows = await deps.store.transaction((tx) => tx.listCustomers(CUSTOMERS_PAGE + 1, after));
-  const items = rows.slice(0, CUSTOMERS_PAGE);
+  const { rows, linked } = await deps.store.transaction(async (tx) => {
+    const rows = await tx.listCustomers(CUSTOMERS_PAGE + 1, after);
+    const holders = rows.slice(0, CUSTOMERS_PAGE).flatMap((r) => (r.role === "holder" ? [r.id] : []));
+    return { rows, linked: holders.length ? await tx.linkedToHolders(holders) : [] };
+  });
+  // Spec 005, RF-22b: en la tarjeta del titular, los vinculados a su cuenta (no aparecen aparte).
+  const items = rows.slice(0, CUSTOMERS_PAGE).map((r) => ({
+    ...r,
+    linked: linked.filter((l) => l.holderId === r.id).map(({ manualId, name, via }) => ({ manualId, name, via })),
+  }));
   const last = items.at(-1);
   return ok({ items, next: rows.length > CUSTOMERS_PAGE && last ? { createdAt: last.createdAt, id: last.id } : null });
 }

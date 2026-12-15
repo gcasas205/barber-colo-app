@@ -135,7 +135,7 @@ with sync_playwright() as p:
     ok(m.locator(f"article[aria-label='Turno de {HIJO}']").count() == 1 and m.locator("article[aria-label='Tu próximo turno']").count() == 1, "RF-12: cada turno dice para quién es")
     # La cuenta puede tener otras personas a cargo (en producción las carga quien prueba): con alguien libre se
     # sigue ofreciendo reservar; si todos tienen, no.
-    free = [x.strip() for x in m.locator("section[aria-label] h2").all_inner_texts()]
+    free = [x.strip() for x in m.locator("section[aria-label]:not([aria-label='Avisos en el celular']) h2").all_inner_texts()]
     if free:
         ok(m.locator("a:has-text('Reservar turno')").count() == 1 and "Vos" not in free and HIJO not in free,
            f"RF-13: con otras personas libres ({', '.join(free)}) se ofrece reservar")

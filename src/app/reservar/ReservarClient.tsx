@@ -12,6 +12,8 @@ import { cx } from "@/ui/cx";
 import { Field, TextInput } from "@/ui/Field";
 import { Segmented } from "@/ui/Segmented";
 import { BookingView } from "../_reservar/BookingView";
+import { ApprovalNotice, BlockedNotice, type BookingEligibilityView } from "../_reservar/ConductNotice";
+import { rescheduleInput } from "../_reservar/reschedule-input";
 import { hour, turnosError, when } from "../_reservar/turno-text";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { errorText } from "../_sesion/messages";
@@ -21,7 +23,7 @@ import type { TurnoView } from "../turnos/turno-view";
 const TICK_MS = 30_000;
 
 /** Una persona de la cuenta para la que se puede reservar (spec 004b): el cliente y sus personas a cargo. */
-export type Member = { customerId: string; name: string; isSelf: boolean };
+export type Member = { customerId: string; name: string; isSelf: boolean; eligibility?: BookingEligibilityView | null };
 export type ContactNeeds = { needed: boolean; name: string; phone: string };
 
 /**
@@ -65,7 +67,8 @@ export function ReservarClient({
   });
   const [selected, setSelected] = useState<number | null>(null);
 
-  // Al reprogramar, el horario propio cuenta como libre (caso 6 de la 004) y el servicio no cambia.
+  // Al reprogramar, el lugar propio cuenta como libre (caso 6 de la 004), sin ofrecer el horario actual, y el
+  // servicio no cambia.
   const service: Service = turno
     ? (services.find((s) => s.id === turno.serviceId) ?? {
         id: turno.serviceId,
@@ -78,14 +81,21 @@ export function ReservarClient({
         position: 0,
       })
     : (services.find((s) => s.id === serviceId) ?? services[0]!);
-  const own = useMemo(
-    () => (turno ? { ...snapshot, occupations: snapshot.occupations.filter(([s, e]) => !(s === turno.start && e === turno.end)) } : snapshot),
-    [snapshot, turno],
-  );
-  const availability = useMemo(
-    () => computeAvailability(snapshotInput(own, service.durationMinutes, now), selection, snapshot.contactWhatsapp),
-    [own, service.durationMinutes, now, selection, snapshot.contactWhatsapp],
-  );
+  // Spec 008 (RF-11, RF-16): quien requiere aprobación (o mueve una reserva Por aprobar) ve horarios desde ahora +
+  // la anticipación de aprobación; el servidor lo vuelve a validar.
+  const conduct = members.find((m) => m.customerId === (turno ? turno.customerId : forId))?.eligibility ?? null;
+  const approval = conduct?.eligibility === "requires_approval" || turno?.status === "pending_approval";
+  const minNotice = approval && conduct ? conduct.minNoticeMinutes : null;
+  const availability = useMemo(() => {
+    const input = turno
+      ? rescheduleInput(snapshot, turno, service.durationMinutes, now)
+      : snapshotInput(snapshot, service.durationMinutes, now);
+    const withNotice =
+      minNotice === null
+        ? input
+        : { ...input, config: { ...input.config, minNoticeMinutes: Math.max(input.config.minNoticeMinutes, minNotice) } };
+    return computeAvailability(withNotice, selection, snapshot.contactWhatsapp);
+  }, [snapshot, turno, service.durationMinutes, now, selection, minNotice]);
 
   // RF-14: nadie de la cuenta puede reservar.
   if (!rescheduling && !forMember) {
@@ -144,32 +154,41 @@ export function ReservarClient({
             />
           </section>
         ) : null}
-        <BookingView
-          services={services}
-          service={service}
-          availability={availability}
-          today={localDateOf(now)}
-          notices={snapshot.notices}
-          selectedStart={selected}
-          serviceLocked={rescheduling}
-          actions={{
-            onService: (id) => (setServiceId(id), setSelected(null)),
-            onDay: (day) => (setSelection({ day, weekOf: null }), setSelected(null)),
-            onWeek: (weekOf) => (setSelection({ day: null, weekOf }), setSelected(null)),
-            onStart: (start) => setSelected(start.getTime()),
-          }}
-        />
+        {conduct?.eligibility === "blocked" && !rescheduling ? (
+          <BlockedNotice name={who} whatsapp={snapshot.contactWhatsapp || null} />
+        ) : (
+          <>
+            {approval && conduct ? <ApprovalNotice name={who} e={conduct} /> : null}
+            <BookingView
+              services={services}
+              service={service}
+              availability={availability}
+              today={localDateOf(now)}
+              notices={snapshot.notices}
+              selectedStart={selected}
+              serviceLocked={rescheduling}
+              actions={{
+                onService: (id) => (setServiceId(id), setSelected(null)),
+                onDay: (day) => (setSelection({ day, weekOf: null }), setSelected(null)),
+                onWeek: (weekOf) => (setSelection({ day: null, weekOf }), setSelected(null)),
+                onStart: (start) => setSelected(start.getTime()),
+              }}
+            />
+          </>
+        )}
       </section>
-      <Summary
-        key={`${forId}-${service.id}`}
-        service={service}
-        start={selected}
-        turno={turno}
-        forMember={forMember && !forMember.isSelf ? forMember : null}
-        now={now}
-        contact={rescheduling ? { needed: false, name: "", phone: "" } : contact}
-        onTaken={() => setSelected(null)}
-      />
+      {conduct?.eligibility === "blocked" && !rescheduling ? null : (
+        <Summary
+          key={`${forId}-${service.id}`}
+          service={service}
+          start={selected}
+          turno={turno}
+          forMember={forMember && !forMember.isSelf ? forMember : null}
+          now={now}
+          contact={rescheduling ? { needed: false, name: "", phone: "" } : contact}
+          onTaken={() => setSelected(null)}
+        />
+      )}
     </div>
   );
 }
@@ -267,17 +286,37 @@ function Summary({
         <div className="flex flex-col gap-2 border-t-2 border-linea pt-3">
           <p>Para reservar necesitamos tu nombre y tu celular. Es una sola vez.</p>
           <Field label="Tu nombre">
-            <TextInput ref={nameRef} autoComplete="given-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!fields.name} aria-describedby="error-nombre" />
+            <TextInput
+              ref={nameRef}
+              autoComplete="given-name"
+              maxLength={60}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              aria-invalid={!!fields.name}
+              aria-describedby="error-nombre"
+            />
           </Field>
           <FieldError id="error-nombre">{errorText(fields.name)}</FieldError>
           <Field label="Tu celular" hint="Con código de área, por ejemplo 11 3816-3491">
-            <TextInput type="tel" inputMode="tel" autoComplete="tel-national" maxLength={30} value={phone} onChange={(e) => setPhone(e.target.value)} aria-invalid={!!fields.phone} aria-describedby="error-celular" />
+            <TextInput
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel-national"
+              maxLength={30}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              aria-invalid={!!fields.phone}
+              aria-describedby="error-celular"
+            />
           </Field>
           <FieldError id="error-celular">{errorText(fields.phone)}</FieldError>
         </div>
       ) : null}
       {late && start !== null ? (
-        <p role="alert" className="inline-flex items-start gap-2 rounded-[var(--radius-control)] bg-alerta-fondo p-3 font-bold shadow-[inset_0_0_0_2px_var(--alerta)]">
+        <p
+          role="alert"
+          className="inline-flex items-start gap-2 rounded-[var(--radius-control)] bg-alerta-fondo p-3 font-bold shadow-[inset_0_0_0_2px_var(--alerta)]"
+        >
           <TriangleAlert aria-hidden size={20} strokeWidth={2.5} className="mt-0.5 shrink-0 text-alerta" />
           Faltan menos de {APPOINTMENT_POLICY.lateThresholdMinutes / 60} horas: el cambio va a quedar registrado como reprogramación tarde.
         </p>
