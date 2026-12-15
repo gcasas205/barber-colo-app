@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const m = vi.hoisted(() => ({ deliverPending: vi.fn(), deps: vi.fn(), touchTick: vi.fn(), processDueActions: vi.fn(), runDailyJobs: vi.fn() }));
+const m = vi.hoisted(() => ({ deliverPending: vi.fn(), deps: vi.fn(), touchTick: vi.fn(), processDueActions: vi.fn(), runDailyJobs: vi.fn(), expirePendingApprovals: vi.fn() }));
 vi.mock("@/modules/notifications", () => ({ deliverPending: m.deliverPending }));
-vi.mock("@/modules/appointments", () => ({ touchTick: m.touchTick, processDueActions: m.processDueActions, runDailyJobs: m.runDailyJobs }));
+vi.mock("@/modules/appointments", () => ({
+  touchTick: m.touchTick,
+  processDueActions: m.processDueActions,
+  runDailyJobs: m.runDailyJobs,
+  expirePendingApprovals: m.expirePendingApprovals,
+}));
 vi.mock("./notifications", () => ({ notificationsDeps: m.deps, DELIVERY_BUDGET_MS: 8000 }));
 vi.mock("./appointments", () => ({ appointmentsDeps: () => "turnos" }));
 
@@ -16,12 +21,21 @@ describe("reloj de cada minuto (spec 006, RF-46)", () => {
   });
 
   it("spec 007: touchTick → processDueActions → runDailyJobs → deliverPending", async () => {
-    expect(TICK_STEPS.map((s) => s.name)).toEqual(["touchTick", "processDueActions", "runDailyJobs", "deliverPending"]);
+    expect(TICK_STEPS.map((s) => s.name)).toEqual(["touchTick", "processDueActions", "runDailyJobs", "expirePendingApprovals", "deliverPending"]);
     m.processDueActions.mockImplementation(async (_d, _n, opts) => (opts.onError("a1", Object.assign(new Error("Juan"), { code: "23505" })), { reminded: 1, requested: 0, expired: 0, failed: 1 }));
     m.runDailyJobs.mockResolvedValue({ summary: 1, unreachable: 0 });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const out = await runTick(NOW, TICK_STEPS.slice(0, 3));
-    expect(out).toEqual({ touchTick: { ok: 1 }, processDueActions: { reminded: 1, requested: 0, expired: 0, failed: 1 }, runDailyJobs: { summary: 1, unreachable: 0 } });
+    m.expirePendingApprovals.mockImplementation(async (_d, _n, opts) => (opts.onError("a2", Object.assign(new Error("Ana"), { code: "40001" })), { expired: 2, failed: 1 }));
+    const out = await runTick(NOW, TICK_STEPS.slice(0, 4));
+    expect(out).toEqual({
+      touchTick: { ok: 1 },
+      processDueActions: { reminded: 1, requested: 0, expired: 0, failed: 1 },
+      runDailyJobs: { summary: 1, unreachable: 0 },
+      expirePendingApprovals: { expired: 2, failed: 1 },
+    });
+    expect(m.expirePendingApprovals).toHaveBeenCalledWith("turnos", NOW, expect.anything());
+    expect(JSON.stringify(warn.mock.calls)).toContain("40001");
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("Ana");
     expect(m.touchTick).toHaveBeenCalledWith("turnos", NOW);
     expect(m.processDueActions).toHaveBeenCalledWith("turnos", NOW, expect.anything());
     expect(JSON.stringify(warn.mock.calls)).toContain("23505");

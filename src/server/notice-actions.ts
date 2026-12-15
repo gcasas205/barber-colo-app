@@ -1,5 +1,5 @@
 import "server-only";
-import { confirmAppointment, firstName, keepAppointment, type AppointmentsDeps } from "@/modules/appointments";
+import { approveBooking, confirmAppointment, firstName, keepAppointment, type AppointmentsDeps } from "@/modules/appointments";
 import type { Actor } from "@/modules/identity";
 import { useNoticeAction as consumeNoticeAction, relativeDay, type NoticeAction, type NoticeAudience, type NotificationsDeps } from "@/modules/notifications";
 import { database } from "@/shared/db/client";
@@ -20,6 +20,9 @@ const ofDay = (start: Date, now: Date) => {
   const day = relativeDay(start, now);
   return day.startsWith("el ") ? `del ${day.slice(3)}` : `de ${day}`;
 };
+
+/** Como los avisos a Colo: "las 16:00" si es hoy; si no, "las 00:15 de mañana". */
+const barberWhen = (start: Date, now: Date) => (relativeDay(start, now) === "hoy" ? at(start) : `${at(start)} ${ofDay(start, now)}`);
 
 /**
  * Spec 007: el cliente de la cuenta (o el invitado) del usuario que tocó "Confirmar". El token y el celular ya los
@@ -55,9 +58,22 @@ export function keepHandler(deps: () => AppointmentsDeps): ActionHandler {
   return async ({ userId, appointmentId, now }) => {
     const r = await keepAppointment(deps(), { kind: "barber", userId, demo: false }, appointmentId, now);
     if (!r.ok) return { done: false, url: "/colo" };
-    // Como los avisos a Colo: "las 16:00" si es hoy; si no, "las 00:15 de mañana".
-    const when = relativeDay(r.value.start, now) === "hoy" ? at(r.value.start) : `${at(r.value.start)} ${ofDay(r.value.start, now)}`;
+    const when = barberWhen(r.value.start, now);
     return { done: true, title: "Listo", body: `Mantuviste el turno de ${firstName(r.value.personName)} de ${when}.`, url: `/colo?dia=${localDateOf(r.value.start)}` };
+  };
+}
+
+/** Spec 008, RF-32: "Aprobar" de Colo. Vencida (la rechaza, caso 24) o ya decidida: abre la agenda de ese día. */
+export function approveHandler(deps: () => AppointmentsDeps): ActionHandler {
+  return async ({ userId, appointmentId, now }) => {
+    const actor: Actor = { kind: "barber", userId, demo: false };
+    const r = await approveBooking(deps(), actor, appointmentId, now);
+    if (!r.ok) {
+      const a = await deps().transaction((tx) => tx.get(appointmentId));
+      return { done: false, url: a ? `/colo?dia=${localDateOf(a.start)}` : "/colo" };
+    }
+    const when = barberWhen(r.value.start, now);
+    return { done: true, title: "Listo", body: `Aprobaste el turno de ${firstName(r.value.personName)} de ${when}.`, url: `/colo?dia=${localDateOf(r.value.start)}` };
   };
 }
 
@@ -68,6 +84,7 @@ export function keepHandler(deps: () => AppointmentsDeps): ActionHandler {
 export const NOTICE_ACTIONS: Partial<Record<NoticeAction, ActionHandler>> = {
   confirm: confirmHandler(appointmentsDeps, actorForNotice),
   keep: keepHandler(appointmentsDeps),
+  approve: approveHandler(appointmentsDeps),
 };
 
 /**

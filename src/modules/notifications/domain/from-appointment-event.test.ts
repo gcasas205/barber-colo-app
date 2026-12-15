@@ -153,3 +153,16 @@ describe("noticesForAppointmentEvent (RF-25 a RF-30, RF-35)", () => {
     expect(noticesForAppointmentEvent(fact({ kind: "rescheduled", from: { start: at("16:00") }, to: null }))).toEqual([]);
   });
 });
+
+describe("reserva Por aprobar (spec 008, caso 25)", () => {
+  it("no genera el aviso común de nueva reserva: el de aprobación lo manda la 008", () => {
+    expect(noticesForAppointmentEvent(fact({ status: "pending_approval" }))).toEqual([]);
+    expect(noticesForAppointmentEvent(fact({ status: "reserved" }))).toHaveLength(1);
+  });
+
+  it("los eventos de la 008 no avisan acá", () => {
+    for (const kind of ["approved", "rejected", "attended", "no_show", "attendance_corrected"]) {
+      expect(noticesForAppointmentEvent(fact({ kind, actor: "barber" }))).toEqual([]);
+    }
+  });
+});

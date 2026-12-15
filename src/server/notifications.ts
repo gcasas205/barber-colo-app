@@ -164,6 +164,7 @@ async function appointmentFact(tx: Database, eventId: string, e: AppointmentEven
     .select((eb) => [
       "a.customer_id",
       "a.price_cents",
+      "a.status",
       "c.full_name",
       "c.role",
       "s.name as service_name",
@@ -192,6 +193,7 @@ async function appointmentFact(tx: Database, eventId: string, e: AppointmentEven
     to: e.to ? { start: e.to.start } : null,
     late: e.late,
     reason: e.reason,
+    status: a.status,
   };
 }
 

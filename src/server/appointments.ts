@@ -1,7 +1,9 @@
 import "server-only";
 import type { AppointmentEvent, AppointmentsDeps } from "@/modules/appointments";
 import type { Notifier } from "@/modules/notifications";
+import { consecutiveNoShows, eligibility } from "@/modules/conduct";
 import { createAppointmentsStore } from "@/modules/appointments/infrastructure/appointments-store";
+import { createConductStore } from "@/modules/conduct/infrastructure/conduct-store";
 import { createServiceAdmin } from "@/modules/pricing/infrastructure/service-admin";
 import { createBlockOccupations, createScheduleRepository } from "@/modules/schedule/infrastructure/schedule-repository";
 import { database, type Database } from "@/shared/db/client";
@@ -31,6 +33,7 @@ export function appointmentsDeps(db: Database = database(), opts: { notifier?: (
         const blocks = createBlockOccupations(tx);
         const services = createServiceAdmin(tx);
         const notifier = notifierOf(tx);
+        const conduct = createConductStore(tx);
         return fn({
           ...store,
           addEvent: async (e) => {
@@ -64,6 +67,12 @@ export function appointmentsDeps(db: Database = database(), opts: { notifier?: (
           },
           // Spec 008 (S-3): el lugar de los descuentos. Sin la 009, el precio final es el base.
           settle: async (q) => ({ finalPriceCents: q.basePriceCents }),
+          // Spec 008: Conducta decide con el bloqueo (suyo o del titular) y las marcas que le pasa Turnos.
+          eligibilityOf: async (customerId) => {
+            const state = await conduct.blockState(customerId);
+            const n = consecutiveNoShows(await store.marksOf(customerId));
+            return { eligibility: eligibility({ ...state, consecutiveNoShows: n }), consecutiveNoShows: n };
+          },
           service: async (id) => {
             const s = (await services.listAll()).find((x) => x.id === id);
             return s ? { id: s.id, name: s.name, durationMinutes: s.durationMinutes, priceCents: s.priceCents, active: s.active } : null;

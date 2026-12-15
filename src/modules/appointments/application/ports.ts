@@ -2,7 +2,7 @@ import type { Interval, ScheduleConfig, WeeklyRange } from "@/modules/schedule";
 import type { LocalDate } from "@/shared/kernel";
 import type { Notifier } from "@/modules/notifications";
 import type { NoticeSettings } from "../domain/deadlines";
-import type { Mark } from "@/modules/conduct";
+import type { Eligibility, Mark } from "@/modules/conduct";
 import type { ActiveStatus, AppointmentStatus, MarkStatus } from "../domain/policy";
 
 export type Appointment = {
@@ -232,7 +232,17 @@ export interface AppointmentsTx {
   activeOverlapping(period: Interval, exclude: string): Promise<{ id: string; start: Date; end: Date; customerName: string }[]>;
   /** El lugar de los descuentos (S-3): en la 008 devuelve el precio base; la 009 lo reemplaza. */
   settle(q: { customerId: string; serviceId: string; basePriceCents: number; date: LocalDate }): Promise<{ finalPriceCents: number }>;
+  /** RF-11, RF-19: habilitación de la persona (bloqueo propio o del titular, y faltas seguidas). Lo arma el servidor con Conducta. */
+  eligibilityOf(customerId: string): Promise<{ eligibility: Eligibility; consecutiveNoShows: number }>;
+  /** RF-11 (DA-5): las dos anticipaciones de los ajustes de la agenda. */
+  bookingNotice(): Promise<BookingNotice>;
+  /** RF-15: ids de reservas Por aprobar vencidas (inicio − 1 h <= now), las más próximas primero. */
+  pendingApprovalCandidates(now: Date, limit: number): Promise<string[]>;
+  /** `for update skip locked`: null si no existe o si otra corrida del reloj lo tiene. */
+  lockPendingApproval(id: string): Promise<Appointment | null>;
 }
+
+export type BookingNotice = { minNoticeMinutes: number; approvalMinNoticeMinutes: number };
 
 /** Avisos de día fijo (RF-5, RF-24). */
 export type DailyJob = "daily_summary" | "unreachable_tomorrow";

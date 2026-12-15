@@ -64,7 +64,7 @@ const toAppointment = (r: Row): Appointment => ({
  */
 export function createAppointmentsStore(
   db: Database,
-): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent" | "notify" | "reachable" | "settle"> & {
+): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent" | "notify" | "reachable" | "settle" | "eligibilityOf"> & {
   /** Spec 006: devuelve el id del evento (los avisos lo usan como clave, RF-23). */
   addEvent(e: AppointmentEvent): Promise<string>;
   activeIntervals(r: Interval, exclude: string | null): Promise<Interval[]>;
@@ -494,6 +494,33 @@ export function createAppointmentsStore(
       if (isUuid(exclude)) q = q.where("a.id", "<>", exclude);
       const rows = await q.orderBy(sql`lower(a.period)`).execute();
       return rows.map((r) => ({ id: r.id, start: new Date(r.start), end: new Date(r.end), customerName: r.customer_name }));
+    },
+
+    async bookingNotice() {
+      const r = await db
+        .selectFrom("app.schedule_settings")
+        .select(["min_notice_minutes", "approval_min_notice_minutes"])
+        .executeTakeFirstOrThrow();
+      return { minNoticeMinutes: r.min_notice_minutes, approvalMinNoticeMinutes: r.approval_min_notice_minutes };
+    },
+
+    async pendingApprovalCandidates(now, limit) {
+      // Índice appointments_pending_idx. RF-15: vence a 1 h del inicio (lo fino lo decide `approvalExpired`).
+      const rows = await db
+        .selectFrom("app.appointments")
+        .select("id")
+        .where("status", "=", "pending_approval")
+        .where(sql<boolean>`lower(period) <= ${now}::timestamptz + interval '1 hour'`)
+        .orderBy(sql`lower(period)`)
+        .limit(limit)
+        .execute();
+      return rows.map((r) => r.id);
+    },
+
+    async lockPendingApproval(id) {
+      if (!isUuid(id)) return null;
+      const row = await base().where("a.id", "=", id).where("a.status", "=", "pending_approval").forUpdate("a").skipLocked().executeTakeFirst();
+      return row ? toAppointment(row as Row) : null;
     },
 
     async setStatusIf(id, from, to) {

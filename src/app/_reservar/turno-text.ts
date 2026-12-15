@@ -23,5 +23,7 @@ export const TURNO_MESSAGES: Record<string, string> = {
   // Spec 007.
   TOO_EARLY: "Todavía no se puede confirmar: te lo pedimos 1 hora antes del turno.",
   CHANGED: "El turno cambió, actualizamos la pantalla.",
+  // Spec 008 (RF-19).
+  BLOCKED: "No podés reservar desde la app. Escribile a Colo por WhatsApp.",
 };
 export const turnosError = (code: string) => TURNO_MESSAGES[code] ?? errorText(code) ?? errorText("TRY_AGAIN")!;

@@ -2,6 +2,7 @@ import type { Actor } from "@/modules/identity";
 import { addDays, compareLocalDate, err, instantAt, localDateOf, ok, type LocalDate, type Result } from "@/shared/kernel";
 import { initialStatus, isActiveStatus, isUpcoming, validateBarberReason } from "../domain/policy";
 import { customerOf, membersOf, ownActive, viewerOf, type Who } from "./access";
+import { eligibilityWithNotice, requestApproval } from "./approval";
 import { cancelCore, rescheduleCore, type ChangeError } from "./changes";
 import { endOf, freeStarts, isOffered } from "./slots";
 import { FRESH_MARKS, type AgendaItem, type Appointment, type AppointmentsDeps, type AppointmentsTx, type BarberNotice } from "./ports";
@@ -9,8 +10,6 @@ import { FRESH_MARKS, type AgendaItem, type Appointment, type AppointmentsDeps, 
 const MINUTE = 60_000;
 const NOT_ALLOWED = err("NOT_ALLOWED" as const);
 const isActive = (a: Appointment) => isActiveStatus(a.status);
-
-
 
 /** Por qué `who` no puede reservar para `target` (otra cuenta o un turno futuro), o null. Bloquea al cliente. */
 async function bookingBlock(
@@ -32,7 +31,14 @@ async function memberName(tx: AppointmentsTx, who: Who, customerId: string): Pro
   return (await tx.accountMembers(who.account ?? "")).find((m) => m.customerId === customerId)?.name ?? "";
 }
 
-export type BookError = "NOT_ALLOWED" | "NEEDS_CONTACT" | "SERVICE_UNAVAILABLE" | "SLOT_TAKEN" | "UPCOMING_ELSEWHERE" | { hasUpcoming: Appointment };
+export type BookError =
+  | "NOT_ALLOWED"
+  | "NEEDS_CONTACT"
+  | "SERVICE_UNAVAILABLE"
+  | "SLOT_TAKEN"
+  | "UPCOMING_ELSEWHERE"
+  | "BLOCKED"
+  | { hasUpcoming: Appointment };
 
 /**
  * RF-8 a RF-12. Spec 004b: el titular puede reservar para una persona a cargo (`forCustomerId`); el límite de
@@ -51,17 +57,20 @@ export async function book(
     const target = input.forCustomerId ?? who.customerId;
     const blocked = await bookingBlock(tx, who, target, now);
     if (blocked) return err(blocked);
+    // Spec 008: bloqueado no reserva (RF-19); con 3 faltas seguidas, a 2 h o más y Por aprobar (RF-11).
+    const e = await eligibilityWithNotice(tx, target);
+    if (e.eligibility === "blocked") return err("BLOCKED" as const);
     const service = await tx.service(input.serviceId);
     if (!service?.active) return err("SERVICE_UNAVAILABLE" as const);
     const ok_ = await isOffered(tx, { start: input.start, serviceMinutes: service.durationMinutes, now, exclude: null, forBarber: false });
-    if (!ok_) return err("SLOT_TAKEN" as const);
+    if (!ok_ || input.start.getTime() < now.getTime() + e.minNoticeMinutes * MINUTE) return err("SLOT_TAKEN" as const);
     const period = endOf(input.start, service.durationMinutes);
-    const status = initialStatus(input.start, now);
+    const status = initialStatus(input.start, now, e.eligibility);
     const id = await tx.insert({ customerId: target, serviceId: service.id, period, status, priceCents: service.priceCents, bookedAt: now, origin: "customer" });
     if (id === "OVERLAP") return err("SLOT_TAKEN" as const); // RF-12: la base lo frenó
     await tx.addEvent({ appointmentId: id, at: now, actor: "customer", actorUserId: who.userId, kind: "booked", from: null, to: period, late: false, reason: null });
     const name = target === who.customerId ? "" : await memberName(tx, who, target);
-    return ok({
+    const created: Appointment = {
       id,
       customerId: target,
       customerName: name,
@@ -73,7 +82,12 @@ export async function book(
       customerReschedules: 0,
       bookedAt: now,
       ...FRESH_MARKS(now),
-    });
+    };
+    if (status === "pending_approval") {
+      const personName = name || (await tx.contactFor(target))?.name || "";
+      await requestApproval(tx, { ...created, customerName: personName }, e.consecutiveNoShows, now);
+    }
+    return ok(created);
   });
 }
 

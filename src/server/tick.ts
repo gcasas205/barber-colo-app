@@ -1,5 +1,5 @@
 import "server-only";
-import { processDueActions, runDailyJobs, touchTick } from "@/modules/appointments";
+import { expirePendingApprovals, processDueActions, runDailyJobs, touchTick } from "@/modules/appointments";
 import { deliverPending } from "@/modules/notifications";
 import { appointmentsDeps } from "./appointments";
 import { DELIVERY_BUDGET_MS, notificationsDeps } from "./notifications";
@@ -38,11 +38,20 @@ export const runDailyJobsStep: TickStep = {
   run: (now) => runDailyJobs(appointmentsDeps(), now),
 };
 
+/** Spec 008, RF-15: rechaza las reservas Por aprobar que llegaron a 1 h del inicio sin decisión. */
+export const expirePendingApprovalsStep: TickStep = {
+  name: "expirePendingApprovals",
+  run: (now) =>
+    expirePendingApprovals(appointmentsDeps(), now, {
+      onError: (id, e) => console.warn(`[reloj] falló la reserva por aprobar ${id}:`, codeOf(e)),
+    }),
+};
+
 /**
  * Pasos del reloj, en orden. La 007 y la 008 insertan los suyos **antes** de `deliverPendingStep`, que va
  * siempre último para mandar en el mismo minuto lo que crearon los demás (RNF-3).
  */
-export const TICK_STEPS: TickStep[] = [touchTickStep, processDueActionsStep, runDailyJobsStep, deliverPendingStep];
+export const TICK_STEPS: TickStep[] = [touchTickStep, processDueActionsStep, runDailyJobsStep, expirePendingApprovalsStep, deliverPendingStep];
 
 /**
  * RF-46: corre los pasos uno por uno, cada uno en su `try` (uno que falla no frena a los siguientes, caso 22),

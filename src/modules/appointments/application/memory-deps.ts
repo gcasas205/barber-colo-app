@@ -1,3 +1,4 @@
+import { consecutiveNoShows, eligibility } from "@/modules/conduct";
 import type { Actor } from "@/modules/identity";
 import type { NotifyInput } from "@/modules/notifications";
 import type { Interval, WeeklyRange } from "@/modules/schedule";
@@ -54,8 +55,15 @@ export function memory() {
     lastTick: null as Date | null,
     failing: new Set<string>(),
     locked: new Set<string>(),
+    /** Spec 008: clientes bloqueados y anticipación para reservas Por aprobar. */
+    blockedCustomers: new Set<string>(),
+    approvalMinNoticeMinutes: 120,
   };
   const active = (a: Appointment) => isActiveStatus(a.status);
+  const marksOf = (c: string) =>
+    state.appts
+      .filter((a) => a.customerId === c && (a.status === "attended" || a.status === "no_show"))
+      .map((a) => ({ start: a.start, outcome: a.status as "attended" | "no_show" }));
   const mark = (id: string, field: "reminderSentAt" | "confirmationRequestedAt", when: Date) => {
     const a = state.appts.find((x) => x.id === id)!;
     if (a[field]) return false;
@@ -179,10 +187,7 @@ export function memory() {
         lastTickAt: async () => state.lastTick,
         touchTick: async (when) => void (state.lastTick = when),
         // Spec 008.
-        marksOf: async (c) =>
-          state.appts
-            .filter((a) => a.customerId === c && (a.status === "attended" || a.status === "no_show"))
-            .map((a) => ({ start: a.start, outcome: a.status as "attended" | "no_show" })),
+        marksOf: async (c) => marksOf(c),
         setMark: async (id, mk) => {
           const a = state.appts.find((x) => x.id === id)!;
           Object.assign(a, { status: mk.status, markedAt: mk.markedAt, finalPriceCents: mk.finalPriceCents });
@@ -196,6 +201,26 @@ export function memory() {
             .filter((a) => a.id !== exclude && active(a) && overlaps(a, period))
             .map((a) => ({ id: a.id, start: a.start, end: a.end, customerName: a.customerName })),
         settle: async (q) => ({ finalPriceCents: q.basePriceCents }),
+        eligibilityOf: async (c) => {
+          const person = state.customers.get(c);
+          const holder = [...state.customers].find(([, h]) => person?.holderName && h.name === person.holderName && h.account === person.account)?.[0];
+          const n = consecutiveNoShows(marksOf(c));
+          const blocked = state.blockedCustomers.has(c);
+          const holderBlocked = !!holder && state.blockedCustomers.has(holder);
+          return { eligibility: eligibility({ blocked, holderBlocked, consecutiveNoShows: n }), consecutiveNoShows: n };
+        },
+        bookingNotice: async () => ({ minNoticeMinutes: state.config.minNoticeMinutes, approvalMinNoticeMinutes: state.approvalMinNoticeMinutes }),
+        pendingApprovalCandidates: async (now, limit) =>
+          state.appts
+            .filter((a) => a.status === "pending_approval" && a.start.getTime() - 60 * 60_000 <= now.getTime())
+            .sort((a, b) => a.start.getTime() - b.start.getTime())
+            .slice(0, limit)
+            .map((a) => a.id),
+        lockPendingApproval: async (id) => {
+          if (state.failing.has(id)) throw Object.assign(new Error("falla de prueba"), { code: "XX000" });
+          const a = state.appts.find((x) => x.id === id);
+          return a && !state.locked.has(id) ? { ...a } : null;
+        },
         notify: async (input, when) => {
           if (state.notices.some((n) => n.dedupeKey === input.dedupeKey)) return "duplicate";
           state.notices.push({ ...input, at: when });

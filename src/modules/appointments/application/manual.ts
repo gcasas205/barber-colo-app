@@ -43,7 +43,7 @@ export async function bookByBarber(
   input: { customerId: string; serviceId: string; start: Date },
   now: Date,
   links: LinkIssuer,
-): Promise<Result<{ appointment: Appointment; share: Share }, BarberBookError>> {
+): Promise<Result<{ appointment: Appointment; share: Share; warning: "blocked" | "requires_approval" | null }, BarberBookError>> {
   if (actor.kind !== "barber") return err("NOT_ALLOWED");
   return deps.transaction(async (tx) => {
     await tx.lockScheduleShared();
@@ -77,7 +77,9 @@ export async function bookByBarber(
       bookedAt: now,
       ...FRESH_MARKS(now),
     };
-    return ok({ appointment, share: shareOf(contact, appointment, link) });
+    // Spec 008, RF-21: se advierte y se deja seguir; nunca nace Por aprobar.
+    const { eligibility } = await tx.eligibilityOf(input.customerId);
+    return ok({ appointment, share: shareOf(contact, appointment, link), warning: eligibility === "normal" ? null : eligibility });
   });
 }
 

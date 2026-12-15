@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { correctAttendance, markAttended, markNoShow } from "@/modules/appointments";
+import { correctAttendance, expirePendingApprovals, getBookingEligibility, markAttended, markNoShow } from "@/modules/appointments";
 import type { Actor } from "@/modules/identity";
 import { appointmentsDeps } from "@/server/appointments";
 import { createDatabase, type Database } from "@/shared/db/client";
@@ -21,12 +21,12 @@ let manual = "";
 let userId = "";
 let colo: Actor;
 
-async function turno(customerId: string, start: string, service = "Corte") {
+async function turno(customerId: string, start: string, service = "Corte", status = "reserved") {
   const { rows } = await admin.query(
     `insert into app.appointments (customer_id, service_id, period, status, price_cents, booked_at)
-     select $1, id, tstzrange($2::timestamptz, $2::timestamptz + interval '30 minutes', '[)'), 'reserved', price_cents, $3
+     select $1, id, tstzrange($2::timestamptz, $2::timestamptz + interval '30 minutes', '[)'), $5, price_cents, $3
      from app.services where name = $4 returning id`,
-    [customerId, at(start), at("09:00", "2027-01-15"), service],
+    [customerId, at(start), at("09:00", "2027-01-15"), service, status],
   );
   return rows[0].id as string;
 }
@@ -35,6 +35,7 @@ async function clean() {
   await admin.query(`delete from app.notifications where appointment_id in ${mine}`, [[holder, manual]]);
   await admin.query(`delete from app.appointment_events where appointment_id in ${mine}`, [[holder, manual]]);
   await admin.query("delete from app.appointments where customer_id = any($1)", [[holder, manual]]);
+  await admin.query("delete from app.customer_blocks where customer_id = any($1)", [[holder, manual]]);
 }
 
 beforeAll(async () => {
@@ -102,5 +103,34 @@ describe("asistencia con la base (RF-2 a RF-10)", () => {
       [id],
     );
     expect(last.rows[0]).toEqual({ kind: "attendance_corrected", to_service_id: completo.id, from_price_cents: 1_800_000 });
+  });
+});
+
+describe("reservas por aprobar y bloqueo con la base (RF-11, RF-15, RF-19)", () => {
+  it("dos corridas superpuestas del vencimiento rechazan y avisan una sola vez", async () => {
+    const id = await turno(holder, "18:00", "Corte", "pending_approval");
+    const [a, b] = await Promise.all([expirePendingApprovals(appointmentsDeps(db), at("17:00")), expirePendingApprovals(appointmentsDeps(other), at("17:00"))]);
+    expect(a.expired + b.expired).toBe(1);
+    expect((await admin.query("select status from app.appointments where id = $1", [id])).rows[0].status).toBe("rejected");
+    const events = await admin.query("select actor, kind from app.appointment_events where appointment_id = $1", [id]);
+    expect(events.rows).toEqual([{ actor: "system", kind: "rejected" }]);
+    const notices = await admin.query("select kind from app.notifications where appointment_id = $1", [id]);
+    expect(notices.rows).toEqual([{ kind: "booking_expired" }]);
+  });
+
+  it("habilitación: 3 faltas seguidas piden aprobación con la anticipación de los ajustes; un bloqueo gana", async () => {
+    const juan: Actor = { kind: "customer", userId, customerId: holder, profileComplete: true, demo: false };
+    for (const [i, h] of ["10:00", "11:00", "12:00"].entries()) {
+      const id = await turno(holder, h, "Corte", "reserved");
+      await markNoShow(appointmentsDeps(db), colo, id, at(`1${i + 3}:00`));
+    }
+    const approval = (await admin.query("select approval_min_notice_minutes from app.schedule_settings")).rows[0].approval_min_notice_minutes;
+    expect(await getBookingEligibility(appointmentsDeps(db), juan)).toEqual({
+      ok: true,
+      value: { eligibility: "requires_approval", consecutiveNoShows: 3, minNoticeMinutes: expect.any(Number) },
+    });
+    expect(((await getBookingEligibility(appointmentsDeps(db), juan)) as { value: { minNoticeMinutes: number } }).value.minNoticeMinutes).toBeGreaterThanOrEqual(approval);
+    await admin.query("insert into app.customer_blocks (customer_id) values ($1)", [holder]);
+    expect(await getBookingEligibility(appointmentsDeps(db), juan)).toMatchObject({ ok: true, value: { eligibility: "blocked" } });
   });
 });

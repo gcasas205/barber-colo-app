@@ -19,6 +19,8 @@ export type AppointmentFact = {
   to: { start: Date } | null;
   late: boolean;
   reason: string | null;
+  /** Spec 008 (caso 25): estado del turno; una reserva Por aprobar avisa a Colo con su propio aviso. */
+  status?: string;
 };
 
 type Draft = Omit<NotifyInput, "recipient" | "appointmentId" | "dedupeKey" | "kind"> & { kind: NoticeKind };
@@ -40,7 +42,7 @@ const who = (f: AppointmentFact) => ({ personName: f.personName, holderName: f.h
 
 function booked(f: AppointmentFact): NotifyInput[] {
   const start = f.to?.start;
-  if (!start) return [];
+  if (!start || f.status === "pending_approval") return [];
   if (f.actor === "customer") {
     const data = { ...who(f), start };
     return build(f, BARBER, { kind: "appointment_booked", data, url: appointmentUrl("barber", start) });

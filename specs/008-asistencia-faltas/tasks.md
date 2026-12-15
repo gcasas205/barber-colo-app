@@ -88,7 +88,7 @@ se ajusta el plan antes de seguir.
     - Con el servicio cambiado también cambian la hora de fin y el precio base del turno (DA-13); la base no frena el
       choque porque el turno ya no está activo al quedar Asistió.
     - crapper, dryer y mutator siguen sin estar en `tools/ub/` en este entorno: no se corrieron.
-- [ ] **T4. [agente] Reservas con habilitación, aprobar, rechazar, acción Aprobar y vencimiento automático.** RF-11 a RF-17, RF-19, RF-21, RF-31, RF-32
+- [x] **T4. [agente] Reservas con habilitación, aprobar, rechazar, acción Aprobar y vencimiento automático.** RF-11 a RF-17, RF-19, RF-21, RF-31, RF-32
   - Hecho cuando: `book`, `rescheduleCore`, `cancelCore` y `bookByBarber` usan `eligibilityOf` y
     `approval_min_notice_minutes`; `approval.ts` con `approveBooking` (rechaza si ya venció), `rejectBooking` y
     `expirePendingApprovals` (una transacción por reserva) insertado en `TICK_STEPS` de la 006 antes de
@@ -96,6 +96,22 @@ se ajusta el plan antes de seguir.
     `status` para que un `booked` Por aprobar no avise `appointment_booked`; tests en memoria de los casos 6, 7, 8,
     11, 12, 21, 23, 24 y 25; integración: dos corridas superpuestas del paso no rechazan ni avisan dos veces;
     `npm run check` en verde.
+  - Nota (2026-12-15): hecha. `application/approval.ts` (tests en memoria con los casos 6, 7, 8, 11, 12, 21, 24 y 25,
+    RF-16, RF-21 y RF-31), `approveHandler` en `NOTICE_ACTIONS` y `expirePendingApprovalsStep` en `TICK_STEPS` (antes de
+    `deliverPending`); integración: dos corridas del vencimiento a la vez (un solo evento y un solo aviso) y
+    habilitación con faltas y bloqueo. Asumido:
+    - Puertos `eligibilityOf` (lo arma `src/server/appointments.ts` con `createConductStore(tx).blockState` y
+      `consecutiveNoShows` de las marcas), `bookingNotice`, `pendingApprovalCandidates` y `lockPendingApproval`.
+    - `getBookingEligibility` devuelve `minNoticeMinutes` ya resuelto (la mayor de las dos si requiere aprobación); un
+      bloqueado usa la común. `book` responde `BLOCKED` (texto en `turno-text.ts`) y `SLOT_TAKEN` si el horario
+      está antes de la anticipación que le toca.
+    - Por aprobar nunca es tarde: ni al cancelar (DA-15) ni al reprogramar (por coherencia). Reprogramar exige la
+      anticipación de aprobación y conserva el estado.
+    - `AppointmentFact.status` (opcional) y `appointmentFact` lo lee: un `booked` Por aprobar no avisa
+      `appointment_booked`. Los demás avisos de la 006 (cancelar o mover un Por aprobar) siguen igual.
+    - `dedupeKey` de `approval_requested` = `approval_requested:<id>:<slotSetAt>` (reprogramar no vuelve a pedir:
+      el `notify` se hace solo al reservar).
+    - Aprobar desde la notificación con error (vencida, ya decidida) abre `/colo?dia=<día del turno>`.
 - [ ] **T5. [agente] Conducta: bloquear y desbloquear, y ficha del cliente (casos de uso).** RF-18 a RF-20, RF-27, RF-31
   - Hecho cuando: `conduct/application/blocks.ts`, `conduct/infrastructure/conduct-store.ts` y
     `src/server/customer-file.ts` (`getCustomerFile`); tests en memoria de los casos 12, 13 y 14 y de los conteos de la

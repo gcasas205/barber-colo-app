@@ -8,7 +8,7 @@ import { FRESH_MARKS } from "@/modules/appointments/application/ports";
 vi.mock("server-only", () => ({}));
 vi.mock("./notifications", () => ({ notificationsDeps: () => null }));
 vi.mock("./appointments", () => ({ appointmentsDeps: () => null }));
-const { NOTICE_ACTIONS, REJECTED, runNoticeAction, confirmHandler, keepHandler } = await import("./notice-actions");
+const { NOTICE_ACTIONS, REJECTED, runNoticeAction, confirmHandler, keepHandler, approveHandler } = await import("./notice-actions");
 
 // Spec 006, T7: acciones desde la notificación (RF-38 a RF-40, RF-43, casos 7 a 10).
 const NOW = new Date("2026-12-15T10:00:00-03:00");
@@ -44,7 +44,10 @@ const confirmed = { done: true as const, title: "Listo", body: "Confirmaste tu t
 
 describe("registro de acciones (plan §4)", () => {
   it("la 007 registra confirm y keep; release y reject nunca tienen (abren la app)", () => {
-    expect(Object.keys(NOTICE_ACTIONS).sort()).toEqual(["confirm", "keep"]);
+    // Spec 008 (RF-32): Aprobar es directa; Rechazar abre la agenda (caso 23), nunca tiene handler.
+    expect(Object.keys(NOTICE_ACTIONS).sort()).toEqual(["approve", "confirm", "keep"]);
+    expect(ACTION_MODE.reject).toBe("open");
+    expect(openActionUrl("reject", "a1", "barber", new Date("2026-11-25T18:00:00-03:00"))).toBe("/colo?dia=2026-11-25&rechazar=a1");
     expect(ACTION_MODE.release).toBe("open");
     expect(openActionUrl("release", "a1", "barber", new Date("2026-11-25T15:40:00-03:00"))).toBe("/colo?dia=2026-11-25&liberar=a1");
   });
@@ -100,14 +103,14 @@ describe("runNoticeAction", () => {
 
 // Spec 007, T5: Confirmar y Mantener desde la notificación (RF-11, RF-17, RF-33).
 describe("handlers de la 007", () => {
-  const turno = (status: "reserved" | "unconfirmed" | "confirmed", customerId = "c1") => {
+  const turno = (status: "reserved" | "unconfirmed" | "confirmed" | "pending_approval", customerId = "c1") => {
     const m = memory();
     const bookedAt = at("09:00", "2026-11-20");
     m.state.appts.push({ id: "a1", customerId, customerName: m.state.customers.get(customerId)!.name, serviceId: "1", serviceName: "Corte", start: at("16:00"), end: at("16:30"), status, priceCents: 1_800_000, customerReschedules: 0, bookedAt, ...FRESH_MARKS(bookedAt), confirmationRequestedAt: at("15:00") });
     m.state.events.push({ id: "1", appointmentId: "a1", at: bookedAt, actor: "customer", actorUserId: "u1", kind: "booked", from: null, to: null, late: false, reason: null });
     return m;
   };
-  const ctx = (action: "confirm" | "keep", now: Date) =>
+  const ctx = (action: "confirm" | "keep" | "approve", now: Date) =>
     action === "confirm"
       ? { action, userId: "u1", audience: "customer" as const, appointmentId: "a1", now }
       : { action, userId: "colo", audience: "barber" as const, appointmentId: "a1", now };
@@ -147,5 +150,16 @@ describe("handlers de la 007", () => {
     expect(await keep(ctx("keep", at("15:41")))).toEqual({ done: false, url: "/colo" });
     const started = turno("unconfirmed");
     expect(await keepHandler(() => started.deps)(ctx("keep", at("16:00")))).toEqual({ done: false, url: "/colo" });
+  });
+
+  it("spec 008: Aprobar desde la notificación una vez; vencida o ya decidida abre la agenda de ese día (RF-32, caso 24)", async () => {
+    const m = turno("pending_approval");
+    const approve = approveHandler(() => m.deps);
+    expect(await approve(ctx("approve", at("14:00")))).toEqual({ done: true, title: "Listo", body: "Aprobaste el turno de Lucas de las 16:00.", url: "/colo?dia=2026-11-25" });
+    expect(m.state.appts[0]!.status).toBe("reserved");
+    expect(await approve(ctx("approve", at("14:01")))).toEqual({ done: false, url: "/colo?dia=2026-11-25" });
+    const late = turno("pending_approval");
+    expect(await approveHandler(() => late.deps)(ctx("approve", at("15:00")))).toEqual({ done: false, url: "/colo?dia=2026-11-25" });
+    expect(late.state.appts[0]!.status).toBe("rejected");
   });
 });
