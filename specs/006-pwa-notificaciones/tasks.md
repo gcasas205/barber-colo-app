@@ -173,9 +173,36 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
     (g) `?cancelar=` abre la confirmación de la 004 en la tarjeta del turno (con la advertencia de tarde) y limpia
     la dirección; si el turno no es de la cuenta o ya empezó, no abre nada; (h) la insignia de la campana usa el
     rojo del poste (no es un botón: no compite con el botón rojo de la pantalla).
-- [ ] **T9. [agente] e2e local y validación.** Criterios de finalización, casos 1 a 23
+- [x] **T9. [agente] e2e local y validación.** Criterios de finalización, casos 1 a 23
   - Hecho cuando: `tests/e2e/avisos.py` y los e2e anteriores pasan en local; la validación RF por RF (skill `sdd`)
     dice qué test cubre cada RF y cuáles quedan para la verificación manual de T10; `MEMORY.md` actualizado.
+  - Nota (2026-12-15): `tests/e2e/avisos.py` en verde en local (Chromium con `channel="chromium"`: el sin pantalla
+    clásico niega siempre el permiso). Chromium de código abierto **no puede suscribirse** al servicio de push
+    (no tiene claves de Google): RF-6, RF-9 y la llegada real del push quedan para T10. También en verde en local:
+    `turnos.py`, `a_cargo.py` (selector ajustado para no tomar la tarjeta de avisos), `manuales.py`, `ajustes.py`,
+    `csp.py`; `npm run test:integration` 113/113; `npm run check` en verde.
+  - Validación RF por RF:
+    | RF | Cubierto por |
+    |---|---|
+    | RF-1 | `manifest.test.ts`, e2e (SW activo, manifest, sin errores de instalación); celular real: T10 |
+    | RF-2, RF-3, RF-7, RF-8 | `AvisosCard.test.tsx`, `setup-state.test.ts`; iPhone real: T10 |
+    | RF-4, RF-5 | `AvisosCard.test.tsx`, e2e (Mi perfil e Inicio) |
+    | RF-6, RF-9, RF-10, RF-12 | `subscriptions.test.ts`, `notify.test.ts`, integración; tocar en un celular real: T10 |
+    | RF-11 | `signout.test.ts`, e2e (suscripción del navegador borrada al salir) |
+    | RF-13 a RF-17 | `inbox.test.ts`, `AvisosList.test.tsx`, `Bell.test.tsx`, integración, e2e (campana, leídos) |
+    | RF-18 a RF-24 | `delivery.test.ts`, integración (`notifications.test.ts`, `tick.test.ts`, caso 13) |
+    | RF-25 a RF-35 | `from-appointment-event.test.ts`, `render.test.ts`, integración, e2e (Nuevo turno, Turno cancelado) |
+    | RF-36 | integración (`reachableAppointments`), `AgendaDay.test.tsx`, e2e ("Sin avisos") |
+    | RF-37, RF-41 | `tests/sw/sw.test.ts`; botones en Android e iPhone sin botones: T10 |
+    | RF-38 | `sw.test.ts`, `InicioClient.test.tsx`, e2e (`?cancelar=`); tocar "Cancelar turno" en Android: T10 |
+    | RF-39, RF-40, RF-43 | `actions.test.ts`, `notice-actions.test.ts`, `route.test.ts`, `action-token.test.ts` |
+    | RF-42 | `index.test.ts`, `notify.test.ts` |
+    | RF-44, RF-45 | integración (`notifications.test.ts`, caso 21), migración `avisos-retencion` |
+    | RF-46 | `tick.test.ts`, `route.test.ts`, integración `tick.test.ts`, e2e (401 y 200); Supabase Cron real: T10 |
+    | RNF-1, RNF-2, RNF-5 | T10 (costo, tiempos y plataformas reales) |
+    | RNF-3, RNF-4 | logs solo con código (tests), `csp.test.ts`, e2e sin errores de CSP |
+    | RNF-6 | tests en Buenos Aires, UTC y Tokio (`npm test`) |
+    **Pendiente:** crapper, dryer y mutator (no están en `tools/ub/` en este entorno).
 - [ ] **T10. [persona] Claves, secretos, despliegue y prueba en celulares reales.** RF-1, RF-2, RF-9, RF-18, RF-38, RF-46, RNF-1, RNF-5
   - Hecho cuando: Gonzalo (1) genera las claves VAPID con `npx web-push generate-vapid-keys` en su máquina y dos
     secretos de 32+ caracteres (`ACTION_TOKEN_SECRET`, `CRON_SECRET`); (2) carga en Vercel → Settings → Environment
@@ -187,3 +214,21 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
     Android tocando "Cancelar turno" en la notificación (se abre la cancelación, no se cancela solo), y de
     Supabase → Cron mostrando `avisos-tic` con ejecuciones correctas. Estos secretos sirven también para la 007 y
     la 008: no se vuelven a cargar.
+  - Instructivo para Gonzalo (paso a paso):
+    1. En tu máquina: `npx web-push generate-vapid-keys` (da una clave pública y una privada). Dos secretos más:
+       `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` dos veces (uno para
+       `ACTION_TOKEN_SECRET`, otro para `CRON_SECRET`). No los pegues en el chat ni en el repo.
+    2. Vercel → proyecto → Settings → Environment Variables → Production: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
+       `VAPID_SUBJECT` (`mailto:tu-correo`), `ACTION_TOKEN_SECRET`, `CRON_SECRET`. Faltan también, de la 005,
+       `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` si todavía no están.
+    3. Supabase → SQL Editor (proyecto `ohfedpyxtowaeaafemkb`):
+       `select vault.create_secret('<mismo valor que CRON_SECRET>', 'cron_secret');`
+       `select vault.create_secret('https://barber-colo.vercel.app', 'app_url');`
+    4. Supabase → Database → Extensions: que estén activos `pg_cron` y `pg_net` (la migración crea `pg_net`).
+       Revisar la política de pausa del plan gratis y si `net._http_response` se borra sola (riesgo 5 del plan).
+    5. Aprobar el deploy (entorno `production`); la migración `20261215100100_tick_cron.sql` crea `avisos-tic`.
+    6. Probar en un Android (Chrome) y en un iPhone (iOS 16.4+, instalada desde Compartir → Agregar a inicio):
+       Mi perfil → Activar avisos → Probar aviso; reservar con otra cuenta y ver el aviso de Colo; en Android,
+       tocar "Cancelar turno" de un aviso "Colo te anotó un turno" (abre la cancelación, no cancela sola); Supabase
+       → Integrations → Cron → `avisos-tic` con ejecuciones correctas. Confirmar también la licencia MPL-2.0 de
+       `web-push` (T4).
