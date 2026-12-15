@@ -44,8 +44,11 @@ export async function expireCore(tx: AppointmentsTx, a: Appointment, now: Date):
   return true;
 }
 
-export type ConfirmResult = { status: "confirmed" | "unconfirmed"; start: Date; forName: string | null };
-export type ConfirmError = "TOO_EARLY" | "STARTED" | "NOT_FOUND" | "CHANGED";
+/** `changed`: si este pedido cambió algo (false: ya estaba confirmado, o "Voy igual" repetido). */
+export type ConfirmResult = { status: "confirmed" | "unconfirmed"; start: Date; forName: string | null; changed: boolean };
+export type ConfirmError = "TOO_EARLY" | "STARTED" | "NOT_FOUND" | "CHANGED" | "LATE";
+/** `acceptLate: false`: desde la notificación, tarde no se registra (se abre la app, donde está "Voy igual"). */
+export type ConfirmOptions = { acceptLate: boolean };
 
 /**
  * RF-11 a RF-15 (plan §4): confirmar con la fila bloqueada. Si la ventana ya venció y el reloj no lo procesó, la
@@ -57,10 +60,13 @@ export async function confirmCore(
   actorUserId: string | null,
   forName: string | null,
   now: Date,
+  opts: ConfirmOptions = { acceptLate: true },
 ): Promise<Result<ConfirmResult, ConfirmError>> {
+  const expired = dueAction(a, await tx.noticeSettings(), now) === "expire";
+  if (!opts.acceptLate && (expired || confirmCheck(a, now) === "LATE")) return err("LATE");
   let current = a;
-  if (dueAction(a, await tx.noticeSettings(), now) === "expire" && (await expireCore(tx, a, now))) current = { ...a, status: "unconfirmed" };
-  const done = (status: ConfirmResult["status"]) => ok({ status, start: a.start, forName });
+  if (expired && (await expireCore(tx, a, now))) current = { ...a, status: "unconfirmed" };
+  const done = (status: ConfirmResult["status"], changed: boolean) => ok({ status, start: a.start, forName, changed });
   switch (confirmCheck(current, now)) {
     case "OK":
       if (!(await tx.setStatusIf(a.id, "reserved", "confirmed"))) return err("CHANGED");
@@ -76,12 +82,11 @@ export async function confirmCore(
         },
         now,
       );
-      return done("confirmed");
+      return done("confirmed", true);
     case "ALREADY_CONFIRMED":
-      return done("confirmed");
+      return done("confirmed", false);
     case "LATE":
-      await lateConfirmation(tx, current, actorUserId, now);
-      return done("unconfirmed");
+      return done("unconfirmed", await lateConfirmation(tx, current, actorUserId, now));
     case "TOO_EARLY":
       return err("TOO_EARLY");
     case "STARTED":
@@ -92,8 +97,8 @@ export async function confirmCore(
 }
 
 /** RF-13: "Voy igual". No cambia el estado; Colo decide (D7-05). Una sola vez por horario (caso 15). */
-async function lateConfirmation(tx: AppointmentsTx, a: Appointment, actorUserId: string | null, now: Date): Promise<void> {
-  if (!(await tx.markLateConfirmed(a.id, now))) return;
+async function lateConfirmation(tx: AppointmentsTx, a: Appointment, actorUserId: string | null, now: Date): Promise<boolean> {
+  if (!(await tx.markLateConfirmed(a.id, now))) return false;
   await tx.addEvent({ appointmentId: a.id, at: now, actor: "customer", actorUserId, kind: "late_confirmation", from: null, to: null, late: false, reason: null });
   await tx.notify(
     {
@@ -109,19 +114,26 @@ async function lateConfirmation(tx: AppointmentsTx, a: Appointment, actorUserId:
     },
     now,
   );
+  return true;
 }
 
 /**
  * RF-11 (app y notificación): el titular (o el invitado desde su dispositivo) confirma un turno de su cuenta. No
  * exige el perfil completo: solo mira sus turnos.
  */
-export async function confirmAppointment(deps: AppointmentsDeps, actor: Actor, id: string, now: Date): Promise<Result<ConfirmResult, ConfirmError | "NOT_ALLOWED">> {
+export async function confirmAppointment(
+  deps: AppointmentsDeps,
+  actor: Actor,
+  id: string,
+  now: Date,
+  opts: ConfirmOptions = { acceptLate: true },
+): Promise<Result<ConfirmResult, ConfirmError | "NOT_ALLOWED">> {
   const who = viewerOf(actor);
   if (!who) return NOT_ALLOWED;
   return deps.transaction(async (tx) => {
     const a = await ownActive(tx, who, id);
     if (!a) return NOT_FOUND;
-    return confirmCore(tx, a, who.userId, a.customerId === who.customerId ? null : firstName(a.customerName), now);
+    return confirmCore(tx, a, who.userId, a.customerId === who.customerId ? null : firstName(a.customerName), now, opts);
   });
 }
 

@@ -104,11 +104,18 @@ mutator sin sobrevivientes) en los archivos tocados de `src/modules`.
     - Se arregló la intermitencia de `tests/integration/tick.test.ts` (006): el pedido de pg_net se lee dentro de
       una transacción sin confirmar, así el worker no lo saca de la cola antes.
 
-- [ ] **T5. [agente] Acciones de la notificación.** RF-11, RF-14, RF-17, RF-33, RNF-6
+- [x] **T5. [agente] Acciones de la notificación.** RF-11, RF-14, RF-17, RF-33, RNF-6
   - Hecho cuando: `confirm` y `keep` registrados en `NOTICE_ACTIONS` (`src/server/notice-actions.ts` de la 006)
     con tests: se ejecutan una sola vez; tarde, empezado o ya confirmado → `{ done: false, url }`; `release` sigue
     sin handler y sale como acción que abre `/colo?dia=…&liberar=<id>`; "Cancelar turno" del recordatorio y del
     pedido abre `/turnos?cancelar=<id>` (006).
+  - Hecha (2026-12-15). Asumido: el handler arma el actor desde el usuario del token (`actorForNotice`: titular de
+    esa cuenta o invitado de ese dispositivo; Colo por la audiencia `barber` que verificó la 006) y la autorización
+    sobre el turno es la del caso de uso. Desde la notificación **no** se registra "Voy igual": `confirmAppointment`
+    con `acceptLate: false` devuelve `LATE` sin vencer ni avisar (el reloj vence en el minuto siguiente). Para
+    distinguir "ya confirmado", `ConfirmResult` suma `changed`. Textos: "Confirmaste tu turno de hoy a las 16:00." /
+    "Mantuviste el turno de Lucas de las 16:00." con título "Listo". Si no se hizo, abre `/turnos` o `/colo`.
+    `relativeDay` pasa a la API pública de Avisos.
 
 - [ ] **T6. [agente] Pantallas del cliente: `/turnos` y `/t`.** RF-11 a RF-15, RF-18, RF-30, RF-31
   - Hecho cuando: tests de componentes de la tarjeta en cada estado de `confirmView` (antes de la ventana,

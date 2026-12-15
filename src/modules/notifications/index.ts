@@ -14,6 +14,7 @@ export {
   type Recipient,
 } from "./domain/notice";
 export { noticesForAppointmentEvent, type AppointmentFact } from "./domain/from-appointment-event";
+export { relativeDay } from "./domain/render";
 export { pushSetupState, type PushEnvironment, type PushSetupState } from "./domain/setup-state";
 export type {
   ActionSigner,

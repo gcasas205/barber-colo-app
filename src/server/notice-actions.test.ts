@@ -2,10 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { ACTION_MODE, openActionUrl, type NoticeAction } from "@/modules/notifications";
 import { fakeSigner, memoryDeps, memoryNotifications } from "@/modules/notifications/application/memory-deps";
 import type { NewNotification } from "@/modules/notifications";
+import { at, lucas, memory } from "@/modules/appointments/application/memory-deps";
+import { FRESH_MARKS } from "@/modules/appointments/application/ports";
 
 vi.mock("server-only", () => ({}));
 vi.mock("./notifications", () => ({ notificationsDeps: () => null }));
-const { NOTICE_ACTIONS, REJECTED, runNoticeAction } = await import("./notice-actions");
+vi.mock("./appointments", () => ({ appointmentsDeps: () => null }));
+const { NOTICE_ACTIONS, REJECTED, runNoticeAction, confirmHandler, keepHandler } = await import("./notice-actions");
 
 // Spec 006, T7: acciones desde la notificación (RF-38 a RF-40, RF-43, casos 7 a 10).
 const NOW = new Date("2026-12-15T10:00:00-03:00");
@@ -40,8 +43,10 @@ async function setup(actions: NoticeAction[] = ["confirm", "cancel"]) {
 const confirmed = { done: true as const, title: "Listo", body: "Confirmaste tu turno.", url: "/turnos" };
 
 describe("registro de acciones (plan §4)", () => {
-  it("la 006 no registra handlers; release y reject nunca tienen", () => {
-    expect(NOTICE_ACTIONS).toEqual({});
+  it("la 007 registra confirm y keep; release y reject nunca tienen (abren la app)", () => {
+    expect(Object.keys(NOTICE_ACTIONS).sort()).toEqual(["confirm", "keep"]);
+    expect(ACTION_MODE.release).toBe("open");
+    expect(openActionUrl("release", "a1", "barber", new Date("2026-11-25T15:40:00-03:00"))).toBe("/colo?dia=2026-11-25&liberar=a1");
   });
 
   it("casos 8 a 10: 'Cancelar turno' abre la cancelación de la app, nunca cancela con un toque", () => {
@@ -90,5 +95,57 @@ describe("runNoticeAction", () => {
     expect(await runNoticeAction({ token: token("confirm"), endpoint: PHONE }, NOW, deps, { confirm: boom })).toEqual(REJECTED);
     expect(JSON.stringify(warn.mock.calls)).not.toContain("dato personal");
     warn.mockRestore();
+  });
+});
+
+// Spec 007, T5: Confirmar y Mantener desde la notificación (RF-11, RF-17, RF-33).
+describe("handlers de la 007", () => {
+  const turno = (status: "reserved" | "unconfirmed" | "confirmed", customerId = "c1") => {
+    const m = memory();
+    const bookedAt = at("09:00", "2026-11-20");
+    m.state.appts.push({ id: "a1", customerId, customerName: m.state.customers.get(customerId)!.name, serviceId: "1", serviceName: "Corte", start: at("16:00"), end: at("16:30"), status, priceCents: 1_800_000, customerReschedules: 0, bookedAt, ...FRESH_MARKS(bookedAt), confirmationRequestedAt: at("15:00") });
+    m.state.events.push({ id: "1", appointmentId: "a1", at: bookedAt, actor: "customer", actorUserId: "u1", kind: "booked", from: null, to: null, late: false, reason: null });
+    return m;
+  };
+  const ctx = (action: "confirm" | "keep", now: Date) =>
+    action === "confirm"
+      ? { action, userId: "u1", audience: "customer" as const, appointmentId: "a1", now }
+      : { action, userId: "colo", audience: "barber" as const, appointmentId: "a1", now };
+  const asLucas = async () => lucas;
+
+  it("confirmar en la ventana: hecho, con el texto del resultado (una vez)", async () => {
+    const m = turno("reserved");
+    const confirm = confirmHandler(() => m.deps, asLucas);
+    expect(await confirm(ctx("confirm", at("15:10")))).toEqual({ done: true, title: "Listo", body: "Confirmaste tu turno de hoy a las 16:00.", url: "/turnos" });
+    expect(m.state.appts[0]!.status).toBe("confirmed");
+    // Ya confirmado: no cambió nada, abre la app.
+    expect(await confirm(ctx("confirm", at("15:11")))).toEqual({ done: false, url: "/turnos" });
+  });
+
+  it("persona a cargo: 'Confirmaste el turno de Tomi'", async () => {
+    const m = turno("reserved", "c3");
+    expect(await confirmHandler(() => m.deps, asLucas)(ctx("confirm", at("15:10")))).toMatchObject({ done: true, body: "Confirmaste el turno de Tomi de hoy a las 16:00." });
+  });
+
+  it("tarde o empezado: no se hace desde la notificación (abre la app, donde está 'Voy igual')", async () => {
+    const late = turno("reserved");
+    expect(await confirmHandler(() => late.deps, asLucas)(ctx("confirm", at("15:31")))).toEqual({ done: false, url: "/turnos" });
+    expect(late.state.appts[0]!.status).toBe("reserved");
+    const started = turno("reserved");
+    expect(await confirmHandler(() => started.deps, asLucas)(ctx("confirm", at("16:00")))).toEqual({ done: false, url: "/turnos" });
+  });
+
+  it("sin cliente para ese usuario: abre la app", async () => {
+    const m = turno("reserved");
+    expect(await confirmHandler(() => m.deps, async () => null)(ctx("confirm", at("15:10")))).toEqual({ done: false, url: "/turnos" });
+  });
+
+  it("mantener un SinConfirmar: hecho; empezado o ya decidido abre la agenda de ese día", async () => {
+    const m = turno("unconfirmed");
+    const keep = keepHandler(() => m.deps);
+    expect(await keep(ctx("keep", at("15:40")))).toEqual({ done: true, title: "Listo", body: "Mantuviste el turno de Lucas de las 16:00.", url: "/colo?dia=2026-11-25" });
+    expect(await keep(ctx("keep", at("15:41")))).toEqual({ done: false, url: "/colo" });
+    const started = turno("unconfirmed");
+    expect(await keepHandler(() => started.deps)(ctx("keep", at("16:00")))).toEqual({ done: false, url: "/colo" });
   });
 });

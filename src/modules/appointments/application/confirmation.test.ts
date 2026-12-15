@@ -43,7 +43,7 @@ const events = (m: ReturnType<typeof memory>) => m.state.events.slice(1).map((e)
 describe("confirmar desde la app (RF-11 a RF-15)", () => {
   it("caso 6: a las 15:29 confirma; Colo recibe el aviso", async () => {
     const m = seeded();
-    expect(await confirmAppointment(m.deps, lucas, "a1", at("15:29"))).toEqual({ ok: true, value: { status: "confirmed", start: START, forName: null } });
+    expect(await confirmAppointment(m.deps, lucas, "a1", at("15:29"))).toEqual({ ok: true, value: { status: "confirmed", start: START, forName: null, changed: true } });
     expect(appt(m).status).toBe("confirmed");
     expect(events(m)).toEqual(["customer:confirmed"]);
     expect(m.state.events[1]).toMatchObject({ actorUserId: "u1", reason: null });
@@ -60,7 +60,7 @@ describe("confirmar desde la app (RF-11 a RF-15)", () => {
 
   it("RF-15: confirmar otra vez no cambia nada", async () => {
     const m = seeded({ status: "confirmed" });
-    expect(await confirmAppointment(m.deps, lucas, "a1", at("15:10"))).toMatchObject({ ok: true, value: { status: "confirmed" } });
+    expect(await confirmAppointment(m.deps, lucas, "a1", at("15:10"))).toMatchObject({ ok: true, value: { status: "confirmed", changed: false } });
     expect(events(m)).toEqual([]);
     expect(m.state.notices).toEqual([]);
   });
@@ -93,6 +93,16 @@ describe("confirmar desde la app (RF-11 a RF-15)", () => {
     expect(await confirmAppointment(m.deps, lucas, "a1", at("15:36"))).toMatchObject({ ok: true, value: { status: "unconfirmed" } });
     expect(kinds(m)).toEqual(["late_confirmation"]);
     expect(events(m)).toEqual(["customer:late_confirmation"]);
+  });
+
+  it("desde la notificación (acceptLate: false), tarde no cambia nada", async () => {
+    const m = seeded();
+    expect(await confirmAppointment(m.deps, lucas, "a1", at("15:30"), { acceptLate: false })).toEqual({ ok: false, error: "LATE" });
+    expect(appt(m).status).toBe("reserved");
+    expect(m.state.notices).toEqual([]);
+    const u = seeded({ status: "unconfirmed" });
+    expect(await confirmAppointment(u.deps, lucas, "a1", at("15:35"), { acceptLate: false })).toEqual({ ok: false, error: "LATE" });
+    expect(u.state.notices).toEqual([]);
   });
 
   it("RF-19: 'Voy igual' después del inicio avisa sin acciones", async () => {
