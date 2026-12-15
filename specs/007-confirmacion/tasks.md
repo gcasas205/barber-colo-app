@@ -1,6 +1,6 @@
 # Tareas — Spec 007: Recordatorio, confirmación y resumen diario
 
-Estado: borrador (2026-12-14), alineado con la 006 y la 008 el 2026-12-14 · Plan: [`plan.md`](plan.md)
+Estado: T1 a T8 hechas (2026-12-15); falta la T9 [persona]. Alineado con la 006 y la 008 el 2026-12-14 · Plan: [`plan.md`](plan.md)
 
 **Orden de implementación: 005 → 006 → 007 → 008.** Antes de empezar: spec y plan aprobados por Gonzalo (con
 las decisiones D7-01 a D7-22 revisadas) y **la 006 en `main`** (contrato de su plan §4: `Notifier`,
@@ -145,11 +145,43 @@ mutator sin sobrevivientes) en los archivos tocados de `src/modules`.
     detenidos" arriba de la agenda. En Ajustes, la sección Avisos dice que el pedido sale siempre 1 h antes.
     Capturas: en la T8.
 
-- [ ] **T8. [agente] e2e local y validación.** Criterios de finalización
+- [x] **T8. [agente] e2e local y validación.** Criterios de finalización
   - Hecho cuando: `tests/e2e/confirmacion.py` en verde en local (recordatorio, pedido, confirmar en la app;
     vencimiento, "Voy igual", Liberar; confirmar desde el enlace; cambiar horas en Ajustes) junto con los e2e
     anteriores (incluido `avisos.py` de la 006); validación RF por RF escrita en `validacion.md`; textos de §6 del
     plan mostrados a Gonzalo; `MEMORY.md` actualizado.
+  - Hecha (2026-12-15). `tests/e2e/confirmacion.py` en verde en local (20/20): reloj con otro secreto (401, nada
+    procesado) y con el secreto (pedido y vencimiento, solo contadores, otra corrida no repite); Cliente 1 confirma en
+    `/turnos`; Cliente 2 "Voy igual" (oscuro); Colo abre `/colo?…&liberar=` (no libera solo) y libera; Cliente 2 ve
+    "Colo liberó tu turno"; un cliente sin cuenta confirma en `/t`; franja de reloj detenido; Ajustes → Avisos guarda
+    y audita. Turnos cargados con SQL a minutos de ahora y token de enlace armado en el script con los secretos
+    locales. También en verde: `avisos.py`, `turnos.py`, `manuales.py`, `a_cargo.py`; `npm run check`;
+    `npm run test:integration` 127/127. Capturas 360 px en `/tmp/shots/007-*.png` (Inicio en ventana, "Voy igual"
+    en oscuro, agenda con la confirmación de liberar, enlace en ventana, sección Avisos).
+    Asumido: la validación RF por RF va acá (pedido del coordinador) y no en un `validacion.md` aparte; los textos de
+    §6 quedan para que Gonzalo los apruebe en la T9.
+  - Validación RF por RF:
+    | RF | Cubierto por |
+    |---|---|
+    | RF-1 | `policy.test.ts` (`canTransition`), `confirmation.test.ts` y `clock.test.ts` (evento con actor en cada cambio), integración `confirmation-schema.test.ts` (enums, `check` del sistema) |
+    | RF-2 a RF-4 | `deadlines.test.ts` (bordes), `clock.test.ts` (casos 20, 21), integración `confirmation.test.ts` (bandeja del titular) |
+    | RF-5 | `clock.test.ts` (aviso de las 20:00, uno solo, abre mañana) |
+    | RF-6, RF-10 | `deadlines.test.ts` (`barberNudge`), `whatsapp-nudge.test.ts`, `confirmation.test.ts` (`whatsappNudge`, casos 26 y 32), `AgendaDay.test.tsx` |
+    | RF-7 a RF-9 | `deadlines.test.ts`, `clock.test.ts` (casos 7 a 10), e2e (pedido) |
+    | RF-11 a RF-15 | `confirmation.test.ts` (casos 6, 15, 24, autorización), `ConfirmBox.test.tsx`, `InicioClient.test.tsx`, `notice-actions.test.ts`, e2e (confirmar y "Voy igual") |
+    | RF-16, RF-19 | `clock.test.ts` (vence, caso 10 sin acciones), `confirmation.test.ts` (caso 14), integración (caso 11), e2e |
+    | RF-17, RF-18, RF-20 | `confirmation.test.ts` (casos 13, 16, 17), `AgendaDay.test.tsx`, `notice-actions.test.ts` (`keep`), e2e (liberar y aviso al cliente) |
+    | RF-21, RF-22 | `clock.test.ts` (caso 18), `confirmation.test.ts` (cancelar SinConfirmar, caso 12), integración (`move` limpia las marcas) |
+    | RF-23 | tests de la 001 y la 004 sin cambios + `deadlines.test.ts` (Confirmado no recibe pedido) |
+    | RF-24, RF-25 | `clock.test.ts` (caso 27), integración (`claimRun` a la vez da uno) |
+    | RF-26 | `notice-settings.test.ts`, `NoticesSection.test.tsx`, integración (`check` de las columnas), e2e (Ajustes → Avisos) |
+    | RF-27, RF-28 | `tick.test.ts` (orden de pasos), integración (caso 11), e2e (401 y una sola vez) |
+    | RF-29 | `deadlines.test.ts` (`tickIsStale`), `clock.test.ts`, integración, e2e (franja) |
+    | RF-30, RF-31 | `confirmation.test.ts` (enlace, caso 28), `LinkContent.test.tsx`, e2e (confirmar en `/t`) |
+    | RF-32 | `render.test.ts` (persona a cargo), `confirmation.test.ts` (caso 24); destinatario: tests de la 006 |
+    | RF-33 | `notice-actions.test.ts` (`confirm`, `keep`, `release` abre la agenda), `AgendaDay.test.tsx` (`?liberar=`), e2e |
+    | RNF-1 | T9 (producción) · RNF-2: sin servicios nuevos · RNF-3: `clock.test.ts` (un turno que falla no frena), `notify` en `guarded()` · RNF-4: `npm test` en Buenos Aires, UTC y Tokio · RNF-5: logs solo con id y código (`tick.test.ts`) · RNF-6: `notice-actions.test.ts` · RNF-7: capturas 360 px |
+    **Pendiente:** crapper, dryer y mutator reales (no están en `tools/ub/` en este entorno).
 
 - [ ] **T9. [persona] Despliegue y verificación del reloj y de la puntualidad en producción.** RF-27, RF-28, RNF-1
   - Hecho cuando: Gonzalo aprueba el deploy del entorno `production` en GitHub Actions (corre las migraciones; los
@@ -159,6 +191,23 @@ mutator sin sobrevivientes) en los archivos tocados de `src/modules`.
     65 min de la hora actual y anota a qué hora llega el pedido (esperado: inicio − 60 min, ±2 min), y sin
     confirmar, a qué hora pasa a "Sin confirmar" y llega el aviso a Colo (inicio − 30 min, ±2 min); después lo
     cancela. Evidencia: las dos horas anotadas y capturas de los avisos.
+  - **Instructivo para Gonzalo** (requiere que la T10 de la 006 ya esté hecha: claves, `CRON_SECRET` y Vault):
+    1. Revisá y aprobá los textos de los avisos y de los WhatsApp de `plan.md` §6 (si cambiás alguno, avisá: viven
+       en `src/modules/notifications/domain/render.ts` y `src/modules/appointments/domain/whatsapp-nudge.ts`).
+    2. Abrí el PR de la rama a `main`; cuando pasen los checks, en GitHub → Actions aprobá el deploy del entorno
+       `production` (corre las migraciones `20261216100000` y `20261216100100`).
+    3. En Supabase → SQL Editor corré
+       `select status, start_time from cron.job_run_details order by start_time desc limit 10` y confirmá corridas
+       de `avisos-tic` cada minuto con `succeeded`. Corré también `select last_tick_at from app.system_status` (tiene
+       que ser de hace menos de 1 min).
+    4. En el celular, entrá como **Colo (demo)** → Agenda → "Cargar turno" para **Cliente de prueba 1** a unos
+       **65 min** de la hora actual. En otro celular (o ventana) entrá como Cliente de prueba 1 con los avisos
+       activados.
+    5. Anotá a qué hora llega "¿Confirmás tu turno…?" (esperado: inicio − 60 min, ±2 min). **No confirmes.**
+    6. Anotá a qué hora llega a Colo "… no confirmó las HH:MM" y el turno pasa a "Sin confirmar" en la agenda
+       (esperado: inicio − 30 min, ±2 min). Probá "Liberar" desde la notificación: tiene que abrir la agenda con la
+       pregunta, sin liberar. Tocá "Volver" y cancelá el turno con un motivo.
+    7. Traé las dos horas anotadas y capturas de los dos avisos y de la pregunta de liberar.
 
 > Nota: T3, T4, T6 y T7 pueden pasar de los 30 min que pide la skill `sdd`. Si al implementarlas se alargan,
 > conviene partir la spec en 007a (estados, plazos y pasos del reloj: T1 a T5, T9) y 007b (pantallas: T6 a T8).
