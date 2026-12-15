@@ -5,13 +5,13 @@
 
 import type { ColumnType } from "kysely";
 
-export type AppActorKind = "barber" | "customer";
+export type AppActorKind = "barber" | "customer" | "system";
 
-export type AppAppointmentEventKind = "booked" | "cancelled" | "rescheduled";
+export type AppAppointmentEventKind = "booked" | "cancelled" | "confirmation_requested" | "confirmed" | "expired" | "kept" | "late_confirmation" | "released" | "reminder_sent" | "rescheduled";
 
 export type AppAppointmentOrigin = "barber" | "customer";
 
-export type AppAppointmentStatus = "cancelled" | "cancelled_late" | "confirmed" | "reserved";
+export type AppAppointmentStatus = "cancelled" | "cancelled_late" | "confirmed" | "released" | "reserved" | "unconfirmed";
 
 export type AppCustomerRole = "dependent" | "guest" | "holder";
 
@@ -67,15 +67,19 @@ export interface AppAppointmentEvents {
 
 export interface AppAppointments {
   booked_at: Generated<Timestamp>;
+  confirmation_requested_at: Timestamp | null;
   customer_id: string;
   customer_reschedules: Generated<number>;
   id: Generated<string>;
+  late_confirmed_at: Timestamp | null;
   link_nonce: Buffer | null;
   link_token_hash: Buffer | null;
   origin: Generated<AppAppointmentOrigin>;
   period: string;
   price_cents: number;
+  reminder_sent_at: Timestamp | null;
   service_id: number;
+  slot_set_at: Generated<Timestamp>;
   status: AppAppointmentStatus;
   updated_at: Generated<Timestamp>;
 }
@@ -191,12 +195,20 @@ export interface AppScheduleBlocks {
   period: string;
 }
 
+export interface AppScheduledRuns {
+  day: Timestamp;
+  job: string;
+  ran_at: Generated<Timestamp>;
+}
+
 export interface AppScheduleSettings {
   approval_min_notice_minutes: number;
   contact_whatsapp: string;
+  daily_summary_minute: Generated<number>;
   id: Generated<number>;
   max_advance_days: number;
   min_notice_minutes: number;
+  reminder_minute: Generated<number>;
   step_minutes: number;
   updated_at: Generated<Timestamp>;
 }
@@ -219,6 +231,11 @@ export interface AppSettingsChanges {
   changed_by: string;
   detail: Generated<Json>;
   id: Generated<Int8>;
+}
+
+export interface AppSystemStatus {
+  id: Generated<number>;
+  last_tick_at: Timestamp | null;
 }
 
 export interface AppUserActivity {
@@ -248,8 +265,10 @@ export interface DB {
   "app.push_subscriptions": AppPushSubscriptions;
   "app.schedule_blocks": AppScheduleBlocks;
   "app.schedule_settings": AppScheduleSettings;
+  "app.scheduled_runs": AppScheduledRuns;
   "app.services": AppServices;
   "app.settings_changes": AppSettingsChanges;
+  "app.system_status": AppSystemStatus;
   "app.user_activity": AppUserActivity;
   "app.weekly_ranges": AppWeeklyRanges;
 }

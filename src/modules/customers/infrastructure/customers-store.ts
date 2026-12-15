@@ -1,4 +1,5 @@
 import { sql, type Selectable } from "kysely";
+import { ACTIVE_STATUSES } from "@/modules/appointments";
 import type { Database } from "@/shared/db/client";
 import type { AppCustomers } from "@/shared/db/types";
 import { PhoneConflictError, type CustomerRow, type CustomersStore, type CustomersTx } from "../application/ports";
@@ -178,7 +179,7 @@ export function createCustomersTx(db: Database): CustomersTx {
         .selectFrom("app.appointments")
         .select("id")
         .where("customer_id", "=", customerId)
-        .where("status", "in", ["reserved", "confirmed"])
+        .where("status", "in", ACTIVE_STATUSES)
         .where(sql<boolean>`upper(period) > ${now}`)
         .limit(1)
         .executeTakeFirst();
@@ -214,7 +215,7 @@ export function createCustomersTx(db: Database): CustomersTx {
         .selectFrom("app.appointments")
         .select("id")
         .where("customer_id", "=", customerId)
-        .where("status", "in", ["reserved", "confirmed"])
+        .where("status", "in", ACTIVE_STATUSES)
         .where(sql<boolean>`upper(period) > ${now}`)
         .execute();
       for (const { id } of rows) {

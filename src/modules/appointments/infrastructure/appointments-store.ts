@@ -3,7 +3,7 @@ import type { Interval } from "@/modules/schedule";
 import type { LocalDate } from "@/shared/kernel";
 import type { Database } from "@/shared/db/client";
 import { guarded } from "@/shared/db/guarded";
-import type { AppointmentStatus } from "../domain/policy";
+import { ACTIVE_STATUSES, type AppointmentStatus } from "../domain/policy";
 import type { AgendaItem, Appointment, AppointmentEvent, AppointmentsTx, BarberNotice } from "../application/ports";
 
 const range = (i: Interval) => sql<string>`tstzrange(${i.start}, ${i.end}, '[)')`;
@@ -11,7 +11,7 @@ const isUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}
 /** La restricción de exclusión frenó el turno (RF-12). */
 const isOverlap = (e: unknown) => (e as { code?: string }).code === "23P01";
 
-const ACTIVE = ["reserved", "confirmed"] as const;
+const ACTIVE = ACTIVE_STATUSES;
 
 /** 002 RF-17: el turno `a` lo sacó la sesión de invitado `userId` (su evento `booked` como cliente). */
 const bookedByIs = (userId: string) =>
@@ -160,6 +160,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
               status: a.status,
               price_cents: a.priceCents,
               booked_at: a.bookedAt,
+              slot_set_at: a.bookedAt, // spec 007, RN-29: momento de referencia
               origin: a.origin,
             })
             .returning("id")
@@ -258,7 +259,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
       };
     },
 
-    async move(id, period, status, customerReschedules) {
+    async move(id, period, status, customerReschedules, at) {
       return guarded(
         db,
         async () => {
@@ -268,6 +269,11 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
               period: range(period),
               status,
               customer_reschedules: customerReschedules,
+              // Spec 007, RF-21: el cambio es el nuevo momento de referencia; recordatorio y pedido de nuevo.
+              slot_set_at: at,
+              reminder_sent_at: null,
+              confirmation_requested_at: null,
+              late_confirmed_at: null,
               updated_at: new Date(),
             })
             .where("id", "=", id)
@@ -327,7 +333,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
       const row = await q
         .orderBy("e.at", "desc")
         .executeTakeFirst();
-      if (!row || row.kind === "booked") return null;
+      if (!row || (row.kind !== "cancelled" && row.kind !== "rescheduled")) return null;
       return {
         eventId: String(row.id),
         customerId: row.customer_id,

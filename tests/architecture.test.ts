@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { checkFile, extractImports, readSources } from "./architecture/rules";
+import { checkFile, extractImports, filesRepeatingActiveList, readSources, repeatsActiveList } from "./architecture/rules";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const rules = (file: string, ...imports: string[]) => checkFile({ file, imports }).map((v) => v.rule);
@@ -13,6 +13,18 @@ describe("arquitectura del código actual", () => {
     const sources = readSources(ROOT);
     expect(sources.length).toBeGreaterThan(10);
     expect(sources.flatMap(checkFile)).toEqual([]);
+  });
+
+  it("la lista de estados activos está solo en policy.ts (spec 007, D7-22)", () => {
+    expect(filesRepeatingActiveList(ROOT)).toEqual([]);
+  });
+
+  it("detecta la lista de estados activos repetida a mano", () => {
+    expect(repeatsActiveList(`.where("status", "in", ["reserved", "confirmed"])`)).toBe(true);
+    expect(repeatsActiveList(`const ACTIVE = ['reserved','confirmed'] as const;`)).toBe(true);
+    expect(repeatsActiveList(`a.status === "reserved" || a.status === "confirmed"`)).toBe(true);
+    expect(repeatsActiveList(`ACTIVE_STATUSES.includes(a.status)`)).toBe(false);
+    expect(repeatsActiveList(`status === "reserved" ? "booked" : status`)).toBe(false);
   });
 });
 

@@ -1,5 +1,6 @@
 import type { Actor } from "@/modules/identity";
 import type { Interval, WeeklyRange } from "@/modules/schedule";
+import { isActiveStatus } from "../domain/policy";
 import type { AgendaItem, Appointment, AppointmentEvent, AppointmentsDeps, LinkIssuer, ServiceInfo } from "./ports";
 
 /** Doble de test de Turnos (en memoria), con las mismas garantías que la base. Lo usan los tests de casos de uso. */
@@ -38,7 +39,7 @@ export function memory() {
     ]),
     config: { stepMinutes: 15, minNoticeMinutes: 30, maxAdvanceDays: 30 },
   };
-  const active = (a: Appointment) => a.status === "reserved" || a.status === "confirmed";
+  const active = (a: Appointment) => isActiveStatus(a.status);
   const bookedBy = (id: string) => state.events.find((e) => e.appointmentId === id && e.kind === "booked" && e.actor === "customer")?.actorUserId ?? null;
   const deps: AppointmentsDeps = {
     transaction: (fn) =>

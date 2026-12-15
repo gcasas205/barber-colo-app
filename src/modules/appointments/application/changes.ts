@@ -48,7 +48,7 @@ export async function rescheduleCore(
   const period = endOf(newStart, minutes);
   const status = initialStatus(newStart, now);
   const reschedules = a.customerReschedules + 1;
-  if ((await tx.move(a.id, period, status, reschedules)) === "OVERLAP") return err("SLOT_TAKEN");
+  if ((await tx.move(a.id, period, status, reschedules, now)) === "OVERLAP") return err("SLOT_TAKEN");
   await tx.addEvent({ appointmentId: a.id, at: now, actor: "customer", actorUserId: userId, kind: "rescheduled", from: a, to: period, late, reason: null });
   return ok({ ...a, ...period, status, customerReschedules: reschedules });
 }

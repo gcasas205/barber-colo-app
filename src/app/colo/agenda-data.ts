@@ -1,5 +1,5 @@
 import "server-only";
-import { getDayAgenda } from "@/modules/appointments";
+import { getDayAgenda, isActiveStatus } from "@/modules/appointments";
 import type { Actor } from "@/modules/identity";
 import { appointmentsDeps } from "@/server/appointments";
 import { queries } from "@/server/composition";
@@ -17,7 +17,7 @@ export async function agendaData(actor: Actor, day: LocalDate, now: Date): Promi
   return {
     day,
     turnos: agenda.value.items
-      .filter((a) => a.status === "reserved" || a.status === "confirmed")
+      .filter((a) => isActiveStatus(a.status))
       .map((a) => ({
         id: a.id,
         serviceName: a.serviceName,

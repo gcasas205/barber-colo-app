@@ -1,5 +1,5 @@
 import { compareLocalDate, err, localDateOf, ok, type LocalDate, type Result } from "@/shared/kernel";
-import { initialStatus, type ActiveStatus, type AppointmentStatus } from "./policy";
+import { ACTIVE_STATUSES, initialStatus, type ActiveStatus, type AppointmentStatus } from "./policy";
 
 /** Reglas de asistencia y aprobación de la spec 008 (P-06, P-04, RF-8, RF-15). Fijas en esta spec (DA-5). */
 export const ATTENDANCE_POLICY = {
@@ -29,7 +29,8 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 /** Activos que se pueden marcar (DA-3): Por aprobar no, porque nunca empezó aceptado. */
-const MARKABLE: ReadonlySet<AttendanceStatus> = new Set(["reserved", "confirmed", "unconfirmed"]);
+// La 008 (T2) le saca "pending_approval" cuando lo sume a ACTIVE_STATUSES.
+const MARKABLE: ReadonlySet<AttendanceStatus> = new Set<AttendanceStatus>(ACTIVE_STATUSES);
 const isMarkable = (status: AttendanceStatus) => MARKABLE.has(status);
 
 /** RF-1, RF-9 (DA-3): Reservado, Confirmado o Sin confirmar, desde el inicio inclusive y sin límite posterior. */

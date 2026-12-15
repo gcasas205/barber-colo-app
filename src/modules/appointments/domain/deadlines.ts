@@ -1,5 +1,5 @@
 import { addDays, err, instantAt, localDateOf, minuteOfDayOf, ok, type LocalDate, type MinuteOfDay, type Result } from "@/shared/kernel";
-import { APPOINTMENT_POLICY, isActiveStatus, type LifecycleStatus } from "./policy";
+import { APPOINTMENT_POLICY, isActiveStatus, type AppointmentStatus } from "./policy";
 
 /** Plazos de la spec 007 (RN-07, RN-08, RF-29). Fijos por ahora (D7-14). */
 export const CONFIRMATION_POLICY = {
@@ -16,7 +16,7 @@ export type NoticeSettings = { reminderMinute: MinuteOfDay; dailySummaryMinute: 
 
 /** Lo que los plazos necesitan de un turno. `slotSetAt`: reserva o última reprogramación (RN-29, D7-11). */
 export type DeadlineState = {
-  status: LifecycleStatus;
+  status: AppointmentStatus;
   start: Date;
   end: Date;
   slotSetAt: Date;

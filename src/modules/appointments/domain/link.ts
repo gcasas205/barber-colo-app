@@ -1,5 +1,5 @@
 import { formatDayLong, formatMinute, formatPesos, localDateOf, minuteOfDayOf } from "@/shared/kernel";
-import type { AppointmentStatus } from "./policy";
+import { isActiveStatus, type AppointmentStatus } from "./policy";
 
 /** Spec 005, RF-15: fallos de enlace por conexión antes de dejar de validar (plan §3). */
 export const LINK_POLICY = { failuresPerWindow: 20, windowMinutes: 10 } as const;
@@ -9,8 +9,7 @@ export const LINK_POLICY = { failuresPerWindow: 20, windowMinutes: 10 } as const
  * de fin (inicio + duración). A la hora de fin exacta ya no sirve (caso 15).
  */
 export function linkIsValid(a: { status: AppointmentStatus; end: Date; linked: boolean }, now: Date): boolean {
-  const active = a.status === "reserved" || a.status === "confirmed";
-  return active && !a.linked && now.getTime() < a.end.getTime();
+  return isActiveStatus(a.status) && !a.linked && now.getTime() < a.end.getTime();
 }
 
 /** "Juan Pérez" → "Juan". Sin la marca "(demo)" de los clientes de prueba (RF-11: solo el nombre de pila). */

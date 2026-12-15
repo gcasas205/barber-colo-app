@@ -1,7 +1,7 @@
 import type { Actor } from "@/modules/identity";
 import { err, ok, type LocalDate, type Result } from "@/shared/kernel";
 import { whatsappText } from "../domain/link";
-import { initialStatus } from "../domain/policy";
+import { initialStatus, isActiveStatus } from "../domain/policy";
 import type { Appointment, AppointmentsDeps, AppointmentsTx, CustomerContact, LinkIssuer } from "./ports";
 import { endOf, isOffered, startsOn } from "./slots";
 
@@ -92,8 +92,7 @@ export async function shareFor(
   return deps.transaction(async (tx) => {
     const a = await tx.get(appointmentId);
     if (!a) return err("NOT_FOUND" as const);
-    const active = a.status === "reserved" || a.status === "confirmed";
-    if (!active || a.end.getTime() <= now.getTime()) return err("ENDED" as const);
+    if (!isActiveStatus(a.status) || a.end.getTime() <= now.getTime()) return err("ENDED" as const);
     const contact = await tx.contactFor(a.customerId);
     if (!contact) return err("NOT_FOUND" as const);
     const nonce = contact.hasAccount ? null : await tx.linkNonce(a.id);

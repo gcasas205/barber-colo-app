@@ -1,13 +1,13 @@
 import type { Actor } from "@/modules/identity";
 import { addDays, compareLocalDate, err, instantAt, localDateOf, ok, type LocalDate, type Result } from "@/shared/kernel";
-import { initialStatus, isUpcoming, validateBarberReason } from "../domain/policy";
+import { initialStatus, isActiveStatus, isUpcoming, validateBarberReason } from "../domain/policy";
 import { cancelCore, rescheduleCore, type ChangeError } from "./changes";
 import { endOf, freeStarts, isOffered } from "./slots";
 import type { AgendaItem, Appointment, AppointmentsDeps, AppointmentsTx, BarberNotice } from "./ports";
 
 const MINUTE = 60_000;
 const NOT_ALLOWED = err("NOT_ALLOWED" as const);
-const isActive = (a: Appointment) => a.status === "reserved" || a.status === "confirmed";
+const isActive = (a: Appointment) => isActiveStatus(a.status);
 
 /**
  * `device`: la sesión del invitado. 002 RF-17 (arreglado en la 005, T3): un invitado solo ve y maneja los
@@ -277,7 +277,7 @@ export async function rescheduleByBarber(
     const minutes = Math.round((a.end.getTime() - a.start.getTime()) / MINUTE);
     if (!(await isOffered(tx, { start: newStart, serviceMinutes: minutes, now, exclude: a.id, forBarber: true }))) return err("SLOT_TAKEN" as const);
     const period = endOf(newStart, minutes);
-    if ((await tx.move(a.id, period, initialStatus(newStart, now), a.customerReschedules)) === "OVERLAP") return err("SLOT_TAKEN" as const);
+    if ((await tx.move(a.id, period, initialStatus(newStart, now), a.customerReschedules, now)) === "OVERLAP") return err("SLOT_TAKEN" as const);
     await tx.addEvent({ appointmentId: a.id, at: now, actor: "barber", actorUserId: actor.userId, kind: "rescheduled", from: a, to: period, late: false, reason: reason.value });
     return ok(undefined);
   });

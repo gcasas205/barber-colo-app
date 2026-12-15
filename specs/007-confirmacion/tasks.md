@@ -43,7 +43,7 @@ mutator sin sobrevivientes) en los archivos tocados de `src/modules`.
       sobre `deadlines.ts` (57 mutantes): 2 sobrevivientes, los dos equivalentes (`<=` → `<` en `earliest`, iguales
       dan el mismo instante; `??` → `||` con `Date | null`). **Pendiente correr el mutator real.**
 
-- [ ] **T2. [agente] Migraciones de estados y plazos; "activo" ampliado en todo el código.** RF-1, RF-21, RF-22, RF-26, RF-27, RF-29
+- [x] **T2. [agente] Migraciones de estados y plazos; "activo" ampliado en todo el código.** RF-1, RF-21, RF-22, RF-26, RF-27, RF-29
   - Hecho cuando: `20261216100000_confirmation_states.sql` (solo los valores nuevos de los enums) y
     `20261216100100_confirmation.sql` (lo que los usa) pasan `npx supabase db reset`; `npm run db:types`
     actualizado; `npx supabase db advisors` sin avisos nuevos; tests de integración en verde: exclusión con
@@ -52,6 +52,13 @@ mutator sin sobrevivientes) en los archivos tocados de `src/modules`.
     `slot_set_at`, `move` limpia las marcas; ningún literal `"reserved", "confirmed"` fuera de `policy.ts` (test de
     arquitectura nuevo); todos los tests anteriores en verde. Pedir aprobación antes de crear las migraciones
     (AGENTS.md: cambio de esquema).
+  - Hecha (2026-12-15). Cambio de esquema autorizado por Gonzalo al delegar (a través del agente que coordina).
+    Asumido: `ActiveStatus`/`AppointmentStatus` pasan a ser los de la 007 y se borran los `Lifecycle*`;
+    `initialStatus` devuelve solo `"reserved" | "confirmed"` (una reserva nunca nace SinConfirmar). `MARKABLE` de
+    la 008 (T1) usa `ACTIVE_STATUSES` (la 008 le saca `pending_approval` en su T2). `customers-store.ts` importa
+    `ACTIVE_STATUSES` de `@/modules/appointments`. `move(…, at)` recibe el momento del cambio. El índice
+    `appointments_due_idx` y la tarea diaria `avisos-dia-fijo-viejos` (03:53) quedan creados. El test de
+    arquitectura busca también `=== "reserved" || x === "confirmed"`. `db advisors`: sin avisos.
 
 - [ ] **T3. [agente] Casos de uso: confirmar (app y enlace), mantener, liberar, WhatsApp de Colo.** RF-6, RF-10 a RF-19, RF-22, RF-30 a RF-32
   - Hecho cuando: `access.ts` (movido de `use-cases.ts`), `confirmation.ts` y el puerto `notify:

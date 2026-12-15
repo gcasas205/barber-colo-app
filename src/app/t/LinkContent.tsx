@@ -3,7 +3,7 @@
 import { CalendarCheck2, CalendarClock, CircleCheck, Clock3, Megaphone, Minus, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
-import { APPOINTMENT_POLICY, type AppointmentStatus } from "@/modules/appointments";
+import { APPOINTMENT_POLICY, isActiveStatus, type AppointmentStatus } from "@/modules/appointments";
 import type { Service } from "@/modules/pricing";
 import { computeAvailability, type ScheduleSnapshot } from "@/modules/schedule";
 import { formatDayLong, formatDayShort, formatPesos, localDateOf, serverClock, type LocalDate } from "@/shared/kernel";
@@ -172,7 +172,7 @@ function Status({ status }: { status: AppointmentStatus }) {
 /** RF-11 y RF-12: la chapa del turno, con cambiar de horario y cancelar (reglas de la 004). */
 function TurnoCard({ turno, onChange, api }: { turno: LinkTurno; onChange: () => void; api: LinkApi }) {
   const [confirming, setConfirming] = useState(false);
-  const active = turno.status === "reserved" || turno.status === "confirmed";
+  const active = isActiveStatus(turno.status);
   return (
     <article aria-label="Tu turno" className="flex flex-col gap-3">
       <Plate tone="esmalte" className="flex flex-col gap-3 p-5">

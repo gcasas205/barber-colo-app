@@ -124,7 +124,8 @@ export interface AppointmentsTx {
   linkNonce(id: string): Promise<Uint8Array | null>;
   /** Spec 005, RF-8 y RF-10: a quién se le escribe por WhatsApp por un turno de este cliente. */
   contactFor(customerId: string): Promise<CustomerContact | null>;
-  move(id: string, period: Interval, status: ActiveStatus, customerReschedules: number): Promise<"ok" | "OVERLAP">;
+  /** Spec 007, RF-21: `at` pasa a ser el momento de referencia y se limpian las marcas de recordatorio y pedido. */
+  move(id: string, period: Interval, status: ActiveStatus, customerReschedules: number, at: Date): Promise<"ok" | "OVERLAP">;
   setStatus(id: string, status: AppointmentStatus): Promise<void>;
   addEvent(e: AppointmentEvent): Promise<void>;
   /** Lo último que hizo Colo con un turno de estos clientes y no se vio. */

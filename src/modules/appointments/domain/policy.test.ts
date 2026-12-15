@@ -8,7 +8,7 @@ import {
   isActiveStatus,
   isUpcoming,
   validateBarberReason,
-  type LifecycleStatus,
+  type AppointmentStatus,
 } from "./policy";
 
 const at = (hhmm: string, day = "2026-11-25") => new Date(`${day}T${hhmm}:00-03:00`);
@@ -89,7 +89,7 @@ describe("estados de la 007 (RF-1, D7-22)", () => {
   });
 
   // La tabla de la máquina de estados de la spec 007 (sin las transiciones de la 008).
-  const allowed: [LifecycleStatus, LifecycleStatus][] = [
+  const allowed: [AppointmentStatus, AppointmentStatus][] = [
     ["reserved", "confirmed"], // confirma en la ventana o reprograma a menos de 1 h
     ["reserved", "unconfirmed"], // vence la ventana
     ["reserved", "reserved"], // reprogramar
@@ -105,8 +105,8 @@ describe("estados de la 007 (RF-1, D7-22)", () => {
     ["unconfirmed", "cancelled"],
     ["unconfirmed", "cancelled_late"],
   ];
-  const statuses: LifecycleStatus[] = ["reserved", "confirmed", "unconfirmed", "cancelled", "cancelled_late", "released"];
-  const pairs = statuses.flatMap((from) => statuses.map((to) => [from, to] as [LifecycleStatus, LifecycleStatus]));
+  const statuses: AppointmentStatus[] = ["reserved", "confirmed", "unconfirmed", "cancelled", "cancelled_late", "released"];
+  const pairs = statuses.flatMap((from) => statuses.map((to) => [from, to] as [AppointmentStatus, AppointmentStatus]));
 
   it.each(pairs)("canTransition %s → %s según la tabla", (from, to) => {
     const expected = allowed.some(([f, t]) => f === from && t === to);
