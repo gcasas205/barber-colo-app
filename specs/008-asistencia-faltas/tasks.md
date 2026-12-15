@@ -126,11 +126,17 @@ se ajusta el plan antes de seguir.
     - La ficha se arma con lecturas en orden, no en una sola transacción (solo lee; el pool tiene una conexión).
     - El historial trae hasta 200 turnos. Caso 13: las faltas siguen porque la vinculación de la 005 mueve los
       turnos a la cuenta (test en memoria).
-- [ ] **T6. [agente] Agenda: pestañas con número, tarjetas, chips y aviso de días sin marcar (solo lectura).** RF-22, RF-23, RF-26, RF-28
+- [x] **T6. [agente] Agenda: pestañas con número, tarjetas, chips y aviso de días sin marcar (solo lectura).** RF-22, RF-23, RF-26, RF-28
   - Hecho cuando: `getDayAgenda` devuelve todos los turnos del día con su pestaña y números; `/colo` muestra las tres
     pestañas accesibles (`tablist`, flechas del teclado), tarjetas con `StatusMark` (suma `rejected`) y enlace a la
     ficha, conservando las marcas y botones de la 006 y la 007, y el aviso "Turnos sin marcar"; tests de
     componentes (pestaña vacía, caso 22, caso 15); capturas a 360 px y 1440 px, claro y oscuro.
+  - Nota (2026-12-15): hecha. `getDayAgenda` devuelve `items` (todos los del día local, con `tab`), `counts`,
+    `current` y `unmarkedDays` (puerto `unmarkedBefore`, con `MARKABLE_STATUSES` de `attendance.ts`); `AgendaDay` con
+    `tablist` (flechas, Inicio y Fin), `TurnoItem` con "Ver ficha", precio final y sin Mover/Cancelar fuera de
+    Próximos; aviso "Turnos sin marcar" en `AgendaScreen`. El caso 15 lo cubre `unmarkedByDay`/`localDateOf` (T1) y
+    el filtro por día local de `getDayAgenda`. Asumido: las capturas se hacen una sola vez con la T7 y el e2e (pedido de
+    Gonzalo de ahorrar); `StatusMark` ya tenía `rejected` desde T2.
 - [ ] **T7. [agente] Agenda: "Ahora" y acciones (Asistió, No vino, otro servicio, corregir, aprobar, rechazar).** RF-1 a RF-5, RF-8, RF-12 a RF-14, RF-24, RF-25, RF-32
   - Hecho cuando: acciones del servidor conectadas a T3 y T4; chapa "Ahora" con un solo botón rojo (Asistió); hoja de
     cambio de servicio con el aviso de choque y "Marcar igual"; "Corregir" solo dentro de las 48 h;

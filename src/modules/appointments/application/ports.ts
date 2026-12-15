@@ -242,6 +242,8 @@ export interface AppointmentsTx {
   lockPendingApproval(id: string): Promise<Appointment | null>;
   /** RF-27: los turnos del cliente con sus eventos, del más nuevo al más viejo (hasta `limit`). */
   customerHistory(customerId: string, limit: number): Promise<HistoryItem[]>;
+  /** RF-26: turnos que se pueden marcar (Reservado, Confirmado, Sin confirmar) con inicio antes de `before`. */
+  unmarkedBefore(before: Date): Promise<{ status: AppointmentStatus; start: Date }[]>;
 }
 
 export type BookingNotice = { minNoticeMinutes: number; approvalMinNoticeMinutes: number };

@@ -188,12 +188,28 @@ describe("Colo (RF-20 a RF-25)", () => {
     expect(third.ok && third.value.items[0]!.isNew).toBe(true);
   });
 
-  it("los cancelados no aparecen en la agenda y un cliente no cancela como Colo", async () => {
+  it("spec 008 (RF-22): los cancelados quedan en 'Cancelados y faltas', no nuevos; un cliente no cancela como Colo", async () => {
     const m = await booked();
     expect(await cancelByBarber(m.deps, lucas, m.appt.id, "Motivo", at("09:00"))).toEqual({ ok: false, error: "NOT_ALLOWED" });
     await cancelByCustomer(m.deps, lucas, m.appt.id, false, at("09:00"));
     const agenda = await getDayAgenda(m.deps, colo, localDate("2026-11-25"), at("09:01"));
-    expect(agenda.ok && agenda.value.items).toEqual([]);
+    expect(agenda.ok && agenda.value.items.map((i) => [i.status, i.tab, i.isNew])).toEqual([["cancelled", "cancelled_or_no_show", false]]);
+    expect(agenda.ok && agenda.value.counts).toEqual({ upcoming: 0, attended: 0, cancelled_or_no_show: 1 });
+  });
+
+  it("spec 008 (RF-22, RF-25, RF-26): números por pestaña, el turno de 'Ahora' y los días anteriores sin marcar", async () => {
+    const m = memory();
+    await book(m.deps, ana, { serviceId: "1", start: at("10:00", "2026-11-23") }, at("08:00", "2026-11-23"));
+    const { appt } = await booked(m, lucas, at("16:00"));
+    await book(m.deps, ana, { serviceId: "1", start: at("17:00") }, morning);
+    const now = at("16:10");
+    const agenda = await getDayAgenda(m.deps, colo, localDate("2026-11-25"), now);
+    expect(agenda.ok && agenda.value.counts).toEqual({ upcoming: 2, attended: 0, cancelled_or_no_show: 0 });
+    expect(agenda.ok && agenda.value.current).toBe(appt.id);
+    expect(agenda.ok && agenda.value.unmarkedDays).toEqual([{ date: "2026-11-23", count: 1 }]);
+    // Otro día: sin "Ahora".
+    const tomorrow = await getDayAgenda(m.deps, colo, localDate("2026-11-26"), now);
+    expect(tomorrow.ok && tomorrow.value.current).toBeNull();
   });
 });
 

@@ -3,6 +3,7 @@ import type { Interval } from "@/modules/schedule";
 import { addDays, instantAt, type LocalDate } from "@/shared/kernel";
 import type { Database } from "@/shared/db/client";
 import { guarded } from "@/shared/db/guarded";
+import { MARKABLE_STATUSES } from "../domain/attendance";
 import { ACTIVE_STATUSES, DEADLINE_STATUSES, type AppointmentStatus } from "../domain/policy";
 import type { AgendaItem, Appointment, AppointmentEvent, AppointmentsTx, BarberNotice } from "../application/ports";
 
@@ -550,6 +551,17 @@ export function createAppointmentsStore(
           })),
         };
       });
+    },
+
+    async unmarkedBefore(before) {
+      // Índice appointments_unmarked_idx. RF-26: lo que todavía hay que marcar de días anteriores.
+      const rows = await db
+        .selectFrom("app.appointments")
+        .select(["status", sql<Date>`lower(period)`.as("start")])
+        .where("status", "in", MARKABLE_STATUSES)
+        .where(sql<boolean>`upper(period) <= ${before}`)
+        .execute();
+      return rows.map((r) => ({ status: r.status, start: new Date(r.start) }));
     },
 
     async bookingNotice() {

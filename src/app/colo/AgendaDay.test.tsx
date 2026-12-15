@@ -6,7 +6,7 @@ import type { AgendaTurno } from "./AgendaDay";
 vi.mock("./agenda-actions", () => ({}));
 vi.mock("./confirm-actions", () => ({ keepTurnoAction: vi.fn(), releaseTurnoAction: vi.fn(), nudgeTurnoAction: vi.fn() }));
 vi.mock("./manual-actions", () => ({ shareTurnoAction: vi.fn() }));
-const { TurnoItem } = await import("./AgendaDay");
+const { TurnoItem, AgendaDay } = await import("./AgendaDay");
 
 const day = localDate("2026-12-03");
 const at = (hhmm: string) => new Date(`2026-12-03T${hhmm}:00-03:00`).getTime();
@@ -16,6 +16,9 @@ const turno = (over: Partial<AgendaTurno>): AgendaTurno => ({
   start: at("16:00"),
   end: at("16:30"),
   status: "reserved",
+  tab: "upcoming",
+  customerId: "c1",
+  finalPriceCents: null,
   priceCents: 1_800_000,
   customer: { name: "Juan", nickname: null, phone: "+5491122334455", isGuest: true, holderName: null },
   isNew: false,
@@ -73,5 +76,38 @@ describe("confirmación en la agenda (spec 007)", () => {
     const none = render(turno({ nudge: null }));
     expect(none).not.toContain("Recordar por WhatsApp");
     expect(none).not.toContain("Pedir confirmación");
+  });
+});
+
+// Spec 008, T6: pestañas con número, tarjetas con estado y enlace a la ficha (RF-22, RF-23, RF-28).
+describe("pestañas de la agenda (spec 008)", () => {
+  const renderDay = (turnos: AgendaTurno[], counts = { upcoming: 0, attended: 0, cancelled_or_no_show: 0 }, tab?: "attended") =>
+    renderToStaticMarkup(<AgendaDay day={day} turnos={turnos} counts={counts} blocks={[]} onChanged={() => {}} initialTab={tab} />);
+
+  it("tres pestañas accesibles con su número; abre en Próximos", () => {
+    const html = renderDay([turno({})], { upcoming: 1, attended: 0, cancelled_or_no_show: 2 });
+    expect(html).toContain('role="tablist"');
+    expect(html).toMatch(/<button[^>]*role="tab"[^>]*aria-selected="true"[^>]*>Próximos<span[^>]*>1<\/span><\/button>/);
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*>Atendidos<span[^>]*>0<\/span>/);
+    expect(html).toMatch(/>Cancelados y faltas<span[^>]*>2<\/span>/);
+    expect(html).toContain('role="tabpanel"');
+    expect(html).toContain("Juan");
+  });
+
+  it("caso 22: un día sin atendidos dice 'Atendidos 0' y, al abrirla, que todavía no hay", () => {
+    const html = renderDay([turno({})], { upcoming: 1, attended: 0, cancelled_or_no_show: 0 }, "attended");
+    expect(html).toContain("Todavía no hay turnos atendidos este día.");
+    expect(html).not.toContain("Juan");
+  });
+
+  it("RF-23: Asistió muestra el precio final; un turno final no ofrece Mover ni Cancelar; RF-28: enlace a la ficha", () => {
+    const html = render(turno({ status: "attended", tab: "attended", finalPriceCents: 2_000_000 }));
+    expect(html).toContain("Asistió");
+    expect(html).toContain("$ 20.000");
+    expect(html).not.toContain(">Mover<");
+    expect(html).not.toContain(">Cancelar<");
+    expect(html).toMatch(/href="\/colo\/clientes\/c1"[^>]*>[\s\S]*?Ver ficha/);
+    expect(render(turno({ status: "rejected", tab: "cancelled_or_no_show" }))).toContain("Rechazado");
+    expect(render(turno({ status: "no_show", tab: "cancelled_or_no_show" }))).toContain("Faltó");
   });
 });

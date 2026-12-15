@@ -1,8 +1,9 @@
 "use client";
 
-import { Bell, BellOff, Megaphone, MessageCircle, PenLine, Sparkles } from "lucide-react";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
-import type { ActiveStatus } from "@/modules/appointments";
+import { Bell, BellOff, FileUser, Megaphone, MessageCircle, PenLine, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent } from "react";
+import type { AgendaTab, AppointmentStatus } from "@/modules/appointments";
 import { formatArPhone } from "@/modules/customers";
 import { formatDayLong, formatMinute, formatPesos, localDateOf, minuteOfDayOf, type LocalDate } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
@@ -20,11 +21,17 @@ import { SharePanel } from "./SharePanel";
 
 export type AgendaTurno = {
   id: string;
+  /** Spec 008, RF-28: para el enlace a la ficha. */
+  customerId: string;
   serviceName: string;
   start: number;
   end: number;
-  status: ActiveStatus;
+  status: AppointmentStatus;
+  /** Spec 008, RF-22. */
+  tab: AgendaTab;
   priceCents: number;
+  /** Spec 008, RF-23: el precio final si Asistió. */
+  finalPriceCents: number | null;
   /** `holderName`: spec 004b, la persona es a cargo de ese titular (y `phone` es el del titular). */
   customer: { name: string; nickname: string | null; phone: string | null; isGuest: boolean; holderName: string | null };
   isNew: boolean;
@@ -41,22 +48,48 @@ export type AgendaBlock = { start: number; end: number; notice: string | null; a
 
 const hour = (ms: number) => formatMinute(minuteOfDayOf(new Date(ms)));
 
-/** RF-21 a RF-26: la agenda de un día. */
+/** Spec 008, RF-22: las pestañas del día, en orden, con el texto de la pestaña vacía (caso 22). */
+const TABS: { id: AgendaTab; label: string; empty: string }[] = [
+  { id: "upcoming", label: "Próximos", empty: "No hay turnos próximos este día." },
+  { id: "attended", label: "Atendidos", empty: "Todavía no hay turnos atendidos este día." },
+  { id: "cancelled_or_no_show", label: "Cancelados y faltas", empty: "No hay cancelaciones ni faltas este día." },
+];
+
+/** RF-21 a RF-26 (004 y 008): la agenda de un día, en pestañas por estado con su número. */
 export function AgendaDay({
   day,
   turnos,
+  counts,
   blocks,
   onChanged,
   releaseId = null,
+  initialTab = "upcoming",
 }: {
   day: LocalDate;
   turnos: AgendaTurno[];
+  counts: Record<AgendaTab, number>;
   blocks: AgendaBlock[];
   /** Spec 007, RF-33: el turno cuya liberación se pide confirmar. */
   releaseId?: string | null;
   /** Después de cancelar o mover (con el día destino, si es otro). */
   onChanged: (otherDay?: LocalDate) => void;
+  initialTab?: AgendaTab;
 }) {
+  const [tab, setTab] = useState<AgendaTab>(initialTab);
+  const ids = useId();
+  const tabRefs = useRef(new Map<AgendaTab, HTMLButtonElement>());
+  const current = TABS.find((x) => x.id === tab)!;
+  const shown = turnos.filter((t) => t.tab === tab);
+  // Teclado (patrón de pestañas): flechas para pasar de una a otra, Inicio y Fin.
+  function onKey(e: KeyboardEvent<HTMLDivElement>) {
+    const i = TABS.findIndex((x) => x.id === tab);
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    const target = TABS[(next + TABS.length) % TABS.length]!.id;
+    setTab(target);
+    tabRefs.current.get(target)?.focus();
+  }
   return (
     <div className="flex flex-col gap-4">
       {blocks.length > 0 ? (
@@ -70,17 +103,41 @@ export function AgendaDay({
           ))}
         </ul>
       ) : null}
-      {turnos.length === 0 ? (
-        <p className="text-tinta-suave">No hay turnos este día.</p>
-      ) : (
-        <ul className="flex flex-col gap-3" aria-label="Turnos del día">
-          {turnos.map((t) => (
-            <li key={t.id}>
-              <TurnoItem t={t} day={day} onChanged={onChanged} askRelease={t.id === releaseId} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <div role="tablist" aria-label="Turnos del día por estado" className="flex gap-1 overflow-x-auto rounded-[var(--radius-control)] bg-chapa p-1 shadow-[inset_0_0_0_2px_var(--linea)]" onKeyDown={onKey}>
+        {TABS.map((x) => (
+          <button
+            key={x.id}
+            ref={(el) => void (el ? tabRefs.current.set(x.id, el) : tabRefs.current.delete(x.id))}
+            type="button"
+            role="tab"
+            id={`${ids}-${x.id}`}
+            aria-selected={x.id === tab}
+            aria-controls={`${ids}-panel`}
+            tabIndex={x.id === tab ? 0 : -1}
+            onClick={() => setTab(x.id)}
+            className={cx(
+              "inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[calc(var(--radius-control)-4px)] px-3 text-[16px] font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
+              x.id === tab ? "bg-esmalte text-sobre-esmalte" : "text-tinta",
+            )}
+          >
+            {x.label}
+            <span className={cx("cifra rounded-full px-2 text-[14px]", x.id === tab ? "bg-sobre-esmalte/20" : "bg-neutro-fondo")}>{counts[x.id]}</span>
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-${tab}`}>
+        {shown.length === 0 ? (
+          <p className="text-tinta-suave">{current.empty}</p>
+        ) : (
+          <ul className="flex flex-col gap-3" aria-label={current.label}>
+            {shown.map((t) => (
+              <li key={t.id}>
+                <TurnoItem t={t} day={day} onChanged={onChanged} askRelease={t.id === releaseId} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
@@ -127,7 +184,7 @@ export function TurnoItem({
           ) : null}
           {holder ? <p className="text-[15px] font-bold text-tinta-suave">A cargo de {holder}</p> : null}
           <p className="text-[15px] text-tinta-suave">
-            {t.serviceName} · <span className="cifra">{formatPesos(t.priceCents)}</span>
+            {t.serviceName} · <span className="cifra">{formatPesos(t.finalPriceCents ?? t.priceCents)}</span>
           </p>
           <StatusMark status={t.status === "reserved" ? "booked" : t.status} className="self-start" />
           {t.reachable === undefined ? null : (
@@ -154,10 +211,16 @@ export function TurnoItem({
               <MessageCircle aria-hidden size={18} strokeWidth={2.5} /> {formatArPhone(t.customer.phone)}
             </a>
           ) : null}
+          <Link
+            href={`/colo/clientes/${t.customerId}`}
+            className="inline-flex min-h-[44px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4"
+          >
+            <FileUser aria-hidden size={18} strokeWidth={2.5} /> Ver ficha
+          </Link>
         </div>
       </div>
       {t.canDecide ? <Decide t={t} askRelease={askRelease} onChanged={onChanged} /> : null}
-      {mode === "idle" ? (
+      {t.tab !== "upcoming" ? null : mode === "idle" ? (
         <>
           {t.nudge ? <ShareAgain id={t.id} label={t.nudge === "confirm" ? "Pedir confirmación por WhatsApp" : "Recordar por WhatsApp"} load={nudgeTurnoAction} /> : null}
           <div className="flex flex-wrap gap-2">

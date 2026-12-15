@@ -1,5 +1,6 @@
 import type { Actor } from "@/modules/identity";
 import { addDays, compareLocalDate, err, instantAt, localDateOf, ok, type LocalDate, type Result } from "@/shared/kernel";
+import { agendaTab, currentAppointment, unmarkedByDay, type AgendaTab } from "../domain/attendance";
 import { initialStatus, isActiveStatus, isUpcoming, validateBarberReason } from "../domain/policy";
 import { customerOf, membersOf, ownActive, viewerOf, type Who } from "./access";
 import { eligibilityWithNotice, requestApproval } from "./approval";
@@ -179,22 +180,41 @@ export async function getDayAgenda(
   actor: Actor,
   date: LocalDate,
   now: Date,
-): Promise<Result<{ items: (AgendaItem & { isNew: boolean })[]; newElsewhere: NewElsewhere[] }, "NOT_ALLOWED">> {
+): Promise<Result<DayAgenda, "NOT_ALLOWED">> {
   if (actor.kind !== "barber") return NOT_ALLOWED;
   return deps.transaction(async (tx) => {
     const today = localDateOf(now);
-    const [items, upcoming, seen] = await Promise.all([
+    const [items, upcoming, seen, unmarked] = await Promise.all([
       tx.agenda({ start: instantAt(date, 0), end: instantAt(addDays(date, 1), 0) }),
       tx.agenda({ start: instantAt(today, 0), end: instantAt(addDays(today, AHEAD_DAYS), 0) }),
       tx.agendaSeen(actor.userId, addDays(today, -1)),
+      tx.unmarkedBefore(instantAt(today, 0)),
     ]);
     const isNew = (i: AgendaItem) => isNewFor(i, seen);
+    // Spec 008: todos los turnos del día (RF-22), con su pestaña; los activos de otros días no se mezclan.
+    const ofDay = items.filter((i) => localDateOf(i.start) === date).map((i) => ({ ...i, isNew: isNew(i), tab: agendaTab(i.status) }));
+    const counts = { upcoming: 0, attended: 0, cancelled_or_no_show: 0 };
+    for (const i of ofDay) counts[i.tab] += 1;
     return ok({
-      items: items.filter(isActive).map((i) => ({ ...i, isNew: isNew(i) })),
+      items: ofDay,
+      counts,
+      current: date === today ? (currentAppointment(ofDay, now)?.id ?? null) : null,
+      unmarkedDays: unmarkedByDay(unmarked, now),
       newElsewhere: countByDay(upcoming.filter((i) => localDateOf(i.start) !== date && isNew(i))),
     });
   });
 }
+
+/** RF-21 a RF-26 (004 y 008): la agenda de un día. */
+export type DayAgenda = {
+  items: (AgendaItem & { isNew: boolean; tab: AgendaTab })[];
+  counts: Record<AgendaTab, number>;
+  /** RF-25: el turno sin marcar en curso (solo hoy). */
+  current: string | null;
+  /** RF-26: días anteriores con turnos sin marcar. */
+  unmarkedDays: { date: LocalDate; count: number }[];
+  newElsewhere: NewElsewhere[];
+};
 
 /** El cliente lo reservó o movió después de la última vez que Colo vio ese día. */
 function isNewFor(i: AgendaItem, seen: Map<LocalDate, Date>): boolean {

@@ -16,7 +16,8 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 /** Activos que se pueden marcar (DA-3): Por aprobar no, porque nunca empezó aceptado. */
-const MARKABLE: ReadonlySet<AppointmentStatus> = new Set<AppointmentStatus>(ACTIVE_STATUSES.filter((s) => s !== "pending_approval"));
+export const MARKABLE_STATUSES: readonly ActiveStatus[] = ACTIVE_STATUSES.filter((s) => s !== "pending_approval");
+const MARKABLE: ReadonlySet<AppointmentStatus> = new Set<AppointmentStatus>(MARKABLE_STATUSES);
 export const isMarkable = (status: AppointmentStatus) => MARKABLE.has(status);
 
 /** RF-1, RF-9 (DA-3): Reservado, Confirmado o Sin confirmar, desde el inicio inclusive y sin límite posterior. */

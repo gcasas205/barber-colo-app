@@ -3,6 +3,7 @@ import type { Actor } from "@/modules/identity";
 import type { NotifyInput } from "@/modules/notifications";
 import type { Interval, WeeklyRange } from "@/modules/schedule";
 import { localDateOf } from "@/shared/kernel";
+import { isMarkable } from "../domain/attendance";
 import { DEADLINE_STATUSES, isActiveStatus } from "../domain/policy";
 import { FRESH_MARKS, type AgendaItem, type Appointment, type AppointmentEvent, type AppointmentsDeps, type BarberNotice, type LinkIssuer, type ServiceInfo } from "./ports";
 
@@ -201,6 +202,8 @@ export function memory() {
             .filter((a) => a.id !== exclude && active(a) && overlaps(a, period))
             .map((a) => ({ id: a.id, start: a.start, end: a.end, customerName: a.customerName })),
         settle: async (q) => ({ finalPriceCents: q.basePriceCents }),
+        unmarkedBefore: async (before) =>
+          state.appts.filter((a) => a.end <= before && isMarkable(a.status)).map((a) => ({ status: a.status, start: a.start })),
         customerHistory: async (c, limit) =>
           state.appts
             .filter((a) => a.customerId === c)

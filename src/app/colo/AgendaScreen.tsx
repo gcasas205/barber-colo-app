@@ -1,6 +1,7 @@
 "use client";
 
-import { CalendarPlus, ChevronLeft, ChevronRight, Sparkles, TriangleAlert } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, Sparkles, TriangleAlert } from "lucide-react";
+import type { AgendaTab } from "@/modules/appointments";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, formatDayLong, formatDayShort, type LocalDate } from "@/shared/kernel";
 import { BrandLoader } from "@/ui/brand/BrandLoader";
@@ -13,6 +14,10 @@ export type AgendaData = {
   day: LocalDate;
   turnos: AgendaTurno[];
   blocks: AgendaBlock[];
+  /** Spec 008: números de cada pestaña (RF-22), el turno de "Ahora" (RF-25) y días anteriores sin marcar (RF-26). */
+  counts: Record<AgendaTab, number>;
+  current: string | null;
+  unmarkedDays: { date: LocalDate; count: number }[];
   newElsewhere: { date: LocalDate; count: number }[];
   /** Spec 007, RF-29. */
   tickStale: boolean;
@@ -170,12 +175,30 @@ export function AgendaScreen({
           </ul>
         </section>
       ) : null}
+      {data.unmarkedDays.filter((n) => n.date !== shown).length > 0 ? (
+        <section aria-labelledby="titulo-sin-marcar" className="flex flex-col gap-2 rounded-[var(--radius-chapa)] bg-chapa px-4 py-3 shadow-[inset_0_0_0_3px_var(--espera)]">
+          <h2 id="titulo-sin-marcar" className="inline-flex items-center gap-2 font-bold">
+            <ClipboardCheck aria-hidden size={18} strokeWidth={2.5} /> Turnos sin marcar
+          </h2>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
+            {data.unmarkedDays
+              .filter((n) => n.date !== shown)
+              .map((n) => (
+                <li key={n.date}>
+                  <button type="button" onClick={() => go(n.date)} className="inline-flex min-h-[44px] items-center font-bold underline decoration-2 underline-offset-4">
+                    {cap(formatDayShort(n.date))}: {n.count === 1 ? "1 turno" : `${n.count} turnos`}
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </section>
+      ) : null}
       {pendingDay ? (
         <div className="grid place-items-center py-10">
           <BrandLoader label="Buscando turnos…" />
         </div>
       ) : (
-        <AgendaDay key={day} day={day} turnos={data.turnos} blocks={data.blocks} onChanged={refresh} releaseId={releaseId} />
+        <AgendaDay key={day} day={day} turnos={data.turnos} counts={data.counts} blocks={data.blocks} onChanged={refresh} releaseId={releaseId} />
       )}
     </>
   );
