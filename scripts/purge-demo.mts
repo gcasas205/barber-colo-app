@@ -36,6 +36,8 @@ export async function purgeDemo(client: pg.Client): Promise<PurgeCounts> {
     await client.query(`delete from app.notifications
       where customer_id in (select id from app.customers where is_demo) or recipient_user_id in (${demoSessions})`);
     await client.query(`delete from app.push_subscriptions where auth_user_id in (${demoSessions})`);
+    // Spec 008: los bloqueos de los clientes de prueba.
+    await client.query("delete from app.customer_blocks where customer_id in (select id from app.customers where is_demo)");
     // Spec 004: los turnos de los clientes de prueba (y su historial) se van con ellos.
     await client.query("delete from app.appointments where customer_id in (select id from app.customers where is_demo)");
     await client.query("delete from app.agenda_views where auth_user_id in (select auth_user_id from app.demo_accounts)");

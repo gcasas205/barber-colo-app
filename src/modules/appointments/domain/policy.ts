@@ -14,14 +14,16 @@ export const APPOINTMENT_POLICY = {
 } as const;
 
 /**
- * Máquina de estados de la spec 007 (RF-1): activos Reservado, Confirmado y SinConfirmar (ocupan el horario);
- * finales Cancelado, CanceladoTarde y Liberado. La 008 suma los suyos.
+ * Máquina de estados de las specs 007 y 008 (RF-1): activos Por aprobar, Reservado, Confirmado y SinConfirmar
+ * (ocupan el horario); finales Cancelado, CanceladoTarde, Liberado, Rechazado, Asistió y Faltó (estos dos se
+ * corrigen entre sí dentro de las 48 h, P-06).
  */
-export type ActiveStatus = "reserved" | "confirmed" | "unconfirmed"; // la 008 suma "pending_approval"
-export type AppointmentStatus = ActiveStatus | "cancelled" | "cancelled_late" | "released";
+export type ActiveStatus = "pending_approval" | "reserved" | "confirmed" | "unconfirmed";
+export type MarkStatus = "attended" | "no_show";
+export type AppointmentStatus = ActiveStatus | MarkStatus | "cancelled" | "cancelled_late" | "released" | "rejected";
 
-/** La única lista de estados activos (ocupan el horario, D7-22). */
-export const ACTIVE_STATUSES: readonly ActiveStatus[] = ["reserved", "confirmed", "unconfirmed"];
+/** La única lista de estados activos (ocupan el horario, D7-22; la 008 suma Por aprobar, RF-11). */
+export const ACTIVE_STATUSES: readonly ActiveStatus[] = ["pending_approval", "reserved", "confirmed", "unconfirmed"];
 
 export function isActiveStatus(s: AppointmentStatus): s is ActiveStatus {
   return (ACTIVE_STATUSES as readonly AppointmentStatus[]).includes(s);
@@ -35,14 +37,23 @@ export const DEADLINE_STATUSES = ["reserved", "confirmed"] as const satisfies re
 
 const CANCELLED = ["cancelled", "cancelled_late"] as const;
 
-/** Transiciones de la máquina de estados de la spec 007 (la 008 suma las suyas). Los estados finales no salen. */
+const MARKS = ["attended", "no_show"] as const;
+
+/**
+ * Transiciones de las specs 007 y 008. Los estados finales no salen, salvo la corrección Asistió ↔ Faltó (P-06).
+ * Por aprobar: aprobar (Reservado o Confirmado), rechazar o vencer, cancelar y reprogramar (sigue Por aprobar).
+ */
 const TRANSITIONS: Readonly<Record<AppointmentStatus, readonly AppointmentStatus[]>> = {
-  reserved: ["confirmed", "unconfirmed", "reserved", ...CANCELLED],
-  confirmed: ["reserved", "confirmed", ...CANCELLED],
-  unconfirmed: ["confirmed", "released", "reserved", ...CANCELLED],
+  pending_approval: ["pending_approval", "reserved", "confirmed", "rejected", "cancelled"],
+  reserved: ["confirmed", "unconfirmed", "reserved", ...CANCELLED, ...MARKS],
+  confirmed: ["reserved", "confirmed", ...CANCELLED, ...MARKS],
+  unconfirmed: ["confirmed", "released", "reserved", ...CANCELLED, ...MARKS],
+  attended: ["no_show"],
+  no_show: ["attended"],
   cancelled: [],
   cancelled_late: [],
   released: [],
+  rejected: [],
 };
 
 export function canTransition(from: AppointmentStatus, to: AppointmentStatus): boolean {
@@ -51,8 +62,16 @@ export function canTransition(from: AppointmentStatus, to: AppointmentStatus): b
 
 const MINUTE = 60_000;
 
-/** RF-8: con menos de 1 h nace Confirmado (reservar en ese momento ya es confirmar). */
-export function initialStatus(start: Date, now: Date): "reserved" | "confirmed" {
+/**
+ * RF-8 (007): con menos de 1 h nace Confirmado (reservar en ese momento ya es confirmar). RF-11 (008): si el
+ * cliente requiere aprobación, nace Por aprobar.
+ */
+export function initialStatus(
+  start: Date,
+  now: Date,
+  eligibility: "normal" | "requires_approval" = "normal",
+): "pending_approval" | "reserved" | "confirmed" {
+  if (eligibility === "requires_approval") return "pending_approval";
   return start.getTime() - now.getTime() < APPOINTMENT_POLICY.confirmationLeadMinutes * MINUTE ? "confirmed" : "reserved";
 }
 

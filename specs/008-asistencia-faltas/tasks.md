@@ -48,7 +48,7 @@ se ajusta el plan antes de seguir.
     llegó a aprobar tu turno"); con 2 o más faltas el texto dice "(van N seguidas)"; con persona a cargo, en tercera
     persona ("Si llega a 3 faltas seguidas, sus…"). Rechazado dice "no quedó reservado" (no "se canceló": nunca estuvo
     reservado).
-- [ ] **T2. [agente] Migraciones, tipos y `pending_approval` en la lista de activos.** RF-2, RF-5, RF-10, RF-11, RF-18, RNF-1
+- [x] **T2. [agente] Migraciones, tipos y `pending_approval` en la lista de activos.** RF-2, RF-5, RF-10, RF-11, RF-18, RNF-1
   - Hecho cuando: `20261217100000_attendance_enums.sql` (solo los valores nuevos de la 008, sin repetir los de la
     007) y `20261217100100_attendance.sql` corren con `npx supabase db reset`; `npm run db:types` actualizado;
     `npx supabase db advisors` sin avisos nuevos; tests de integración en verde para: exclusión con un Por aprobar,
@@ -56,6 +56,18 @@ se ajusta el plan antes de seguir.
     suma `pending_approval` y el test de arquitectura de la 007 sigue en verde; `canTransition` suma las
     transiciones de la 008; `demo:purge` y `anonymize` contemplan `customer_blocks`. Pedir aprobación antes de crear
     las migraciones (AGENTS.md: cambio de esquema).
+  - Nota (2026-12-15): hecha (cambio de esquema autorizado por Gonzalo al delegar). Migraciones
+    `20261217100000_attendance_enums.sql` y `20261217100100_attendance.sql` como `plan.md` §2, más
+    `customer_blocks_order` (desbloqueo después del bloqueo) e índices de las FK de servicio del historial (advisors
+    sin avisos). Tests en `tests/integration/attendance-schema.test.ts`. Asumido:
+    - `AttendanceStatus` se borró: `policy.ts` tiene `AppointmentStatus` completo y `MarkStatus`; `attendance.ts` se
+      exporta desde `appointments/index.ts` (con `isMarkable`, que excluye Por aprobar).
+    - Transiciones de la 008: Por aprobar → Por aprobar (reprogramar), Reservado/Confirmado (aprobar), Rechazado y
+      Cancelado (nunca tarde, DA-15); activos sin Por aprobar → Asistió/Faltó; Asistió ↔ Faltó (corrección).
+    - `initialStatus(start, now, eligibility)` devuelve `pending_approval` si requiere aprobación (aunque falte < 1 h).
+    - `StatusMark` suma `rejected` ya en T2 (el tipo lo exige al compilar).
+    - La baja borra la nota con `createConductStore(trx).forgetBlockNotes` dentro de `customersStore` (server);
+      `demo:purge` borra los bloqueos de prueba antes que los clientes.
 - [ ] **T3. [agente] Marcar Asistió / No vino y corregir (casos de uso).** RF-1 a RF-10, RF-31
   - Hecho cuando: `appointments/application/attendance.ts` con `markAttended`, `markNoShow` y `correctAttendance`;
     puerto `settle` (devuelve el precio base) cableado en `src/server/appointments.ts` y `notify` usado como lo dejó

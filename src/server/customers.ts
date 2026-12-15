@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { headers } from "next/headers";
 import type { CustomersStore } from "@/modules/customers";
 import { forgetCustomer } from "@/modules/notifications";
+import { createConductStore } from "@/modules/conduct/infrastructure/conduct-store";
 import { createCustomersTx } from "@/modules/customers/infrastructure/customers-store";
 import { createNotificationsStore } from "@/modules/notifications/infrastructure/notifications-store";
 import { database, type Database } from "@/shared/db/client";
@@ -11,7 +12,7 @@ import { deliverSoon, noticeForLinking, notifierFor } from "./notifications";
 
 /**
  * Clientes, con los avisos de la spec 006 en la misma transacción: dar de baja a alguien borra los avisos sobre
- * esa persona (RF-44) y una vinculación del sistema avisa a Colo (RF-31). Clientes no conoce a Avisos.
+ * esa persona (RF-44) y la nota de sus bloqueos (spec 008, RNF-7), y una vinculación del sistema avisa a Colo (RF-31). Clientes no conoce a Avisos.
  */
 export function customersStore(db: Database = database()): CustomersStore {
   return {
@@ -24,6 +25,7 @@ export function customersStore(db: Database = database()): CustomersStore {
           anonymize: async (id) => {
             await tx.anonymize(id);
             await forgetCustomer(createNotificationsStore(trx), id);
+            await createConductStore(trx).forgetBlockNotes(id);
           },
           recordLinking: async (l) => {
             await tx.recordLinking(l);

@@ -3,6 +3,7 @@ export * from "./domain/policy";
 export * from "./domain/link";
 export * from "./domain/deadlines";
 export * from "./domain/whatsapp-nudge";
+export * from "./domain/attendance";
 export * from "./application/ports";
 export * from "./application/use-cases";
 export * from "./application/manual";

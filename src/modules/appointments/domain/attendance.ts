@@ -9,19 +9,6 @@ export const ATTENDANCE_POLICY = {
   approvalDecisionLeadMinutes: 60,
 } as const;
 
-/**
- * Todos los estados de un turno con los de la 007 (`unconfirmed`, `released`) y la 008. Se declaran acá mientras
- * `policy.ts` no los tenga (T1 de la 007 y T2 de la 008 los suman allá); después esta unión es `AppointmentStatus`.
- */
-export type AttendanceStatus =
-  | AppointmentStatus
-  | "unconfirmed"
-  | "released"
-  | "pending_approval"
-  | "rejected"
-  | "attended"
-  | "no_show";
-
 /** Período de un turno, como `Interval` de Agenda (el dominio no importa otros módulos). */
 type Period = { start: Date; end: Date };
 
@@ -29,19 +16,18 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 /** Activos que se pueden marcar (DA-3): Por aprobar no, porque nunca empezó aceptado. */
-// La 008 (T2) le saca "pending_approval" cuando lo sume a ACTIVE_STATUSES.
-const MARKABLE: ReadonlySet<AttendanceStatus> = new Set<AttendanceStatus>(ACTIVE_STATUSES);
-const isMarkable = (status: AttendanceStatus) => MARKABLE.has(status);
+const MARKABLE: ReadonlySet<AppointmentStatus> = new Set<AppointmentStatus>(ACTIVE_STATUSES.filter((s) => s !== "pending_approval"));
+export const isMarkable = (status: AppointmentStatus) => MARKABLE.has(status);
 
 /** RF-1, RF-9 (DA-3): Reservado, Confirmado o Sin confirmar, desde el inicio inclusive y sin límite posterior. */
-export function canMark(a: { status: AttendanceStatus; start: Date }, now: Date): Result<void, "NOT_STARTED" | "NOT_MARKABLE"> {
+export function canMark(a: { status: AppointmentStatus; start: Date }, now: Date): Result<void, "NOT_STARTED" | "NOT_MARKABLE"> {
   if (!isMarkable(a.status)) return err("NOT_MARKABLE");
   return now.getTime() < a.start.getTime() ? err("NOT_STARTED") : ok(undefined);
 }
 
 /** RF-8 (DA-4): marcado y now <= primera marca + 48 h (en horas: nunca se suman días). */
 export function canCorrect(
-  a: { status: AttendanceStatus; markedAt: Date | null },
+  a: { status: AppointmentStatus; markedAt: Date | null },
   now: Date,
 ): Result<void, "NOT_MARKED" | "CORRECTION_EXPIRED"> {
   if ((a.status !== "attended" && a.status !== "no_show") || a.markedAt === null) return err("NOT_MARKED");
@@ -50,7 +36,7 @@ export function canCorrect(
 }
 
 /** RF-15: Por aprobar y now >= inicio − 1 h (a la 1 h exacta ya venció). */
-export function approvalExpired(a: { status: AttendanceStatus; start: Date }, now: Date): boolean {
+export function approvalExpired(a: { status: AppointmentStatus; start: Date }, now: Date): boolean {
   const deadline = a.start.getTime() - ATTENDANCE_POLICY.approvalDecisionLeadMinutes * MINUTE;
   return a.status === "pending_approval" && now.getTime() >= deadline;
 }
@@ -82,7 +68,7 @@ export function attendanceBase(
 
 export type AgendaTab = "upcoming" | "attended" | "cancelled_or_no_show";
 
-const TAB: Readonly<Record<AttendanceStatus, AgendaTab>> = {
+const TAB: Readonly<Record<AppointmentStatus, AgendaTab>> = {
   pending_approval: "upcoming",
   reserved: "upcoming",
   confirmed: "upcoming",
@@ -96,12 +82,12 @@ const TAB: Readonly<Record<AttendanceStatus, AgendaTab>> = {
 };
 
 /** RF-22: Próximos, Atendidos o Cancelados y faltas. */
-export function agendaTab(status: AttendanceStatus): AgendaTab {
+export function agendaTab(status: AppointmentStatus): AgendaTab {
   return TAB[status];
 }
 
 /** RF-25: el turno sin marcar en curso (inicio <= now < fin) más temprano; null si no hay. */
-export function currentAppointment<T extends { status: AttendanceStatus } & Period>(items: readonly T[], now: Date): T | null {
+export function currentAppointment<T extends { status: AppointmentStatus } & Period>(items: readonly T[], now: Date): T | null {
   const t = now.getTime();
   const running = items.filter((i) => isMarkable(i.status) && i.start.getTime() <= t && t < i.end.getTime());
   return running.reduce<T | null>((best, i) => (best === null || i.start < best.start ? i : best), null);
@@ -109,7 +95,7 @@ export function currentAppointment<T extends { status: AttendanceStatus } & Peri
 
 /** RF-26: cantidad de turnos sin marcar por fecha local (Buenos Aires), de días anteriores a hoy, en orden. */
 export function unmarkedByDay(
-  items: readonly { status: AttendanceStatus; start: Date }[],
+  items: readonly { status: AppointmentStatus; start: Date }[],
   now: Date,
 ): { date: LocalDate; count: number }[] {
   const today = localDateOf(now);

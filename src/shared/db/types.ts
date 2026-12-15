@@ -7,11 +7,11 @@ import type { ColumnType } from "kysely";
 
 export type AppActorKind = "barber" | "customer" | "system";
 
-export type AppAppointmentEventKind = "booked" | "cancelled" | "confirmation_requested" | "confirmed" | "expired" | "kept" | "late_confirmation" | "released" | "reminder_sent" | "rescheduled";
+export type AppAppointmentEventKind = "approved" | "attendance_corrected" | "attended" | "booked" | "cancelled" | "confirmation_requested" | "confirmed" | "expired" | "kept" | "late_confirmation" | "no_show" | "rejected" | "released" | "reminder_sent" | "rescheduled";
 
 export type AppAppointmentOrigin = "barber" | "customer";
 
-export type AppAppointmentStatus = "cancelled" | "cancelled_late" | "confirmed" | "released" | "reserved" | "unconfirmed";
+export type AppAppointmentStatus = "attended" | "cancelled" | "cancelled_late" | "confirmed" | "no_show" | "pending_approval" | "rejected" | "released" | "reserved" | "unconfirmed";
 
 export type AppCustomerRole = "dependent" | "guest" | "holder";
 
@@ -57,12 +57,16 @@ export interface AppAppointmentEvents {
   appointment_id: string;
   at: Generated<Timestamp>;
   from_period: string | null;
+  from_price_cents: number | null;
+  from_service_id: number | null;
   id: Generated<Int8>;
   kind: AppAppointmentEventKind;
   late: Generated<boolean>;
   reason: string | null;
   seen_by_customer_at: Timestamp | null;
   to_period: string | null;
+  to_price_cents: number | null;
+  to_service_id: number | null;
 }
 
 export interface AppAppointments {
@@ -70,10 +74,12 @@ export interface AppAppointments {
   confirmation_requested_at: Timestamp | null;
   customer_id: string;
   customer_reschedules: Generated<number>;
+  final_price_cents: number | null;
   id: Generated<string>;
   late_confirmed_at: Timestamp | null;
   link_nonce: Buffer | null;
   link_token_hash: Buffer | null;
+  marked_at: Timestamp | null;
   origin: Generated<AppAppointmentOrigin>;
   period: string;
   price_cents: number;
@@ -82,6 +88,16 @@ export interface AppAppointments {
   slot_set_at: Generated<Timestamp>;
   status: AppAppointmentStatus;
   updated_at: Generated<Timestamp>;
+}
+
+export interface AppCustomerBlocks {
+  blocked_at: Generated<Timestamp>;
+  blocked_by_user_id: string | null;
+  customer_id: string;
+  id: Generated<Int8>;
+  note: string | null;
+  unblocked_at: Timestamp | null;
+  unblocked_by_user_id: string | null;
 }
 
 export interface AppCustomerLinks {
@@ -254,6 +270,7 @@ export interface DB {
   "app.agenda_views": AppAgendaViews;
   "app.appointment_events": AppAppointmentEvents;
   "app.appointments": AppAppointments;
+  "app.customer_blocks": AppCustomerBlocks;
   "app.customer_links": AppCustomerLinks;
   "app.customers": AppCustomers;
   "app.demo_accounts": AppDemoAccounts;

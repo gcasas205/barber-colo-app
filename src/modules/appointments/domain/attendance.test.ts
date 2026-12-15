@@ -10,11 +10,11 @@ import {
   overlapping,
   statusOnApproval,
   unmarkedByDay,
-  type AttendanceStatus,
 } from "./attendance";
+import type { AppointmentStatus } from "./policy";
 
 const at = (hhmm: string, day = "2026-11-25") => new Date(`${day}T${hhmm}:00-03:00`);
-const ALL: AttendanceStatus[] = [
+const ALL: AppointmentStatus[] = [
   "pending_approval",
   "reserved",
   "confirmed",
@@ -148,7 +148,7 @@ describe("agendaTab (RF-22)", () => {
 });
 
 describe("currentAppointment (RF-25)", () => {
-  const item = (id: string, status: AttendanceStatus, start: string, end: string) => ({
+  const item = (id: string, status: AppointmentStatus, start: string, end: string) => ({
     id,
     status,
     start: at(start),
