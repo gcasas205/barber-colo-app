@@ -132,11 +132,20 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
     con sesión para el service worker; (d) el clic sin acción enfoca una ventana abierta y la lleva a la url (o abre
     una); una url que no sea de la app lleva a `/`; (e) las acciones directas mandan el `endpoint` de la suscripción
     actual (`pushManager.getSubscription()`).
-- [ ] **T7. [agente] Acciones desde la notificación.** RF-38 a RF-40, RF-43
+- [x] **T7. [agente] Acciones desde la notificación.** RF-38 a RF-40, RF-43
   - Hecho cuando: `POST /api/notifications/action` y `src/server/notice-actions.ts` (registro vacío de §4) con
     tests usando un handler falso: se ejecuta una sola vez (caso 7), misma respuesta para token inválido, usado,
     vencido o acción sin handler; "Cancelar turno" sale como acción `open` hacia `/turnos?cancelar=<id>` y nunca
     cancela con un toque (casos 8 a 10).
+  - Nota (2026-12-15): `src/server/notice-actions.ts` (`ActionContext`, `ActionOutcome`, `ActionHandler`,
+    `NOTICE_ACTIONS` vacío, `REJECTED`, `runNoticeAction`) y `src/app/api/notifications/action/route.ts` (Zod), con
+    tests. **Asumido:** (a) todo rechazo responde `{ done: false }` **sin url** (200): así es idéntico para cualquier
+    motivo y el service worker abre la url del propio aviso, que es la pantalla del turno (RF-39); un handler que
+    devuelve `{ done: false, url }` sí manda su url; (b) la acción queda usada antes de correr el handler: si el
+    handler lanza, se registra solo el código y responde como rechazo (no se puede reintentar desde la notificación;
+    la persona lo hace en la app); (c) la notificación de resultado la muestra el service worker; no se crea un aviso
+    `action_result` en la bandeja (si la 007 lo quiere, lo agrega en su handler con `notify`); (d) la ruta pasa por
+    el proxy (refresca la sesión si la hay; no la usa).
 - [ ] **T8. [agente] Interfaz: tarjeta de avisos, campana, `/avisos`, `?cancelar=`, cerrar sesión y marca en la agenda.** RF-2 a RF-17, RF-36, RF-38
   - Hecho cuando: tests de componentes de cada estado de la tarjeta, de la campana (incluido "9+"), de `/avisos`
     (vacío, cargando, error, "No llegó al celular", "Vencido") y de `/turnos?cancelar=<id>` (abre la hoja de la 004,
