@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppointmentStatus } from "../domain/policy";
 import { approveBooking, customerEligibility, expirePendingApprovals, getBookingEligibility, rejectBooking } from "./approval";
+import { correctAttendance } from "./attendance";
 import { bookByBarber } from "./manual";
 import { ana, at, colo, fakeLinks, lucas, memory } from "./memory-deps";
 import { FRESH_MARKS, type Appointment } from "./ports";
@@ -82,6 +83,17 @@ describe("reservar con habilitación (RF-11, RF-12, RF-19)", () => {
     expect(await getBookingEligibility(m.deps, ana)).toEqual({ ok: true, value: { eligibility: "normal", consecutiveNoShows: 0, minNoticeMinutes: 30 } });
     expect(await getBookingEligibility(m.deps, lucas, "c4")).toEqual({ ok: false, error: "NOT_ALLOWED" });
     expect(await getBookingEligibility(m.deps, colo)).toEqual({ ok: false, error: "NOT_ALLOWED" });
+    // Sin los datos de contacto todavía (se piden al reservar): el aviso se ve igual antes de elegir.
+    expect(await getBookingEligibility(m.deps, { ...lucas, profileComplete: false })).toMatchObject({ ok: true, value: { eligibility: "requires_approval" } });
+  });
+
+  it("RF-17: una corrección que baja de 3 faltas no toca la reserva Por aprobar; la próxima ya es normal", async () => {
+    const m = memory();
+    ["2026-11-22", "2026-11-23", "2026-11-24"].forEach((day, i) => seed(m, `f${i}`, { day, status: "no_show", start: "10:00" }));
+    seed(m, "a1", { start: "18:00" });
+    expect(await correctAttendance(m.deps, colo, "f2", "attended", {}, at("14:00"))).toMatchObject({ ok: true });
+    expect(appt(m).status).toBe("pending_approval");
+    expect(await getBookingEligibility(m.deps, lucas)).toMatchObject({ ok: true, value: { eligibility: "normal" } });
   });
 
   it("RF-16: Por aprobar se cancela sin quedar tarde y se reprograma solo a 2 h o más, sin dejar de estar Por aprobar", async () => {

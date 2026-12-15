@@ -3,7 +3,7 @@ import type { Actor } from "@/modules/identity";
 import { err, localDateOf, ok, type Result } from "@/shared/kernel";
 import { ATTENDANCE_POLICY, approvalExpired, statusOnApproval } from "../domain/attendance";
 import { validateBarberReason } from "../domain/policy";
-import { customerOf, membersOf } from "./access";
+import { membersOf, viewerOf } from "./access";
 import type { Appointment, AppointmentsDeps, AppointmentsTx } from "./ports";
 
 // Spec 008 (plan §4.3): reservas Por aprobar. Aprobar, rechazar y el vencimiento automático (paso del reloj).
@@ -153,9 +153,10 @@ export async function getBookingEligibility(
   deps: AppointmentsDeps,
   actor: Actor,
   forCustomerId?: string,
-): Promise<Result<BookingEligibility, "NOT_ALLOWED" | "NEEDS_CONTACT">> {
-  const who = customerOf(actor);
-  if (typeof who === "string") return err(who);
+): Promise<Result<BookingEligibility, "NOT_ALLOWED">> {
+  // Sin exigir los datos de contacto: el aviso de aprobación o bloqueo va antes de pedirlos (RF-11, RF-19).
+  const who = viewerOf(actor);
+  if (!who) return NOT_ALLOWED;
   return deps.transaction(async (tx) => {
     const target = forCustomerId ?? who.customerId;
     if (target !== who.customerId && !(await membersOf(tx, who)).includes(target)) return NOT_ALLOWED;

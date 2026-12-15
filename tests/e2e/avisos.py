@@ -3,7 +3,7 @@ Sin URL usa la app local en :3100, levantada con las claves de push (VAPID_*, AC
 (exportá también CRON_SECRET acá para probar el reloj). Usa "Cliente de prueba 1" y "Colo (barbero)" y deja todo
 cancelado. Si Chromium sin pantalla no logra suscribirse al servicio de push (depende de la red), esa parte se
 informa y queda para la prueba en celulares reales (T10)."""
-import json, os, sys, urllib.request, urllib.error
+import re, json, os, sys, urllib.request, urllib.error
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
@@ -125,7 +125,8 @@ with sync_playwright() as p:
     ok(label.startswith("Avisos, ") and label.endswith("sin leer"), f"RF-14: la campana de Colo cuenta los no leídos ({label})")
     colo.goto(B + f"/colo?dia={day.isoformat()}", wait_until="networkidle")
     mark = "Recibe avisos" if push_ok else "Sin avisos"
-    ok(main_(colo).locator(f"li:has-text('Cliente de prueba 1') >> text={mark}").count() >= 1, f"RF-36: la agenda marca '{mark}'")
+    # El nombre puede ser "Cliente Uno" si antes corrió turnos.py (carga nombre y celular).
+    ok(main_(colo).locator("li").filter(has_text=re.compile("Cliente de prueba 1|Cliente Uno")).locator(f"text={mark}").count() >= 1, f"RF-36: la agenda marca '{mark}'")
     colo.screenshot(path=f"{SHOTS}/avisos-agenda-oscuro.png", full_page=True)
     bell(colo).click(); colo.wait_for_url("**/avisos"); colo.wait_for_load_state("networkidle")
     m = main_(colo)

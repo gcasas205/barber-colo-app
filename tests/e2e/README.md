@@ -28,6 +28,7 @@ npm run build && npx next start -p 3100
 | `agenda_fresca.py` | Solo local: la agenda guardada se pone al día al volver (entra un turno mientras Colo está en Clientes) |
 | `manuales.py [URL]` | Spec 005: Colo carga un turno a un cliente nuevo, WhatsApp, el enlace `/t` en otra sesión (cambiar sin ofrecer el horario actual, cancelar, no válido), vincular con "Cliente de prueba 1" y desvincular. Solo local: vinculación automática y aviso a Colo (cambia el celular de "Cliente de prueba 2" y lo devuelve). Necesita `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` |
 | `confirmacion.py` | Solo local. Spec 007: reloj (`POST /api/cron/tick` con `CRON_SECRET`), pedido de confirmación, confirmar en Inicio, vencimiento, "Voy igual", liberar desde la agenda (`?liberar=`), confirmar en el enlace `/t`, reloj detenido y Ajustes → Avisos. Turnos cargados con SQL (docker `supabase_db_barber-colo`). Necesita `CRON_SECRET`, `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` |
+| `asistencia.py` | Solo local. Spec 008: Ahora, Asistió con otro servicio, corregir, turnos sin marcar, No vino, 3 faltas → Por aprobar, aprobar en la agenda, rechazar con motivo (`?rechazar=`), ficha, bloquear y desbloquear. Turnos pasados cargados con SQL; usa los dos clientes de prueba y deja todo como estaba |
 | `ajustes.py [URL]` | Ajustes de Colo, avisos en la página pública y velocidad (spec 003). Con la URL de producción no crea servicios y deja todo como estaba |
 
 `login.py`, `csp.py` y `speed_login.py` esperan la base sin clientes: antes de correrlos,

@@ -138,7 +138,8 @@ with sync_playwright() as p:
     item.locator("label:has-text('Motivo') input").fill("Prueba de la app")
     item.locator("button:has-text('Cancelar el turno')").click()
     colo.wait_for_timeout(1500)
-    ok(taken not in colo.inner_text("main:visible ul[aria-label='Turnos del día']"), "RF-24: Colo canceló el turno con motivo")
+    # Spec 008: el cancelado pasa a la pestaña "Cancelados y faltas" (Próximos puede quedar vacía, sin lista).
+    ok(taken not in colo.inner_text("main:visible [role=tabpanel]"), "RF-24: Colo canceló el turno con motivo")
 
     # RF-20: el cliente 2 ve el aviso con el motivo.
     c2.goto(B + "/turnos", wait_until="networkidle")

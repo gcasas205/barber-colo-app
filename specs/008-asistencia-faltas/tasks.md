@@ -169,10 +169,67 @@ se ajusta el plan antes de seguir.
       anticipaciones); al cambiar un turno Por aprobar usa la misma.
     - La advertencia de "Cargar turno" sale al elegir el cliente (no frena el paso siguiente).
     - Capturas en la T9.
-- [ ] **T9. [agente] e2e local y validación RF por RF.** Criterios de finalización, RNF-4
+- [x] **T9. [agente] e2e local y validación RF por RF.** Criterios de finalización, RNF-4
   - Hecho cuando: `tests/e2e/asistencia.py` (turnos pasados cargados con SQL en el `setup`) y los e2e anteriores
     (`turnos.py`, `a_cargo.py`, `manuales.py`, `ajustes.py`, `avisos.py`, `confirmacion.py`) en verde en local;
     `specs/008-asistencia-faltas/validacion.md` con cada RF y su test o verificación; `MEMORY.md` actualizado.
+  - Nota (2026-12-15): `tests/e2e/asistencia.py` en verde en local (26 comprobaciones; marcar con 4G lento simulado:
+    0,38 s, una sola medición, local: confirmar en producción). En verde también `turnos.py`, `a_cargo.py`,
+    `manuales.py`, `ajustes.py`, `avisos.py` y `confirmacion.py`. Ajustes a los e2e anteriores: `confirmacion.py`
+    espera el paso `expirePendingApprovals` del reloj; `turnos.py` busca el cancelado en el panel de la pestaña (con
+    la 008 el cancelado pasa a "Cancelados y faltas" y Próximos puede quedar sin lista); `avisos.py` acepta "Cliente
+    Uno" (el nombre que deja `turnos.py`). Una corrida cortada de `turnos.py` deja un aviso de Colo sin ver que
+    rompe la siguiente: marcarlo visto (`seen_by_customer_at`) antes de repetir.
+    - Error encontrado y arreglado: `getBookingEligibility` exigía los datos de contacto, y a un cliente con cuenta
+      sin celular no le aparecía el aviso de aprobación en Reservar (los datos se piden recién al reservar). Ahora
+      usa `viewerOf` (test en `approval.test.ts`). Se sumó un test de RF-17.
+    - La validación va acá y no en `validacion.md` (el pedido de esta corrida fue en tasks.md).
+    - crapper, dryer y mutator no están en `tools/ub/` en este entorno: no se corrieron (queda para la Mac de Gonzalo).
+
+  **Validación RF por RF** (u = test unitario, i = integración con la base local, e = `asistencia.py`):
+
+  | RF | Cómo se verificó |
+  |---|---|
+  | RF-1 | u `domain/attendance.test.ts`, `policy.test.ts`; i `attendance.test.ts`; e "Ahora" |
+  | RF-2 | u `application/attendance.test.ts`; i `attendance.test.ts` (precio final y marca) |
+  | RF-3 | u e i (servicio y precio nuevos, evento con el cambio); e "Asistió como Completo" |
+  | RF-4 | u `application/attendance.test.ts` (superposición y "Marcar igual"); interfaz `OtherService` |
+  | RF-5 | u, i; e "No vino" |
+  | RF-6 | u `conduct/domain/conduct.test.ts` (definición, en BA, UTC y Tokio) |
+  | RF-7 | u `render.test.ts` (1, 2 y 3 faltas), `application/attendance.test.ts`; e título "Tus reservas las aprueba Colo" |
+  | RF-8 | u (48 h exactas), i; e corregir a Faltó y de vuelta a Asistió |
+  | RF-9 | u `application/attendance.test.ts` (NOT_MARKABLE, SAME_MARK) |
+  | RF-10 | u e i (eventos con quién y cuándo); ficha con historial (`history.test.ts`) |
+  | RF-11 | u `approval.test.ts` (anticipación, nace Por aprobar, sin datos de contacto); e aviso antes de elegir |
+  | RF-12 | u `approval.test.ts` (un solo aviso, urgente, con aprobar/rechazar); e caso 25 |
+  | RF-13 | u `approval.test.ts` (vencida = rechazada); e aprobar en la agenda y aviso al cliente |
+  | RF-14 | u (motivo vacío o 3 a 200); e motivo de 2 caracteres frenado y rechazo con motivo en el aviso |
+  | RF-15 | u `approval.test.ts` (1 h exacta), `tick.test.ts` (paso antes de `deliverPending`); i `attendance.test.ts` |
+  | RF-16 | u `approval.test.ts` (cancela sin tarde, reprograma a 2 h y sigue Por aprobar) |
+  | RF-17 | u `approval.test.ts` (la corrección no toca la reserva Por aprobar; la próxima es normal) |
+  | RF-18 | u `conduct/application/blocks.test.ts`; i `conduct.test.ts`; e bloquear con nota y desbloquear |
+  | RF-19 | u `approval.test.ts` (BLOCKED, también por el titular), `InicioClient.test.tsx`; e Inicio y Reservar con WhatsApp |
+  | RF-20 | u `CustomerFileView.test.tsx`; e "Sigue reservado" en la ficha |
+  | RF-21 | u `approval.test.ts` (Colo carga igual, con advertencia, nunca Por aprobar); interfaz en `LoadTurno` |
+  | RF-22 | u `AgendaDay.test.tsx`, `use-cases.test.ts` (pestañas y cantidades); e abre en Próximos, Atendidos 1 |
+  | RF-23 | u `AgendaDay.test.tsx` (tarjeta, precio final, "Ver ficha") |
+  | RF-24 | u `AgendaDay.test.tsx` (acciones por estado y hora) |
+  | RF-25 | u `AgendaDay.test.tsx`; e "Ahora" arriba y un solo botón rojo |
+  | RF-26 | u `use-cases.test.ts` (`unmarkedDays`); e aviso "Turnos sin marcar" |
+  | RF-27 | u `history.test.ts`, `CustomerFileView.test.tsx`; i `conduct.test.ts`; e "Requiere aprobación" |
+  | RF-28 | u `AgendaDay.test.tsx` y tarjeta de Clientes ("Ver ficha"); e entra por `/colo/clientes/<id>` |
+  | RF-29 | u `InicioClient.test.tsx`; e Inicio con "Por aprobar" y la explicación |
+  | RF-30 | u `render.test.ts` (cinco avisos nuevos en la bandeja de la 006); e avisos con `kind` en `app.notifications` |
+  | RF-31 | u (NOT_ALLOWED para clientes en marcar, aprobar, bloquear, ficha); i `attendance-schema.test.ts` (`app_server` no borra bloqueos: 42501) |
+  | RF-32 | u `notice-actions.test.ts` (`approve` directo, `reject` abre `?rechazar=`); e `?rechazar=` no rechaza solo |
+  | RNF-1 | por diseño: cada caso de uso corre en una sola `deps.transaction` (estado, evento y aviso); i `attendance.test.ts` comprueba el resultado, no un corte a mitad |
+  | RNF-2 | `npm test` con `test:tz` (BA, UTC y Tokio) |
+  | RNF-3 | i checks `appointments_final_price` y `appointments_settlement` (centavos enteros) |
+  | RNF-4 | e 0,38 s con 4G lento simulado (local). **A confirmar en producción (T10).** |
+  | RNF-5 | sin servicios pagos nuevos: bandeja y push de la 006 |
+  | RNF-6 | validación en el servidor (acciones), pestañas con teclado, estados con ícono y palabra; revisadas las capturas 360 de la ficha y de la agenda (oscuro) |
+  | RNF-7 | i `conduct.test.ts` (la baja borra las notas: `forgetBlockNotes`) |
+
 - [ ] **T10. [persona] Despliegue y prueba en producción.** Criterios de finalización
   - Hecho cuando: Gonzalo aprueba el job de deploy en el entorno `production` de GitHub (corre las migraciones; el
     reloj y sus secretos ya están desde la 006) y, como Colo (demo), carga un turno para el cliente de prueba 1 en el
@@ -180,3 +237,17 @@ se ajusta el plan antes de seguir.
     corrige a "Asistió"; bloquea y desbloquea al cliente de prueba 2 y comprueba el mensaje al querer reservar.
     Evidencia: capturas de la agenda con pestañas, del aviso del cliente y de la ficha, y el cliente de prueba 1
     termina con 0 faltas seguidas.
+  - **Instructivo para Gonzalo** (no lo hace el agente):
+    1. Mergear el PR de la rama a `main` cuando el CI esté en verde. En GitHub → Actions, abrir el run de `main` y
+       aprobar el job `deploy` (entorno `production`). Corre las migraciones `20261217100000_attendance_enums.sql` y
+       `20261217100100_attendance.sql` (la primera solo suma valores de enum; tienen que ir en ese orden).
+    2. Sin variables nuevas: usa `CRON_SECRET`, las claves VAPID y `LINK_*` que ya están (006 y 005).
+    3. En barber-colo.vercel.app, en el ingreso, la cuenta de prueba "Colo (barbero)" → Agenda → "Cargar turno" para "Cliente de prueba 1"
+       en el próximo horario libre. Cuando empiece, aparece arriba como "Ahora": tocar "No vino".
+    4. En otro navegador, "Cliente de prueba 1": la campana muestra "Faltaste a tu turno". Captura.
+    5. Como Colo: pestaña "Cancelados y faltas" → "Corregir" → "Cambiar a Asistió". Captura de la agenda.
+    6. Clientes → "Cliente de prueba 2" → "Ver ficha" → "Bloquear" con una nota → como ese cliente, Inicio y
+       Reservar dicen "Para reservar un turno, comunicate con Colo." con WhatsApp. Captura de la ficha. Desbloquear.
+    7. En la ficha del cliente de prueba 1: "Faltas seguidas 0".
+    8. Opcional: tocar "Marcar Asistió" desde el celular con 4G y anotar si tarda menos de 1 s (RNF-4).
+
