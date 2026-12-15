@@ -1,43 +1,15 @@
 import type { Actor } from "@/modules/identity";
 import { addDays, compareLocalDate, err, instantAt, localDateOf, ok, type LocalDate, type Result } from "@/shared/kernel";
 import { initialStatus, isActiveStatus, isUpcoming, validateBarberReason } from "../domain/policy";
+import { customerOf, membersOf, ownActive, viewerOf, type Who } from "./access";
 import { cancelCore, rescheduleCore, type ChangeError } from "./changes";
 import { endOf, freeStarts, isOffered } from "./slots";
-import type { AgendaItem, Appointment, AppointmentsDeps, AppointmentsTx, BarberNotice } from "./ports";
+import { FRESH_MARKS, type AgendaItem, type Appointment, type AppointmentsDeps, type AppointmentsTx, type BarberNotice } from "./ports";
 
 const MINUTE = 60_000;
 const NOT_ALLOWED = err("NOT_ALLOWED" as const);
 const isActive = (a: Appointment) => isActiveStatus(a.status);
 
-/**
- * `device`: la sesión del invitado. 002 RF-17 (arreglado en la 005, T3): un invitado solo ve y maneja los
- * turnos que sacó desde ese dispositivo; otro puede haber cargado el mismo celular. Un titular: null (su cuenta).
- */
-type Who = { customerId: string; userId: string; account: string | null; device: string | null };
-
-/** El cliente del actor, si ya tiene sus datos (RF-7: si no, hay que pedirlos antes de reservar). */
-function customerOf(actor: Actor): Who | "NOT_ALLOWED" | "NEEDS_CONTACT" {
-  if (actor.kind === "customer") {
-    if (!actor.customerId || !actor.profileComplete) return "NEEDS_CONTACT";
-    return { customerId: actor.customerId, userId: actor.userId, account: actor.userId, device: null };
-  }
-  if (actor.kind === "guest") return actor.customerId ? { customerId: actor.customerId, userId: actor.userId, account: null, device: actor.userId } : "NEEDS_CONTACT";
-  return "NOT_ALLOWED";
-}
-
-/** Spec 004b: los clientes cuyos turnos maneja el actor (el titular y sus personas a cargo; el invitado, el suyo). */
-async function membersOf(tx: AppointmentsTx, who: Who): Promise<string[]> {
-  if (!who.account) return [who.customerId];
-  const members = (await tx.accountMembers(who.account)).map((m) => m.customerId);
-  return members.includes(who.customerId) ? members : [who.customerId, ...members];
-}
-
-/** Para ver los turnos de la cuenta sin exigir los datos de contacto (un titular sin perfil puede tener hijos). */
-function viewerOf(actor: Actor): Who | null {
-  if (actor.kind === "customer" && actor.customerId) return { customerId: actor.customerId, userId: actor.userId, account: actor.userId, device: null };
-  if (actor.kind === "guest" && actor.customerId) return { customerId: actor.customerId, userId: actor.userId, account: null, device: actor.userId };
-  return null;
-}
 
 
 /** Por qué `who` no puede reservar para `target` (otra cuenta o un turno futuro), o null. Bloquea al cliente. */
@@ -100,6 +72,7 @@ export async function book(
       priceCents: service.priceCents,
       customerReschedules: 0,
       bookedAt: now,
+      ...FRESH_MARKS(now),
     });
   });
 }
@@ -143,13 +116,6 @@ export async function hasUpcomingAppointment(deps: AppointmentsDeps, customerId:
   return deps.transaction(async (tx) => !!(await tx.upcomingFor(customerId, now)));
 }
 
-
-/** Un turno activo de la cuenta (004b, RF-12 y RF-15), con la fila bloqueada. */
-async function ownActive(tx: AppointmentsTx, who: Who, id: string): Promise<Appointment | null> {
-  const a = await tx.get(id);
-  if (!a || !isActive(a) || !(await membersOf(tx, who)).includes(a.customerId)) return null;
-  return who.device && (await tx.bookedBy(a.id)) !== who.device ? null : a; // 002 RF-17
-}
 
 /** RF-14, RF-15, RF-19. */
 export async function cancelByCustomer(

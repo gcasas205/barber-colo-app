@@ -27,6 +27,7 @@ const view: LinkView = {
   canReschedule: true,
   changeIsLate: false,
   notice: null,
+  confirm: null,
 };
 const ok = <T,>(value: T) => ({ ok: true, value });
 const err = (error: string) => ({ ok: false, error });

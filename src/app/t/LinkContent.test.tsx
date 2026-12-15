@@ -15,6 +15,7 @@ const turno: LinkTurno = {
   changeIsLate: false,
   started: false,
   notice: null,
+  confirm: null,
 };
 const api: LinkApi = { retry: vi.fn(), cancel: vi.fn(), reschedule: vi.fn() };
 const render = (state: LinkState) => renderToStaticMarkup(<LinkContent state={state} whatsapp="+5491138163491" api={api} />);

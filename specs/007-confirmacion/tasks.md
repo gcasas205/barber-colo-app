@@ -60,11 +60,28 @@ mutator sin sobrevivientes) en los archivos tocados de `src/modules`.
     `appointments_due_idx` y la tarea diaria `avisos-dia-fijo-viejos` (03:53) quedan creados. El test de
     arquitectura busca también `=== "reserved" || x === "confirmed"`. `db advisors`: sin avisos.
 
-- [ ] **T3. [agente] Casos de uso: confirmar (app y enlace), mantener, liberar, WhatsApp de Colo.** RF-6, RF-10 a RF-19, RF-22, RF-30 a RF-32
+- [x] **T3. [agente] Casos de uso: confirmar (app y enlace), mantener, liberar, WhatsApp de Colo.** RF-6, RF-10 a RF-19, RF-22, RF-30 a RF-32
   - Hecho cuando: `access.ts` (movido de `use-cases.ts`), `confirmation.ts` y el puerto `notify:
     Notifier["notify"]` en `AppointmentsTx` con el doble de la 006 en `memory-deps.ts`; tests en memoria de los
     casos 6, 12 a 17, 24 a 26, 28 y 32 y de autorización (cliente no mantiene ni libera; otra cuenta no confirma;
     invitado solo su dispositivo; token de otro turno no sirve).
+  - Hecha (2026-12-15). Asumido:
+    - `notify` del puerto lo arma `src/server/appointments.ts` con `notifierFor(tx)` dentro de `guarded()` (si el
+      aviso falla, el cambio sigue, RNF-3) y marca `deliverSoon()`. Los eventos nuevos ya no pasan por
+      `noticesForEvent` (solo `booked`, `cancelled`, `rescheduled`): la 007 avisa con `notify` explícito.
+    - `dedupeKey`: confirmado y liberado usan `slotSetAt` (un hecho por horario); vencido usa
+      `confirmationRequestedAt`; "Voy igual" usa el instante de la marca `late_confirmed_at` (que solo se pone una
+      vez por horario).
+    - `confirmAppointment` usa `viewerOf` (no exige perfil completo) y devuelve `forName` para el texto de la
+      acción directa. `confirmCore` puede devolver `CHANGED` si el estado cambió entre leer y escribir.
+    - `whatsappNudge(deps, links, actor, id, now)` no recibe el propósito: lo decide `barberNudge` en ese momento
+      (el botón de la agenda se arma con la misma función). Errores `NO_PHONE` y `ENDED`.
+    - Liberado guarda `from` (el horario) en el evento para el aviso del cliente en `/turnos`
+      (`unseenBarberNotice` suma `released`), y el enlace muestra "Colo liberó este turno porque no se confirmó"
+      hasta el fin. `LinkView` suma `confirm` (`confirmView`).
+    - Integración: dos fallas intermitentes que no son de esta tarea (pasan al repetir): `tick.test.ts` (pg_net a
+      veces ya mandó el pedido y lo sacó de la cola) y `manual.test.ts` caso 2 (`deadlock detected` entre dos
+      inserciones simultáneas que chocan en la exclusión; Postgres lo puede dar en lugar de 23P01).
 
 - [ ] **T4. [agente] Pasos del reloj: plazos, avisos de día fijo y salud.** RF-2 a RF-5, RF-7 a RF-9, RF-16, RF-24, RF-25, RF-27, RF-29
   - Hecho cuando: `touchTick`, `processDueActions` y `runDailyJobs` con el store real e insertados en

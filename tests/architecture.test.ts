@@ -24,6 +24,7 @@ describe("arquitectura del código actual", () => {
     expect(repeatsActiveList(`const ACTIVE = ['reserved','confirmed'] as const;`)).toBe(true);
     expect(repeatsActiveList(`a.status === "reserved" || a.status === "confirmed"`)).toBe(true);
     expect(repeatsActiveList(`ACTIVE_STATUSES.includes(a.status)`)).toBe(false);
+    expect(repeatsActiveList(`tx.setStatusIf(a.id, "reserved", "confirmed")`)).toBe(false);
     expect(repeatsActiveList(`status === "reserved" ? "booked" : status`)).toBe(false);
   });
 });

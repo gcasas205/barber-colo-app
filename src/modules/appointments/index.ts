@@ -7,3 +7,4 @@ export * from "./application/ports";
 export * from "./application/use-cases";
 export * from "./application/manual";
 export * from "./application/link";
+export * from "./application/confirmation";

@@ -30,7 +30,12 @@ type Row = {
   price_cents: number;
   customer_reschedules: number;
   booked_at: Date;
+  slot_set_at: Date;
+  reminder_sent_at: Date | null;
+  confirmation_requested_at: Date | null;
+  late_confirmed_at: Date | null;
 };
+const dateOrNull = (d: Date | null) => (d ? new Date(d) : null);
 const toAppointment = (r: Row): Appointment => ({
   id: r.id,
   customerId: r.customer_id,
@@ -43,13 +48,17 @@ const toAppointment = (r: Row): Appointment => ({
   priceCents: r.price_cents,
   customerReschedules: r.customer_reschedules,
   bookedAt: new Date(r.booked_at),
+  slotSetAt: new Date(r.slot_set_at),
+  reminderSentAt: dateOrNull(r.reminder_sent_at),
+  confirmationRequestedAt: dateOrNull(r.confirmation_requested_at),
+  lateConfirmedAt: dateOrNull(r.late_confirmed_at),
 });
 
 /**
  * Turnos (spec 004). `db` es la transacción que abre `src/server/appointments.ts`. Lee clientes y servicios
  * solo para mostrar (nombre del servicio, datos del cliente en la agenda) y para bloquear la fila del cliente.
  */
-export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent"> & {
+export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent" | "notify"> & {
   /** Spec 006: devuelve el id del evento (los avisos lo usan como clave, RF-23). */
   addEvent(e: AppointmentEvent): Promise<string>;
   activeIntervals(r: Interval, exclude: string | null): Promise<Interval[]>;
@@ -72,6 +81,10 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         "a.price_cents",
         "a.customer_reschedules",
         "a.booked_at",
+        "a.slot_set_at",
+        "a.reminder_sent_at",
+        "a.confirmation_requested_at",
+        "a.late_confirmed_at",
       ]);
 
   return {
@@ -327,13 +340,13 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         ])
         .where("a.customer_id", "in", ids)
         .where("e.actor", "=", "barber")
-        .where("e.kind", "in", ["cancelled", "rescheduled"])
+        .where("e.kind", "in", ["cancelled", "rescheduled", "released"])
         .where("e.seen_by_customer_at", "is", null);
       if (bookedBy) q = q.where(bookedByIs(bookedBy));
       const row = await q
         .orderBy("e.at", "desc")
         .executeTakeFirst();
-      if (!row || (row.kind !== "cancelled" && row.kind !== "rescheduled")) return null;
+      if (!row || (row.kind !== "cancelled" && row.kind !== "rescheduled" && row.kind !== "released")) return null;
       return {
         eventId: String(row.id),
         customerId: row.customer_id,
@@ -430,6 +443,31 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         .values({ auth_user_id: userId, day, seen_at: at })
         .onConflict((oc) => oc.columns(["auth_user_id", "day"]).doUpdateSet({ seen_at: at }))
         .execute();
+    },
+
+    async noticeSettings() {
+      const r = await db.selectFrom("app.schedule_settings").select(["reminder_minute", "daily_summary_minute"]).executeTakeFirstOrThrow();
+      return { reminderMinute: r.reminder_minute, dailySummaryMinute: r.daily_summary_minute };
+    },
+
+    async setStatusIf(id, from, to) {
+      const r = await db
+        .updateTable("app.appointments")
+        .set({ status: to, updated_at: new Date() })
+        .where("id", "=", id)
+        .where("status", "=", from)
+        .executeTakeFirst();
+      return Number(r.numUpdatedRows) === 1;
+    },
+
+    async markLateConfirmed(id, at) {
+      const r = await db
+        .updateTable("app.appointments")
+        .set({ late_confirmed_at: at })
+        .where("id", "=", id)
+        .where("late_confirmed_at", "is", null)
+        .executeTakeFirst();
+      return Number(r.numUpdatedRows) === 1;
     },
   };
 }

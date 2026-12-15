@@ -1,12 +1,18 @@
 import "server-only";
-import type { AppointmentsDeps } from "@/modules/appointments";
+import type { AppointmentEvent, AppointmentsDeps } from "@/modules/appointments";
 import type { Notifier } from "@/modules/notifications";
 import { createAppointmentsStore } from "@/modules/appointments/infrastructure/appointments-store";
 import { createServiceAdmin } from "@/modules/pricing/infrastructure/service-admin";
 import { createBlockOccupations, createScheduleRepository } from "@/modules/schedule/infrastructure/schedule-repository";
 import { database, type Database } from "@/shared/db/client";
+import { guarded } from "@/shared/db/guarded";
 import { sql } from "kysely";
 import { deliverSoon, noticesForEvent, notifierFor } from "./notifications";
+
+/** Eventos que avisan por `noticesForAppointmentEvent` de la 006. */
+const EVENT_NOTICES = new Set<AppointmentEvent["kind"]>(["booked", "cancelled", "rescheduled"]);
+/** Un código para el log, nunca el mensaje (RNF-5). */
+const codeOf = (e: unknown) => String((e as { code?: unknown } | null)?.code ?? (e instanceof Error ? e.name : "ERROR"));
 
 /**
  * Turnos (spec 004). Cada caso de uso corre en una transacción; Agenda y Precios se leen con la misma
@@ -24,11 +30,22 @@ export function appointmentsDeps(db: Database = database(), opts: { notifier?: (
         const schedule = createScheduleRepository(tx);
         const blocks = createBlockOccupations(tx);
         const services = createServiceAdmin(tx);
+        const notifier = notifierOf(tx);
         return fn({
           ...store,
           addEvent: async (e) => {
             const eventId = await store.addEvent(e);
-            if (await noticesForEvent(tx, notifierOf(tx), eventId, e)) queued = true;
+            // Los eventos de la 007 avisan con `notify` explícito (plan §1.1): no hace falta buscar el turno.
+            if (EVENT_NOTICES.has(e.kind) && (await noticesForEvent(tx, notifier, eventId, e))) queued = true;
+          },
+          // Spec 007: avisos en la misma transacción; si fallan, vuelve al savepoint y el cambio sigue (RNF-3).
+          notify: async (input, now) => {
+            const r = await guarded(tx, () => notifier.notify(input, now), (err) => {
+              console.warn("[avisos] no se pudo crear el aviso:", codeOf(err));
+              return "no_recipient" as const;
+            });
+            if (r === "queued") queued = true;
+            return r;
           },
           // Clarificación 4: compartido entre reservas, exclusivo contra Ajustes (que usa `for update`).
           lockScheduleShared: async () => {

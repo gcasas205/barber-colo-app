@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Actor } from "@/modules/identity";
 import { localDate } from "@/shared/kernel";
 import { ana, at, colo, lucas, memory, morning } from "./memory-deps";
+import { FRESH_MARKS } from "./ports";
 import type { AppointmentsDeps } from "./ports";
 import {
   barberFreeStarts,
@@ -444,7 +445,7 @@ describe("002 RF-17 (arreglo en la 005, T3): un invitado solo ve y maneja los tu
 
   it("un turno que no sacó ningún dispositivo del cliente (lo cargó Colo, spec 005) no lo ve ningún invitado", async () => {
     const m = memory();
-    m.state.appts.push({ id: "a9", customerId: "c2", customerName: "Ana", serviceId: "1", serviceName: "Corte", start: at("16:00"), end: at("16:30"), status: "reserved", priceCents: 1_800_000, customerReschedules: 0, bookedAt: morning });
+    m.state.appts.push({ id: "a9", customerId: "c2", customerName: "Ana", serviceId: "1", serviceName: "Corte", start: at("16:00"), end: at("16:30"), status: "reserved", priceCents: 1_800_000, customerReschedules: 0, bookedAt: morning, ...FRESH_MARKS(morning) });
     m.state.events.push({ id: "9", appointmentId: "a9", at: morning, actor: "barber", actorUserId: "colo", kind: "booked", from: null, to: null, late: false, reason: null });
     expect((await getMyAppointments(m.deps, ana, morning)).appointments).toEqual([]);
     expect(await cancelByCustomer(m.deps, ana, "a9", true, morning)).toEqual({ ok: false, error: "NOT_FOUND" });
@@ -452,7 +453,7 @@ describe("002 RF-17 (arreglo en la 005, T3): un invitado solo ve y maneja los tu
 
   it("los titulares no cambian: ven los turnos de su cuenta aunque los haya cargado otro", async () => {
     const m = memory();
-    m.state.appts.push({ id: "a9", customerId: "c1", customerName: "Lucas", serviceId: "1", serviceName: "Corte", start: at("16:00"), end: at("16:30"), status: "reserved", priceCents: 1_800_000, customerReschedules: 0, bookedAt: morning });
+    m.state.appts.push({ id: "a9", customerId: "c1", customerName: "Lucas", serviceId: "1", serviceName: "Corte", start: at("16:00"), end: at("16:30"), status: "reserved", priceCents: 1_800_000, customerReschedules: 0, bookedAt: morning, ...FRESH_MARKS(morning) });
     m.state.events.push({ id: "9", appointmentId: "a9", at: morning, actor: "barber", actorUserId: "colo", kind: "booked", from: null, to: null, late: false, reason: null });
     expect((await getMyAppointments(m.deps, lucas, morning)).appointments.map((a) => a.id)).toEqual(["a9"]);
   });

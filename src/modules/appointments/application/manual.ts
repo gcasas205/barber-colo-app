@@ -2,7 +2,7 @@ import type { Actor } from "@/modules/identity";
 import { err, ok, type LocalDate, type Result } from "@/shared/kernel";
 import { whatsappText } from "../domain/link";
 import { initialStatus, isActiveStatus } from "../domain/policy";
-import type { Appointment, AppointmentsDeps, AppointmentsTx, CustomerContact, LinkIssuer } from "./ports";
+import { FRESH_MARKS, type Appointment, type AppointmentsDeps, type AppointmentsTx, type CustomerContact, type LinkIssuer } from "./ports";
 import { endOf, isOffered, startsOn } from "./slots";
 
 /** Lo que Colo manda por WhatsApp (RF-8): a qué celular y con qué texto. Sin celular, no hay a quién mandarlo. */
@@ -75,6 +75,7 @@ export async function bookByBarber(
       priceCents: service.priceCents,
       customerReschedules: 0,
       bookedAt: now,
+      ...FRESH_MARKS(now),
     };
     return ok({ appointment, share: shareOf(contact, appointment, link) });
   });

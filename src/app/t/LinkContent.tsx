@@ -122,7 +122,7 @@ function OpenTurno({ open, message, whatsapp, api }: { open: LinkOpen; message: 
   if (changing && open.snapshot) {
     return <Reschedule turno={t} snapshot={open.snapshot} api={api} onClose={() => setChanging(false)} />;
   }
-  const cancelledByColo = t.notice?.kind === "cancelled";
+  const cancelledByColo = t.notice?.kind === "cancelled" || t.notice?.kind === "released";
   return (
     <div className="flex flex-col gap-7">
       <div className="flex flex-col gap-2">
@@ -141,8 +141,19 @@ function OpenTurno({ open, message, whatsapp, api }: { open: LinkOpen; message: 
   );
 }
 
-/** RF-16: lo que hizo Colo, con el motivo. */
+/** RF-16: lo que hizo Colo, con el motivo. Spec 007, RF-31: o que lo liberó porque no se confirmó. */
 function ColoNotice({ notice }: { notice: NonNullable<LinkTurno["notice"]> }) {
+  if (notice.kind === "released") {
+    return (
+      <Plate className="flex flex-col items-start gap-3 p-5 shadow-[inset_0_0_0_2px_var(--alerta)]" role="alert">
+        <p className="inline-flex items-start gap-2 text-[18px] font-bold">
+          <Megaphone aria-hidden size={22} strokeWidth={2.5} className="mt-0.5 shrink-0 text-alerta" />
+          Colo liberó este turno porque no se confirmó.
+        </p>
+        <p>Si querés otro turno, escribile a Colo.</p>
+      </Plate>
+    );
+  }
   return (
     <Plate className="flex flex-col items-start gap-3 p-5 shadow-[inset_0_0_0_2px_var(--alerta)]" role="alert">
       <p className="inline-flex items-start gap-2 text-[18px] font-bold">

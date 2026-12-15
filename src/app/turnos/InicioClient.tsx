@@ -17,7 +17,8 @@ const TICK_MS = 30_000;
 
 export type NoticeView = {
   eventId: string;
-  kind: "cancelled" | "rescheduled";
+  /** Spec 007: "released", Colo liberó el turno porque no se confirmó (RF-18). */
+  kind: "cancelled" | "rescheduled" | "released";
   serviceName: string;
   fromStart: number;
   toStart: number | null;
@@ -145,20 +146,30 @@ function doneText(done: Done, turnos: TurnoView[]): string | null {
   return t && !t.isSelf ? `¡Listo! Reservaste el turno de ${t.customerName}.` : "¡Listo! Reservaste tu turno.";
 }
 
-/** RF-20 de la 004: lo que hizo Colo, hasta que el cliente lo cierra. */
+const dayOf = (ms: number) => formatDayLong(localDateOf(new Date(ms)));
+
+function barberNoticeText(n: NoticeView): string {
+  if (n.kind === "cancelled") return `Colo canceló ${of(n)} de ${n.serviceName} del ${dayOf(n.fromStart)} a las ${hour(n.fromStart)}.`;
+  if (n.kind === "released") return `Colo liberó ${of(n)} de ${n.serviceName} del ${dayOf(n.fromStart)} a las ${hour(n.fromStart)}.`;
+  return `Colo pasó ${of(n)} de ${n.serviceName} al ${dayOf(n.toStart!)} a las ${hour(n.toStart!)}.`;
+}
+
+/** RF-20 de la 004 (y RF-18 de la 007): lo que hizo Colo, hasta que el cliente lo cierra. */
 function BarberNotice({ notice }: { notice: NoticeView }) {
   const [pending, run] = useTransition();
   return (
     <Plate className="flex flex-col items-start gap-3 p-5 shadow-[inset_0_0_0_2px_var(--alerta)]" role="alert">
       <p className="inline-flex items-start gap-2 text-[18px] font-bold">
         <Megaphone aria-hidden size={22} strokeWidth={2.5} className="mt-0.5 shrink-0 text-alerta" />
-        {notice.kind === "cancelled"
-          ? `Colo canceló ${of(notice)} de ${notice.serviceName} del ${formatDayLong(localDateOf(new Date(notice.fromStart)))} a las ${hour(notice.fromStart)}.`
-          : `Colo pasó ${of(notice)} de ${notice.serviceName} al ${formatDayLong(localDateOf(new Date(notice.toStart!)))} a las ${hour(notice.toStart!)}.`}
+        {barberNoticeText(notice)}
       </p>
-      <p>
-        <span className="font-bold">Motivo:</span> {notice.reason}
-      </p>
+      {notice.kind === "released" ? (
+        <p>No se confirmó a tiempo. Si querés, elegí otro horario.</p>
+      ) : (
+        <p>
+          <span className="font-bold">Motivo:</span> {notice.reason}
+        </p>
+      )}
       <Button variant="secundario" disabled={pending} onClick={() => run(() => dismissNoticeAction(notice.eventId))}>
         Entendido
       </Button>

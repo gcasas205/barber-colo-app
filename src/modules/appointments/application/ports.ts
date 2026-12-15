@@ -1,5 +1,7 @@
 import type { Interval, ScheduleConfig, WeeklyRange } from "@/modules/schedule";
 import type { LocalDate } from "@/shared/kernel";
+import type { Notifier } from "@/modules/notifications";
+import type { NoticeSettings } from "../domain/deadlines";
 import type { ActiveStatus, AppointmentStatus } from "../domain/policy";
 
 export type Appointment = {
@@ -16,7 +18,16 @@ export type Appointment = {
   priceCents: number;
   customerReschedules: number;
   bookedAt: Date;
+  /** Spec 007 (RN-29, D7-11): reserva o última reprogramación. */
+  slotSetAt: Date;
+  /** Spec 007: marcas de lo que ya pasó con el turno (cada una, una sola vez: RF-27). */
+  reminderSentAt: Date | null;
+  confirmationRequestedAt: Date | null;
+  lateConfirmedAt: Date | null;
 };
+
+/** Spec 007: un turno recién reservado o cargado (sin recordatorio, pedido ni respuesta tarde). */
+export const FRESH_MARKS = (bookedAt: Date) => ({ slotSetAt: bookedAt, reminderSentAt: null, confirmationRequestedAt: null, lateConfirmedAt: null });
 
 /** Lo último que hizo Colo con un turno del cliente y el cliente todavía no vio (RF-20). */
 export type BarberNotice = {
@@ -24,7 +35,8 @@ export type BarberNotice = {
   /** Para quién era el turno (spec 004b, RF-14). */
   customerId: string;
   customerName: string;
-  kind: "cancelled" | "rescheduled";
+  /** Spec 007: "released", Colo liberó el turno sin confirmar (RF-18). */
+  kind: "cancelled" | "rescheduled" | "released";
   serviceName: string;
   fromStart: Date;
   toStart: Date | null;
@@ -66,15 +78,29 @@ export type ServiceInfo = { id: string; name: string; durationMinutes: number; p
 export type AppointmentEvent = {
   appointmentId: string;
   at: Date;
-  actor: "customer" | "barber";
-  /** null: el cliente desde el enlace del turno, sin sesión (spec 005, RF-12). */
+  /** Spec 007: "system" es el reloj (sin usuario). */
+  actor: "customer" | "barber" | "system";
+  /** null: el cliente desde el enlace del turno, sin sesión (spec 005, RF-12), o el sistema. */
   actorUserId: string | null;
-  kind: "booked" | "cancelled" | "rescheduled";
+  kind: AppointmentEventKind;
   from: Interval | null;
   to: Interval | null;
   late: boolean;
   reason: string | null;
 };
+
+/** RF-1 de la 007 (RNF-13): cada paso del proceso de confirmación queda en el historial. */
+export type AppointmentEventKind =
+  | "booked"
+  | "cancelled"
+  | "rescheduled"
+  | "reminder_sent"
+  | "confirmation_requested"
+  | "confirmed"
+  | "expired"
+  | "late_confirmation"
+  | "kept"
+  | "released";
 
 /** Lo que necesita Turnos de Agenda para recalcular los horarios libres en el servidor (RF-9). */
 export type SlotContext = { ranges: WeeklyRange[]; config: ScheduleConfig; occupations: Interval[] };
@@ -137,6 +163,19 @@ export interface AppointmentsTx {
   /** Cuándo vio Colo por última vez la agenda de cada día, desde `since` (fecha local) en adelante. */
   agendaSeen(userId: string, since: LocalDate): Promise<Map<LocalDate, Date>>;
   setAgendaSeen(userId: string, day: LocalDate, at: Date): Promise<void>;
+
+  // Spec 007.
+  /** Horas del recordatorio y del resumen (Ajustes, RF-26). */
+  noticeSettings(): Promise<NoticeSettings>;
+  /** Cambia el estado solo si sigue en `from` (gana el primero, caso 17). */
+  setStatusIf(id: string, from: AppointmentStatus, to: AppointmentStatus): Promise<boolean>;
+  /** RF-13: marca la respuesta tarde si todavía no estaba (una sola vez, caso 15). */
+  markLateConfirmed(id: string, at: Date): Promise<boolean>;
+  /**
+   * Avisos de la 006 (`Notifier`), en la misma transacción. El servidor lo envuelve en un savepoint: si el aviso
+   * falla, el cambio del turno sigue (RNF-3).
+   */
+  notify: Notifier["notify"];
 }
 
 export type AppointmentsDeps = { transaction<T>(fn: (tx: AppointmentsTx) => Promise<T>): Promise<T> };

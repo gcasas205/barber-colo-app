@@ -112,7 +112,7 @@ export function readSources(root: string): SourceFile[] {
  * Spec 007 (D7-22): la lista de estados activos vive solo en `policy.ts` (`ACTIVE_STATUSES`, `isActiveStatus`).
  * Devuelve los archivos de src/ (sin tests ni el prototipo) que la repiten a mano.
  */
-const ACTIVE_LITERAL_RE = /["']reserved["']\s*,\s*["']confirmed["']|===\s*["']reserved["']\s*\|\|\s*[\w.]+\s*===\s*["']confirmed["']/;
+const ACTIVE_LITERAL_RE = /[[(]\s*["']reserved["']\s*,\s*["']confirmed["']|===\s*["']reserved["']\s*\|\|\s*[\w.]+\s*===\s*["']confirmed["']/;
 export const repeatsActiveList = (code: string) => ACTIVE_LITERAL_RE.test(code);
 
 export function filesRepeatingActiveList(root: string): string[] {

@@ -13,7 +13,8 @@ export type AppointmentFact = {
   priceCents: number;
   /** Solo "booked", "cancelled" y "rescheduled" avisan acá; los de la 007 y la 008 dan []. */
   kind: "booked" | "cancelled" | "rescheduled" | (string & {});
-  actor: "customer" | "barber";
+  /** "system": el reloj (spec 007); sus eventos no avisan acá. */
+  actor: "customer" | "barber" | "system";
   from: { start: Date } | null;
   to: { start: Date } | null;
   late: boolean;

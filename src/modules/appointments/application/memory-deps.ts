@@ -1,7 +1,11 @@
 import type { Actor } from "@/modules/identity";
+import type { NotifyInput } from "@/modules/notifications";
 import type { Interval, WeeklyRange } from "@/modules/schedule";
 import { isActiveStatus } from "../domain/policy";
-import type { AgendaItem, Appointment, AppointmentEvent, AppointmentsDeps, LinkIssuer, ServiceInfo } from "./ports";
+import { FRESH_MARKS, type AgendaItem, type Appointment, type AppointmentEvent, type AppointmentsDeps, type BarberNotice, type LinkIssuer, type ServiceInfo } from "./ports";
+
+/** Lo que Colo hizo y el cliente ve en su pantalla (RF-20 de la 004, RF-18 de la 007). */
+const NOTICE_KINDS = new Set<AppointmentEvent["kind"]>(["cancelled", "rescheduled", "released"]);
 
 /** Doble de test de Turnos (en memoria), con las mismas garantías que la base. Lo usan los tests de casos de uso. */
 export const at = (hhmm: string, day = "2026-11-25") => new Date(`${day}T${hhmm}:00-03:00`);
@@ -38,6 +42,9 @@ export function memory() {
       ["c4", { name: "Juana", nickname: null, phone: null as string | null, isGuest: false, holderName: "Otro" as string | null, account: "u9" as string | null }],
     ]),
     config: { stepMinutes: 15, minNoticeMinutes: 30, maxAdvanceDays: 30 },
+    /** Spec 007: horas de los avisos y doble del `Notifier` de la 006 (deduplica por `dedupeKey`, RF-23). */
+    noticeSettings: { reminderMinute: 1200, dailySummaryMinute: 480 },
+    notices: [] as (NotifyInput & { at: Date })[],
   };
   const active = (a: Appointment) => isActiveStatus(a.status);
   const bookedBy = (id: string) => state.events.find((e) => e.appointmentId === id && e.kind === "booked" && e.actor === "customer")?.actorUserId ?? null;
@@ -64,12 +71,12 @@ export function memory() {
           const id = `a${state.appts.length + 1}`;
           const s = services.find((x) => x.id === a.serviceId)!;
           state.origin.set(id, a.origin);
-          state.appts.push({ id, customerId: a.customerId, customerName: state.customers.get(a.customerId)!.name, serviceId: a.serviceId, serviceName: s.name, ...a.period, status: a.status, priceCents: a.priceCents, customerReschedules: 0, bookedAt: a.bookedAt });
+          state.appts.push({ id, customerId: a.customerId, customerName: state.customers.get(a.customerId)!.name, serviceId: a.serviceId, serviceName: s.name, ...a.period, status: a.status, priceCents: a.priceCents, customerReschedules: 0, bookedAt: a.bookedAt, ...FRESH_MARKS(a.bookedAt) });
           return id;
         },
-        move: async (id, period, status, n) => {
+        move: async (id, period, status, n, when) => {
           if (state.appts.some((x) => x.id !== id && active(x) && overlaps(x, period))) return "OVERLAP";
-          Object.assign(state.appts.find((x) => x.id === id)!, { ...period, status, customerReschedules: n });
+          Object.assign(state.appts.find((x) => x.id === id)!, { ...period, status, customerReschedules: n, ...FRESH_MARKS(when) });
           return "ok";
         },
         setLink: async (id, link) => void state.links.set(id, link),
@@ -102,10 +109,10 @@ export function memory() {
         unseenBarberNotice: async (ids, by) => {
           const e = [...state.events]
             .reverse()
-            .find((x) => x.actor === "barber" && !x.seen && ids.includes(state.appts.find((a) => a.id === x.appointmentId)!.customerId) && (!by || bookedBy(x.appointmentId) === by));
-          if (!e || e.kind === "booked") return null;
+            .find((x) => x.actor === "barber" && NOTICE_KINDS.has(x.kind) && !x.seen && ids.includes(state.appts.find((a) => a.id === x.appointmentId)!.customerId) && (!by || bookedBy(x.appointmentId) === by));
+          if (!e) return null;
           const a = state.appts.find((x) => x.id === e.appointmentId)!;
-          return { eventId: e.id, customerId: a.customerId, customerName: a.customerName, kind: e.kind, serviceName: a.serviceName, fromStart: e.from!.start, toStart: e.to?.start ?? null, reason: e.reason! };
+          return { eventId: e.id, customerId: a.customerId, customerName: a.customerName, kind: e.kind as BarberNotice["kind"], serviceName: a.serviceName, fromStart: e.from!.start, toStart: e.to?.start ?? null, reason: e.reason! };
         },
         accountMembers: async (account) =>
           [...state.customers.entries()].filter(([, c]) => c.account === account).map(([id, c]) => ({ customerId: id, name: c.name, isHolder: !c.holderName })),
@@ -121,6 +128,24 @@ export function memory() {
             }),
         agendaSeen: async (u) => new Map(state.seen.get(u) ?? []) as never,
         setAgendaSeen: async (u, day, when) => void state.seen.set(u, new Map(state.seen.get(u) ?? []).set(day, when)),
+        noticeSettings: async () => state.noticeSettings,
+        setStatusIf: async (id, from, to) => {
+          const a = state.appts.find((x) => x.id === id);
+          if (a?.status !== from) return false;
+          a.status = to;
+          return true;
+        },
+        markLateConfirmed: async (id, when) => {
+          const a = state.appts.find((x) => x.id === id)!;
+          if (a.lateConfirmedAt) return false;
+          a.lateConfirmedAt = when;
+          return true;
+        },
+        notify: async (input, when) => {
+          if (state.notices.some((n) => n.dedupeKey === input.dedupeKey)) return "duplicate";
+          state.notices.push({ ...input, at: when });
+          return "queued";
+        },
       }),
   };
   return { state, deps };
