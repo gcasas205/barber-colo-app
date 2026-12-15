@@ -1,6 +1,6 @@
 "use server";
 
-import { barberStartsFor, bookByBarber, shareFor, type Share } from "@/modules/appointments";
+import { barberStartsFor, bookByBarber, customerEligibility, shareFor, type Share } from "@/modules/appointments";
 import { createManualCustomer, normalizeArPhone, searchCustomers, validateName } from "@/modules/customers";
 import { appointmentsDeps } from "@/server/appointments";
 import { getActor } from "@/server/auth/actor";
@@ -78,6 +78,13 @@ export async function loadTurnoAction(customerId: unknown, serviceId: unknown, s
   const day = await agendaData(actor, localDateOf(upcomingStart), now);
   const upcoming = day?.turnos.find((t) => t.id === id);
   return upcoming ? { ok: false, upcoming } : { ok: false, error: message("TRY_AGAIN") };
+}
+
+/** Spec 008, RF-21: si el cliente está bloqueado o tiene 3 faltas seguidas, para advertirlo al cargar. */
+export async function customerWarningAction(customerId: unknown): Promise<"blocked" | "requires_approval" | null> {
+  if (typeof customerId !== "string") return null;
+  const r = await customerEligibility(appointmentsDeps(), await getActor(), customerId);
+  return r.ok && r.value !== "normal" ? r.value : null;
 }
 
 /** RF-9 y RF-10: el mismo mensaje (y enlace) para volver a mandarlo. */

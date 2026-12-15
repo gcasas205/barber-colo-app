@@ -126,3 +126,26 @@ describe("confirmación en Inicio (spec 007)", () => {
     expect(html).not.toContain("Motivo");
   });
 });
+
+// Spec 008, T8: Por aprobar y bloqueo en Inicio (RF-19, RF-29).
+describe("Inicio con aprobación y bloqueo (spec 008)", () => {
+  it("RF-29: un turno Por aprobar lleva la etiqueta y la explicación", () => {
+    const html = render({ turnos: [{ ...turno("c1", "Martín", true, "16:00"), status: "pending_approval" }] });
+    expect(html).toContain("Por aprobar");
+    expect(html).toContain("Colo tiene que aprobarlo. Si no lo aprueba hasta 1 h antes, se cancela solo.");
+  });
+
+  it("RF-19: bloqueado: sin 'Reservar turno' y con el WhatsApp del local", () => {
+    const html = render({ people: [{ ...vos, blocked: true }], whatsapp: "+5491138163491" });
+    expect(html).not.toContain("Reservar turno");
+    expect(html).toContain("Para reservar un turno, comunicate con Colo.");
+    expect(html).toContain("https://wa.me/5491138163491");
+  });
+
+  it("caso 12 al revés: si solo la persona a cargo está bloqueada, el titular sigue reservando", () => {
+    const tomi: Person = { customerId: "c3", name: "Tomi", isSelf: false, blocked: true };
+    const html = render({ people: [vos, tomi], whatsapp: "+5491138163491" });
+    expect(html).toContain("Reservar turno");
+    expect(html).toContain("Para reservar un turno para Tomi, comunicate con Colo.");
+  });
+});

@@ -7,6 +7,7 @@ import { appointmentsDeps } from "@/server/appointments";
 import { getActor } from "@/server/auth/actor";
 import { queries } from "@/server/composition";
 import { customersStore } from "@/server/customers";
+import { eligibilities } from "../_reservar/eligibility";
 import { NoServices } from "../_reservar/Notices";
 import { AppFrame } from "../_sesion/AppFrame";
 import { DemoBanner } from "../_sesion/DemoBanner";
@@ -39,10 +40,13 @@ export default async function ReservarPage({ searchParams }: PageProps<"/reserva
   const turnos: TurnoView[] = mine.appointments.flatMap((a) => toTurnoView(a, a.isSelf) ?? []);
   // Solo un turno de la cuenta (RF-15 de la 004b); si no, se reserva uno nuevo.
   const cambiar = typeof params.cambiar === "string" ? (turnos.find((t) => t.id === params.cambiar) ?? null) : null;
-  const members: Member[] = [
+  const base = [
     { customerId: actor.customerId ?? "", name: "Vos", isSelf: true },
     ...dependents.map((d) => ({ customerId: d.id, name: displayName(d.name), isSelf: false })),
   ];
+  // Spec 008 (RF-11, RF-19): aprobación (aviso y anticipación) o bloqueo, por persona.
+  const conduct = actor.customerId ? await eligibilities(actor, base.map((m) => m.customerId)) : new Map();
+  const members: Member[] = base.map((m) => ({ ...m, eligibility: conduct.get(m.customerId) ?? null }));
   const contact: ContactNeeds = {
     needed: actor.kind === "guest" ? !actor.customerId : !actor.profileComplete,
     name: profile?.fullName.replace(/ \(demo\)$/, "") ?? "",

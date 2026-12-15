@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppointmentStatus } from "../domain/policy";
-import { approveBooking, expirePendingApprovals, getBookingEligibility, rejectBooking } from "./approval";
+import { approveBooking, customerEligibility, expirePendingApprovals, getBookingEligibility, rejectBooking } from "./approval";
 import { bookByBarber } from "./manual";
 import { ana, at, colo, fakeLinks, lucas, memory } from "./memory-deps";
 import { FRESH_MARKS, type Appointment } from "./ports";
@@ -175,5 +175,17 @@ describe("vencimiento automático (RF-15, DA-21)", () => {
     expect(await expirePendingApprovals(m.deps, at("17:45"), { onError: (id) => errors.push(id) })).toEqual({ expired: 1, failed: 1 });
     expect(errors).toEqual(["a1"]);
     expect(appt(m, "a2").status).toBe("rejected");
+  });
+});
+
+describe("advertencia de Cargar turno (RF-21)", () => {
+  it("Colo ve la habilitación de un cliente; un cliente no", async () => {
+    const m = memory();
+    threeNoShows(m, "c2");
+    m.state.blockedCustomers.add("c1");
+    expect(await customerEligibility(m.deps, colo, "c2")).toEqual({ ok: true, value: "requires_approval" });
+    expect(await customerEligibility(m.deps, colo, "c3")).toEqual({ ok: true, value: "blocked" });
+    expect(await customerEligibility(m.deps, colo, "c4")).toEqual({ ok: true, value: "normal" });
+    expect(await customerEligibility(m.deps, lucas, "c2")).toEqual({ ok: false, error: "NOT_ALLOWED" });
   });
 });

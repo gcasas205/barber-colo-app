@@ -170,3 +170,9 @@ export async function eligibilityWithNotice(tx: AppointmentsTx, customerId: stri
     eligibility === "requires_approval" ? Math.max(notice.minNoticeMinutes, notice.approvalMinNoticeMinutes) : notice.minNoticeMinutes;
   return { eligibility, consecutiveNoShows, minNoticeMinutes };
 }
+
+/** RF-21: la habilitación de un cliente para Colo (la advertencia de "Cargar turno"). */
+export async function customerEligibility(deps: AppointmentsDeps, actor: Actor, customerId: string): Promise<Result<Eligibility, "NOT_ALLOWED">> {
+  if (actor.kind !== "barber") return NOT_ALLOWED;
+  return ok(await deps.transaction(async (tx) => (await tx.eligibilityOf(customerId)).eligibility));
+}

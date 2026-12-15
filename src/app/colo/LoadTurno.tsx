@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, CircleCheck, UserRound, UserRoundCheck, UsersRound } from "lucide-react";
+import { CalendarPlus, CircleCheck, TriangleAlert, UserRound, UserRoundCheck, UsersRound } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { formatArPhone } from "@/modules/customers";
 import { compareLocalDate, formatDayLong, formatDuration, formatMinute, formatPesos, localDateOf, minuteOfDayOf, parseLocalDate, type LocalDate } from "@/shared/kernel";
@@ -10,7 +10,7 @@ import { Plate } from "@/ui/Plate";
 import { cx } from "@/ui/cx";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { TurnoItem, type AgendaTurno } from "./AgendaDay";
-import { createCustomerAction, loadStartsAction, loadTurnoAction, searchCustomersAction } from "./manual-actions";
+import { createCustomerAction, customerWarningAction, loadStartsAction, loadTurnoAction, searchCustomersAction } from "./manual-actions";
 import type { CustomerOption, ShareView } from "./manual-types";
 import { SharePanel } from "./SharePanel";
 
@@ -36,6 +36,8 @@ export type LoadState = {
   /** RF-7: el turno que ya tiene el cliente. */
   upcoming: AgendaTurno | null;
   done: { start: number; share: ShareView } | null;
+  /** Spec 008, RF-21: el cliente está bloqueado o tiene 3 faltas seguidas (se advierte y se deja seguir). */
+  warning?: "blocked" | "requires_approval" | null;
 };
 
 export const emptyLoad = (day: LocalDate): LoadState => ({
@@ -120,13 +122,21 @@ function StepTitle({ n, children }: { n: number; children: string }) {
 function CustomerStep({ state: s, on }: { state: LoadState; on: LoadHandlers }) {
   if (s.customer) {
     return (
-      <div className="flex items-center justify-between gap-3">
-        <CustomerLine c={s.customer} />
-        {s.done ? null : (
-          <Button variant="texto" onClick={on.changeCustomer}>
-            Cambiar
-          </Button>
-        )}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <CustomerLine c={s.customer} />
+          {s.done ? null : (
+            <Button variant="texto" onClick={on.changeCustomer}>
+              Cambiar
+            </Button>
+          )}
+        </div>
+        {s.warning && !s.done ? (
+          <p role="note" className="inline-flex items-start gap-2 rounded-[var(--radius-control)] bg-espera-fondo px-4 py-3 font-bold shadow-[inset_0_0_0_2px_var(--espera)]">
+            <TriangleAlert aria-hidden size={20} strokeWidth={2.5} className="mt-0.5 shrink-0" />
+            {s.warning === "blocked" ? "Bloqueado. Igual podés cargarle el turno." : "3 faltas seguidas. Igual podés cargarle el turno (no queda por aprobar)."}
+          </p>
+        ) : null}
       </div>
     );
   }
@@ -386,9 +396,11 @@ export function LoadTurno({
   }
 
   function pick(c: CustomerOption) {
-    patch({ customer: c, newCustomer: null, upcoming: null, error: null, pending: false });
+    patch({ customer: c, newCustomer: null, upcoming: null, error: null, pending: false, warning: null });
     const first = s.serviceId ?? services[0]?.id;
     if (first) void loadStarts(first, s.day);
+    // Spec 008, RF-21: la advertencia llega aparte (no frena el paso siguiente).
+    void customerWarningAction(c.id).then((warning) => set((cur) => (cur.customer?.id === c.id ? { ...cur, warning } : cur)));
   }
 
   const on: LoadHandlers = {

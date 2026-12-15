@@ -1,4 +1,4 @@
-import { CalendarCheck2, CircleAlert, Clock3, Minus } from "lucide-react";
+import { CalendarCheck2, CircleAlert, Clock3, Hourglass, Minus } from "lucide-react";
 import type { AppointmentStatus } from "@/modules/appointments";
 import { Button } from "@/ui/Button";
 import type { ConfirmViewMs } from "./confirm-view";
@@ -10,6 +10,7 @@ const STATUS: Partial<Record<AppointmentStatus, [typeof Clock3, string]>> = {
   confirmed: [CalendarCheck2, "Confirmado"],
   unconfirmed: [CircleAlert, "Sin confirmar"],
   released: [Minus, "Liberado"],
+  pending_approval: [Hourglass, "Por aprobar"], // spec 008, RF-29
 };
 
 /** Estado del turno sobre la chapa de esmalte, con ícono y palabra (DESIGN.md, I-04). */

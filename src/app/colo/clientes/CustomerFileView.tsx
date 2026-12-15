@@ -1,0 +1,197 @@
+"use client";
+
+import { ArrowLeft, Ban, CalendarClock, Check, Hourglass, MessageCircle } from "lucide-react";
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { formatArPhone } from "@/modules/customers";
+import { formatDayLong, formatDayShort, formatMinute, formatPesos, localDateOf, minuteOfDayOf } from "@/shared/kernel";
+import { Button } from "@/ui/Button";
+import { Field, TextInput } from "@/ui/Field";
+import { Plate } from "@/ui/Plate";
+import { StatusMark } from "@/ui/StatusMark";
+import { whatsappHref } from "../../_reservar/whatsapp";
+import { FormAlert } from "../../_sesion/FormBits";
+import { blockAction, unblockAction, type FileResult } from "./file-actions";
+import type { FileView } from "./file-view";
+
+// Spec 008, T8: la ficha del cliente para Colo (RF-18, RF-20, RF-27). La nota del bloqueo solo se ve acá (RF-31).
+
+const hour = (ms: number) => formatMinute(minuteOfDayOf(new Date(ms)));
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const day = (ms: number) => cap(formatDayShort(localDateOf(new Date(ms))));
+
+const ELIGIBILITY = {
+  normal: { icon: Check, label: "Normal", tone: "bg-ok-fondo text-ok" },
+  requires_approval: { icon: Hourglass, label: "Requiere aprobación", tone: "bg-espera-fondo text-espera" },
+  blocked: { icon: Ban, label: "Bloqueado", tone: "bg-alerta-fondo text-alerta" },
+} as const;
+
+const WHO: Record<string, string> = { customer: "el cliente", barber: "Colo", system: "el sistema" };
+const WHAT: Record<string, string> = {
+  booked: "Reservó",
+  cancelled: "Canceló",
+  rescheduled: "Cambió el horario",
+  confirmed: "Confirmó",
+  reminder_sent: "Recordatorio",
+  confirmation_requested: "Pedido de confirmación",
+  expired: "Sin confirmar",
+  late_confirmation: "Confirmó tarde",
+  kept: "Mantuvo",
+  released: "Liberó",
+  approved: "Aprobó",
+  rejected: "Rechazó",
+  attended: "Asistió",
+  no_show: "No vino",
+  attendance_corrected: "Corrigió la marca",
+};
+
+export function CustomerFileView({ file: initial }: { file: FileView }) {
+  const [file, setFile] = useState(initial);
+  const [note, setNote] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, run] = useTransition();
+  const act = (fn: () => Promise<FileResult>) =>
+    run(async () => {
+      setError(null);
+      const r = await fn();
+      if (!r.ok) return setError(r.error);
+      if (r.file) setFile(r.file);
+      setAsking(false);
+      setNote("");
+    });
+  const e = ELIGIBILITY[file.eligibility];
+  const rows: [string, number][] = [
+    ["Asistencias", file.counts.attended],
+    ["Faltas", file.counts.noShows],
+    ["Faltas seguidas", file.consecutiveNoShows],
+    ["Cancelaciones tarde", file.counts.lateCancels],
+    ["Cambios de horario tarde", file.counts.lateReschedules],
+  ];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Link href="/colo/clientes" className="inline-flex min-h-[44px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4">
+        <ArrowLeft aria-hidden size={18} strokeWidth={2.5} /> Clientes
+      </Link>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-[28px] font-bold leading-tight">
+          {file.nickname ? (
+            <>
+              {file.nickname} <span className="font-normal text-tinta-suave">· {file.name}</span>
+            </>
+          ) : (
+            file.name
+          )}
+        </h1>
+        {file.holderName ? <p className="font-bold text-tinta-suave">A cargo de {file.holderName}</p> : null}
+        {file.phone ? (
+          <a
+            href={whatsappHref(file.phone)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4"
+          >
+            <MessageCircle aria-hidden size={18} strokeWidth={2.5} /> {formatArPhone(file.phone)}
+          </a>
+        ) : null}
+      </div>
+
+      <section aria-labelledby="titulo-conducta" className="flex flex-col gap-3">
+        <h2 id="titulo-conducta" className="text-[20px] font-bold">
+          Conducta
+        </h2>
+        <p className={`inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1 font-bold ${e.tone}`}>
+          <e.icon aria-hidden size={16} strokeWidth={2.75} /> {e.label}
+        </p>
+        {file.block?.note ? <p className="text-tinta-suave">Nota: {file.block.note}</p> : null}
+        <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 rounded-[var(--radius-chapa)] bg-chapa p-4 shadow-[var(--shadow-chapa-clara)]">
+          {rows.map(([label, n]) => (
+            <div key={label} className="contents">
+              <dt>{label}</dt>
+              <dd className="cifra text-right font-bold">{n}</dd>
+            </div>
+          ))}
+        </dl>
+        {error ? <FormAlert title="No se guardó">{error}</FormAlert> : null}
+        {file.block ? (
+          <>
+            {file.upcoming ? (
+              <p className="inline-flex items-start gap-2 rounded-[var(--radius-control)] bg-espera-fondo px-4 py-3 font-bold shadow-[inset_0_0_0_2px_var(--espera)]">
+                <CalendarClock aria-hidden size={20} strokeWidth={2.5} className="mt-0.5 shrink-0" />
+                <span>
+                  Tiene un turno el {formatDayLong(localDateOf(new Date(file.upcoming.start)))} a las {hour(file.upcoming.start)} ({file.upcoming.serviceName}). Sigue
+                  reservado.{" "}
+                  <Link href={`/colo?dia=${localDateOf(new Date(file.upcoming.start))}`} className="underline decoration-2 underline-offset-4">
+                    Verlo en la agenda
+                  </Link>
+                </span>
+              </p>
+            ) : null}
+            <Button variant="secundario" className="self-start" disabled={pending} onClick={() => act(() => unblockAction(file.id))}>
+              {pending ? "Guardando…" : "Desbloquear"}
+            </Button>
+          </>
+        ) : asking ? (
+          <div className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-chapa p-4 shadow-[inset_0_0_0_2px_var(--linea)]">
+            <p className="font-bold">No va a poder reservar desde la app (ni sus personas a cargo). Sus turnos ya reservados siguen.</p>
+            <Field label="Nota (opcional)" hint="Solo la ves vos.">
+              <TextInput value={note} maxLength={220} onChange={(ev) => setNote(ev.target.value)} />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="esmalte" disabled={pending} onClick={() => act(() => blockAction(file.id, note))}>
+                {pending ? "Guardando…" : "Bloquear"}
+              </Button>
+              <Button variant="texto" disabled={pending} onClick={() => setAsking(false)}>
+                Volver
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="secundario" className="self-start" onClick={() => setAsking(true)}>
+            <Ban aria-hidden size={20} strokeWidth={2.5} /> Bloquear
+          </Button>
+        )}
+      </section>
+
+      <section aria-labelledby="titulo-historial" className="flex flex-col gap-3">
+        <h2 id="titulo-historial" className="text-[20px] font-bold">
+          Turnos
+        </h2>
+        {file.items.length === 0 ? (
+          <p className="text-tinta-suave">Todavía no tiene turnos.</p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {file.items.map((i) => (
+              <li key={i.id}>
+                <Plate className="flex flex-col gap-2 px-5 py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="cifra text-[18px] font-bold">
+                      {day(i.start)} · {hour(i.start)}
+                    </p>
+                    <StatusMark status={i.status === "reserved" ? "booked" : i.status} />
+                  </div>
+                  <p className="text-tinta-suave">
+                    {i.serviceName} · <span className="cifra">{formatPesos(i.finalPriceCents ?? i.priceCents)}</span>
+                  </p>
+                  {i.events.length > 0 ? (
+                    <ul className="flex flex-col gap-0.5 text-[15px] text-tinta-suave">
+                      {i.events.map((ev, n) => (
+                        <li key={n}>
+                          {day(ev.at)} {hour(ev.at)} · {WHAT[ev.kind] ?? ev.kind}
+                          {ev.late ? " (tarde)" : ""} · {WHO[ev.actor] ?? ev.actor}
+                          {ev.change ? ` · ${ev.change}` : ""}
+                          {ev.reason ? ` · "${ev.reason}"` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </Plate>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

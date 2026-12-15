@@ -152,12 +152,23 @@ se ajusta el plan antes de seguir.
       otro servicio, P-17 al marcar).
     - "Rechazar la reserva" es secundario (no rojo: el rojo es de "Ahora", DA-12).
     - Capturas y la medición con 4G lento quedan para la T9 (una sola corrida, pedido de ahorrar de Gonzalo).
-- [ ] **T8. [agente] Ficha del cliente y pantallas del cliente (Por aprobar y bloqueado).** RF-11, RF-18 a RF-21, RF-27 a RF-30
+- [x] **T8. [agente] Ficha del cliente y pantallas del cliente (Por aprobar y bloqueado).** RF-11, RF-18 a RF-21, RF-27 a RF-30
   - Hecho cuando: `/colo/clientes/[id]` con cifras, habilitación, bloquear (nota opcional y turno futuro a la vista) y
     desbloquear, e historial; `/colo/clientes` enlaza a la ficha; aviso en "Cargar turno" (`LoadTurno.tsx` de la
     005); Inicio con el chip "Por aprobar" y sin "Reservar turno" para una persona bloqueada; Reservar con el aviso
     de aprobación y horarios desde ahora + `approval_min_notice_minutes`, o el mensaje de bloqueo con WhatsApp;
     tests de componentes y capturas a 360 px.
+  - Nota (2026-12-15): hecha. `/colo/clientes/[id]` (`CustomerFileView.tsx`, `file-view.ts`, `file-actions.ts`:
+    bloquear y desbloquear devuelven la ficha nueva, sin `router.refresh()`), "Ver ficha" en `CustomerCard`,
+    advertencia en "Cargar turno" (`customerWarningAction` → `customerEligibility`), `ConductNotice.tsx`
+    (`ApprovalNotice`, `BlockedNotice`) en Reservar e Inicio, `StatusChip` con "Por aprobar" y la explicación
+    (RF-29); `_reservar/eligibility.ts` calcula la habilitación de cada persona de la cuenta. Asumido:
+    - RF-20: con un turno futuro, la ficha lo muestra al bloquear con "Verlo en la agenda" (se cancela ahí, con
+      motivo); no se repite el formulario de cancelar en la ficha.
+    - Reservar calcula los horarios en el dispositivo con `minNoticeMinutes` de esa persona (la mayor de las dos
+      anticipaciones); al cambiar un turno Por aprobar usa la misma.
+    - La advertencia de "Cargar turno" sale al elegir el cliente (no frena el paso siguiente).
+    - Capturas en la T9.
 - [ ] **T9. [agente] e2e local y validación RF por RF.** Criterios de finalización, RNF-4
   - Hecho cuando: `tests/e2e/asistencia.py` (turnos pasados cargados con SQL en el `setup`) y los e2e anteriores
     (`turnos.py`, `a_cargo.py`, `manuales.py`, `ajustes.py`, `avisos.py`, `confirmacion.py`) en verde en local;

@@ -10,6 +10,7 @@ import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
 import { cap, hour, of, TURNO_MESSAGES, turnosError, when } from "../_reservar/turno-text";
 import { FormAlert } from "../_sesion/FormBits";
+import { BlockedNotice } from "../_reservar/ConductNotice";
 import { ConfirmBox, StatusChip } from "../_reservar/ConfirmBox";
 import { cancelAction, confirmAction, dismissNoticeAction, type TurnoResult } from "./actions";
 import { turnoConfirm, type TurnoView } from "./turno-view";
@@ -29,7 +30,8 @@ export type NoticeView = {
   isSelf: boolean;
 };
 /** Las personas de la cuenta, para mostrar a quien no tiene turno (spec 004c, RF-7). */
-export type Person = { customerId: string; name: string; isSelf: boolean };
+/** `blocked` (spec 008, RF-19): Colo la bloqueó (o a su titular): no se le ofrece "Reservar turno". */
+export type Person = { customerId: string; name: string; isSelf: boolean; blocked?: boolean };
 /** Lo que se acaba de hacer en Reservar (RF-12, RF-13): Inicio arma el mensaje con sus propios datos. */
 export type Done = { kind: "reserva" | "cambio"; turnoId: string } | null;
 
@@ -48,6 +50,7 @@ export function InicioClient({
   done,
   cancelId = null,
   serverNow,
+  whatsapp = null,
 }: {
   name: string | null;
   turnos: TurnoView[];
@@ -57,6 +60,8 @@ export function InicioClient({
   /** Spec 006, RF-38: el turno cuya cancelación se abre (desde "Cancelar turno" en la notificación). */
   cancelId?: string | null;
   serverNow: number;
+  /** Spec 008, RF-19: WhatsApp del local para quien está bloqueado. */
+  whatsapp?: string | null;
 }) {
   const [nowMs, setNowMs] = useState(serverNow);
   useEffect(() => {
@@ -132,7 +137,12 @@ export function InicioClient({
           : null}
       </div>
 
-      {free.length > 0 ? (
+      {free
+        .filter((p) => p.blocked)
+        .map((p) => (
+          <BlockedNotice key={p.customerId} name={p.isSelf ? null : p.name} whatsapp={whatsapp} />
+        ))}
+      {free.some((p) => !p.blocked) ? (
         <Link href="/reservar" className={RESERVAR}>
           <CalendarPlus aria-hidden size={22} strokeWidth={2.5} /> Reservar turno
         </Link>
@@ -247,6 +257,9 @@ function TurnoCard({
           {cap(formatDayShort(day))} · {hour(turno.start)}
         </p>
         <StatusChip status={turno.status} />
+        {turno.status === "pending_approval" ? (
+          <p className="font-bold">Colo tiene que aprobarlo. Si no lo aprueba hasta 1 h antes, se cancela solo.</p>
+        ) : null}
         <p className="text-sobre-esmalte-suave">
           {turno.serviceName} · {hour(turno.start)} a {hour(turno.end)} · <span className="cifra text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
         </p>

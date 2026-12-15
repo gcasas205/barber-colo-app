@@ -1,4 +1,5 @@
-import { FlaskConical, UserRound, UserRoundCheck } from "lucide-react";
+import { FileUser, FlaskConical, UserRound, UserRoundCheck } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { CustomerListItem } from "@/modules/customers";
 import { formatArPhone } from "@/modules/customers";
@@ -34,6 +35,10 @@ export function CustomerCard({ customer: c, editor, linking }: { customer: Custo
         </span>
       </div>
       <p className="cifra text-[17px]">{c.phone ? formatArPhone(c.phone) : "Sin celular todavía"}</p>
+      {/* Spec 008, RF-28: la ficha con la conducta y el historial. */}
+      <Link href={`/colo/clientes/${c.id}`} className="inline-flex min-h-[44px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4">
+        <FileUser aria-hidden size={18} strokeWidth={2.5} /> Ver ficha
+      </Link>
       {editor}
       {linking}
     </article>
