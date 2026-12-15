@@ -7,6 +7,7 @@ vi.mock("./link-actions", () => ({}));
 vi.mock("./agenda-actions", () => ({}));
 vi.mock("./manual-actions", () => ({ shareTurnoAction: vi.fn() }));
 vi.mock("./confirm-actions", () => ({}));
+vi.mock("./attendance-actions", () => ({}));
 
 // Spec 005, T9: Clientes vincula y desvincula (RF-18 a RF-22b). Las vistas se dibujan desde el estado.
 const lucas: CustomerOption = { id: "h1", kind: "holder", name: "Lucas Pérez", nickname: null, phone: "+5491138163491", holderName: null };

@@ -14,6 +14,7 @@ import { cx } from "@/ui/cx";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { whatsappHref } from "../_reservar/whatsapp";
 import { cancelTurnoAction, freeStartsAction, moveTurnoAction, type AgendaResult } from "./agenda-actions";
+import { ApprovalActions, CorrectAction, MarkActions } from "./AttendanceActions";
 import { keepTurnoAction, nudgeTurnoAction, releaseTurnoAction } from "./confirm-actions";
 import { shareTurnoAction } from "./manual-actions";
 import type { ShareResult } from "./manual-types";
@@ -43,6 +44,9 @@ export type AgendaTurno = {
   canDecide: boolean;
   /** Spec 007: botón de WhatsApp para un cliente sin avisos (RF-6, RF-10). */
   nudge: "reminder" | "confirm" | null;
+  /** Spec 008: Asistió / No vino (RF-1) y Corregir (RF-8). */
+  canMark: boolean;
+  canCorrect: boolean;
 };
 export type AgendaBlock = { start: number; end: number; notice: string | null; allDay: boolean };
 
@@ -63,6 +67,8 @@ export function AgendaDay({
   blocks,
   onChanged,
   releaseId = null,
+  rejectId = null,
+  current = null,
   initialTab = "upcoming",
 }: {
   day: LocalDate;
@@ -73,12 +79,17 @@ export function AgendaDay({
   releaseId?: string | null;
   /** Después de cancelar o mover (con el día destino, si es otro). */
   onChanged: (otherDay?: LocalDate) => void;
+  /** Spec 008, RF-32: la reserva cuyo rechazo se pide confirmar (desde la notificación). */
+  rejectId?: string | null;
+  /** Spec 008, RF-25: el turno en curso sin marcar (solo hoy). */
+  current?: string | null;
   initialTab?: AgendaTab;
 }) {
+  const now = current ? turnos.find((t) => t.id === current) : undefined;
   const [tab, setTab] = useState<AgendaTab>(initialTab);
   const ids = useId();
   const tabRefs = useRef(new Map<AgendaTab, HTMLButtonElement>());
-  const current = TABS.find((x) => x.id === tab)!;
+  const tabInfo = TABS.find((x) => x.id === tab)!;
   const shown = turnos.filter((t) => t.tab === tab);
   // Teclado (patrón de pestañas): flechas para pasar de una a otra, Inicio y Fin.
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -102,6 +113,14 @@ export function AgendaDay({
             </li>
           ))}
         </ul>
+      ) : null}
+      {now ? (
+        <section aria-labelledby={`${ids}-ahora`} className="flex flex-col gap-2">
+          <h2 id={`${ids}-ahora`} className="inline-flex items-center gap-2 text-[20px] font-bold">
+            <span aria-hidden className="h-5 w-2 rounded-full bg-poste" /> Ahora
+          </h2>
+          <TurnoItem t={now} day={day} onChanged={onChanged} isNow />
+        </section>
       ) : null}
       <div role="tablist" aria-label="Turnos del día por estado" className="flex gap-1 overflow-x-auto rounded-[var(--radius-control)] bg-chapa p-1 shadow-[inset_0_0_0_2px_var(--linea)]" onKeyDown={onKey}>
         {TABS.map((x) => (
@@ -127,12 +146,12 @@ export function AgendaDay({
       </div>
       <div role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-${tab}`}>
         {shown.length === 0 ? (
-          <p className="text-tinta-suave">{current.empty}</p>
+          <p className="text-tinta-suave">{tabInfo.empty}</p>
         ) : (
-          <ul className="flex flex-col gap-3" aria-label={current.label}>
+          <ul className="flex flex-col gap-3" aria-label={tabInfo.label}>
             {shown.map((t) => (
               <li key={t.id}>
-                <TurnoItem t={t} day={day} onChanged={onChanged} askRelease={t.id === releaseId} />
+                <TurnoItem t={t} day={day} onChanged={onChanged} askRelease={t.id === releaseId} askReject={t.id === rejectId} />
               </li>
             ))}
           </ul>
@@ -148,11 +167,16 @@ export function TurnoItem({
   day,
   onChanged,
   askRelease = false,
+  askReject = false,
+  isNow = false,
 }: {
   t: AgendaTurno;
   day: LocalDate;
   onChanged: (otherDay?: LocalDate) => void;
   askRelease?: boolean;
+  /** Spec 008: abre el rechazo (RF-32) y la chapa "Ahora" (RF-25). */
+  askReject?: boolean;
+  isNow?: boolean;
 }) {
   const [mode, setMode] = useState<"idle" | "cancel" | "move">("idle");
   const who = t.customer.nickname ? `${t.customer.name} (${t.customer.nickname})` : t.customer.name;
@@ -161,7 +185,7 @@ export function TurnoItem({
   const greet = (holder ?? t.customer.name.replace(/ \(demo\)$/, "")).split(" ")[0];
   const about = holder ? `el turno de ${t.customer.name.replace(/ \(demo\)$/, "")}` : "tu turno";
   return (
-    <Plate className={cx("flex flex-col gap-3 px-5 py-4", t.isNew && "shadow-[inset_0_0_0_3px_var(--espera)]")}>
+    <Plate className={cx("flex flex-col gap-3 px-5 py-4", t.isNew && "shadow-[inset_0_0_0_3px_var(--espera)]", isNow && "shadow-[inset_0_0_0_3px_var(--poste)]")}>
       <div className="flex items-start gap-4">
         <p className="cifra shrink-0 text-[22px] leading-tight">
           {hour(t.start)}
@@ -220,7 +244,10 @@ export function TurnoItem({
         </div>
       </div>
       {t.canDecide ? <Decide t={t} askRelease={askRelease} onChanged={onChanged} /> : null}
-      {t.tab !== "upcoming" ? null : mode === "idle" ? (
+      {t.status === "pending_approval" ? <ApprovalActions t={t} askReject={askReject} onChanged={onChanged} /> : null}
+      {t.canMark ? <MarkActions t={t} isNow={isNow} onChanged={onChanged} /> : null}
+      {t.canCorrect ? <CorrectAction t={t} onChanged={onChanged} /> : null}
+      {t.tab !== "upcoming" || isNow ? null : mode === "idle" ? (
         <>
           {t.nudge ? <ShareAgain id={t.id} label={t.nudge === "confirm" ? "Pedir confirmación por WhatsApp" : "Recordar por WhatsApp"} load={nudgeTurnoAction} /> : null}
           <div className="flex flex-wrap gap-2">

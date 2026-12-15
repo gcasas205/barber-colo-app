@@ -8,6 +8,7 @@ import { BrandLoader } from "@/ui/brand/BrandLoader";
 import { Button } from "@/ui/Button";
 import { AgendaDay, type AgendaBlock, type AgendaTurno } from "./AgendaDay";
 import { loadAgendaDayAction, markAgendaSeenAction } from "./agenda-actions";
+import { AgendaServices } from "./AttendanceActions";
 import { LoadTurno, type LoadService } from "./LoadTurno";
 
 export type AgendaData = {
@@ -40,6 +41,7 @@ export function AgendaScreen({
   renderedAt,
   services,
   releaseId = null,
+  rejectId = null,
 }: {
   initial: AgendaData;
   today: LocalDate;
@@ -48,6 +50,8 @@ export function AgendaScreen({
   services: LoadService[];
   /** Spec 007, RF-33: "Liberar" desde la notificación abre la confirmación de ese turno (nunca libera sola). */
   releaseId?: string | null;
+  /** Spec 008, RF-32: "Rechazar" desde la notificación abre el rechazo de esa reserva (nunca rechaza sola). */
+  rejectId?: string | null;
 }) {
   const cache = useRef(new Map<LocalDate, AgendaData>([[initial.day, initial]]));
   const loading = useRef(new Map<LocalDate, Promise<AgendaData | null>>());
@@ -198,7 +202,19 @@ export function AgendaScreen({
           <BrandLoader label="Buscando turnos…" />
         </div>
       ) : (
-        <AgendaDay key={day} day={day} turnos={data.turnos} counts={data.counts} blocks={data.blocks} onChanged={refresh} releaseId={releaseId} />
+        <AgendaServices value={services}>
+          <AgendaDay
+            key={day}
+            day={day}
+            turnos={data.turnos}
+            counts={data.counts}
+            current={data.current}
+            blocks={data.blocks}
+            onChanged={refresh}
+            releaseId={releaseId}
+            rejectId={rejectId}
+          />
+        </AgendaServices>
       )}
     </>
   );

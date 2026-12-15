@@ -137,11 +137,21 @@ se ajusta el plan antes de seguir.
     Próximos; aviso "Turnos sin marcar" en `AgendaScreen`. El caso 15 lo cubre `unmarkedByDay`/`localDateOf` (T1) y
     el filtro por día local de `getDayAgenda`. Asumido: las capturas se hacen una sola vez con la T7 y el e2e (pedido de
     Gonzalo de ahorrar); `StatusMark` ya tenía `rejected` desde T2.
-- [ ] **T7. [agente] Agenda: "Ahora" y acciones (Asistió, No vino, otro servicio, corregir, aprobar, rechazar).** RF-1 a RF-5, RF-8, RF-12 a RF-14, RF-24, RF-25, RF-32
+- [x] **T7. [agente] Agenda: "Ahora" y acciones (Asistió, No vino, otro servicio, corregir, aprobar, rechazar).** RF-1 a RF-5, RF-8, RF-12 a RF-14, RF-24, RF-25, RF-32
   - Hecho cuando: acciones del servidor conectadas a T3 y T4; chapa "Ahora" con un solo botón rojo (Asistió); hoja de
     cambio de servicio con el aviso de choque y "Marcar igual"; "Corregir" solo dentro de las 48 h;
     `?rechazar=<id>` abre la hoja de rechazo sin rechazar al cargar; sin "Eliminar"; tests de componentes; marcar
     tarda menos de 1 s con 4G lento en local (RNF-4); capturas a 360 px.
+  - Nota (2026-12-15): hecha. `attendance-actions.ts` (acciones del servidor) y `AttendanceActions.tsx`
+    (`MarkActions`, `CorrectAction`, `ApprovalActions`, contexto `AgendaServices` con los servicios de "Cargar
+    turno"); `AgendaDay` muestra la chapa "Ahora" (borde y barra roja, Asistió `principal`) arriba de las pestañas;
+    `/colo?rechazar=<id>` abre el rechazo. Asumido:
+    - El turno de "Ahora" también queda en Próximos (los números no cambian), ahí con botones secundarios y sin
+      Mover/Cancelar en la chapa.
+    - "Corregir" pasa a la marca contraria con una confirmación; corregir a Asistió usa el servicio del turno (para
+      otro servicio, P-17 al marcar).
+    - "Rechazar la reserva" es secundario (no rojo: el rojo es de "Ahora", DA-12).
+    - Capturas y la medición con 4G lento quedan para la T9 (una sola corrida, pedido de ahorrar de Gonzalo).
 - [ ] **T8. [agente] Ficha del cliente y pantallas del cliente (Por aprobar y bloqueado).** RF-11, RF-18 a RF-21, RF-27 a RF-30
   - Hecho cuando: `/colo/clientes/[id]` con cifras, habilitación, bloquear (nota opcional y turno futuro a la vista) y
     desbloquear, e historial; `/colo/clientes` enlaza a la ficha; aviso en "Cargar turno" (`LoadTurno.tsx` de la

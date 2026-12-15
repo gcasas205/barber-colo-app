@@ -6,6 +6,7 @@ import type { AgendaTurno } from "./AgendaDay";
 vi.mock("./agenda-actions", () => ({}));
 vi.mock("./confirm-actions", () => ({ keepTurnoAction: vi.fn(), releaseTurnoAction: vi.fn(), nudgeTurnoAction: vi.fn() }));
 vi.mock("./manual-actions", () => ({ shareTurnoAction: vi.fn() }));
+vi.mock("./attendance-actions", () => ({}));
 const { TurnoItem, AgendaDay } = await import("./AgendaDay");
 
 const day = localDate("2026-12-03");
@@ -25,6 +26,8 @@ const turno = (over: Partial<AgendaTurno>): AgendaTurno => ({
   origin: "customer",
   canDecide: false,
   nudge: null,
+  canMark: false,
+  canCorrect: false,
   ...over,
 });
 const render = (t: AgendaTurno, askRelease = false) => renderToStaticMarkup(<TurnoItem t={t} day={day} onChanged={() => {}} askRelease={askRelease} />);
@@ -109,5 +112,46 @@ describe("pestañas de la agenda (spec 008)", () => {
     expect(html).toMatch(/href="\/colo\/clientes\/c1"[^>]*>[\s\S]*?Ver ficha/);
     expect(render(turno({ status: "rejected", tab: "cancelled_or_no_show" }))).toContain("Rechazado");
     expect(render(turno({ status: "no_show", tab: "cancelled_or_no_show" }))).toContain("Faltó");
+  });
+});
+
+// Spec 008, T7: "Ahora" y acciones de asistencia y aprobación (RF-1, RF-8, RF-13, RF-14, RF-24, RF-25, RF-32).
+describe("acciones de asistencia (spec 008)", () => {
+  const reds = (html: string) => (html.match(/<button[^>]*bg-poste[^>]*>/g) ?? []).length;
+
+  it("RF-25: 'Ahora' arriba con Asistió como único botón rojo; en la lista, Asistió es secundario", () => {
+    const t = turno({ canMark: true });
+    const html = renderToStaticMarkup(
+      <AgendaDay day={day} turnos={[t]} counts={{ upcoming: 1, attended: 0, cancelled_or_no_show: 0 }} blocks={[]} onChanged={() => {}} current="a1" />,
+    );
+    expect(html).toMatch(/<h2[^>]*>[\s\S]*?Ahora<\/h2>/);
+    expect(reds(html)).toBe(1);
+    expect(html).toMatch(/bg-poste[^>]*>[\s\S]*?Asistió<\/button>/);
+    expect(html.match(/No vino/g)).toHaveLength(2);
+    expect(reds(render(t))).toBe(0);
+  });
+
+  it("RF-1: sin empezar no ofrece marcar; RF-24: nunca 'Eliminar'", () => {
+    const html = render(turno({ canMark: false }));
+    expect(html).not.toContain("Asistió");
+    expect(html).not.toContain("No vino");
+    expect(html).not.toContain("Eliminar");
+  });
+
+  it("RF-8: 'Corregir' solo dentro de las 48 h", () => {
+    expect(render(turno({ status: "attended", tab: "attended", canCorrect: true }))).toMatch(/<button[^>]*>Corregir<\/button>/);
+    expect(render(turno({ status: "attended", tab: "attended", canCorrect: false }))).not.toContain("Corregir");
+  });
+
+  it("Por aprobar: Aprobar y Rechazar; con ?rechazar= abre el rechazo con motivo opcional sin rechazar (caso 23)", () => {
+    const pending = turno({ status: "pending_approval" });
+    const closed = render(pending);
+    expect(closed).toContain("Por aprobar");
+    expect(closed).toMatch(/<button[^>]*>Aprobar<\/button>/);
+    expect(closed).toMatch(/<button[^>]*>Rechazar<\/button>/);
+    const asked = renderToStaticMarkup(<TurnoItem t={pending} day={day} onChanged={() => {}} askReject />);
+    expect(asked).toContain("¿Rechazás la reserva de las 16:00? Le avisamos a Juan.");
+    expect(asked).toContain("Motivo (opcional)");
+    expect(asked).toMatch(/<button[^>]*>Rechazar la reserva<\/button>/);
   });
 });

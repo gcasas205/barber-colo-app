@@ -1,7 +1,9 @@
 import "server-only";
 import {
   barberNudge,
+  canCorrect,
   canDecideUnconfirmed,
+  canMark,
   getDayAgenda,
   tickHealth,
 } from "@/modules/appointments";
@@ -52,6 +54,9 @@ export async function agendaData(
       // Spec 007: Mantener/Liberar (RF-17 a RF-19) y el WhatsApp para clientes sin avisos (RF-6, RF-10). Sin el
       // dato de avisos no se ofrece (no se sabe si hace falta).
       canDecide: canDecideUnconfirmed(a, now).ok,
+      // Spec 008: Asistió / No vino (RF-1) y Corregir dentro de las 48 h (RF-8).
+      canMark: canMark(a, now).ok,
+      canCorrect: canCorrect(a, now).ok,
       nudge: reachable
         ? barberNudge(
             {
