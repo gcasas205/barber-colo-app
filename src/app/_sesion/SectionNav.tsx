@@ -29,7 +29,7 @@ function Pending({ href, rail, onPending }: { href: string; rail: boolean; onPen
  * Spec 004c, RF-1 a RF-3: barra inferior (celular) o riel lateral (computadora). Mientras una sección carga, se
  * marca esa al instante; si no, la de la pantalla actual. `current` es la sección de la pantalla.
  */
-export function SectionNav({ area, current, variant }: { area: Area; current: SectionHref; variant: "bar" | "rail" }) {
+export function SectionNav({ area, current, variant }: { area: Area; current: SectionHref | null; variant: "bar" | "rail" }) {
   const [loading, setLoading] = useState<string | null>(null);
   const [onPending] = useState(
     () => (href: string, pending: boolean) => setLoading((prev) => (pending ? href : prev === href ? null : prev)),

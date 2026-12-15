@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck2, Clock3, Megaphone, MessageCircle, PenLine, Sparkles } from "lucide-react";
+import { Bell, BellOff, CalendarCheck2, Clock3, Megaphone, MessageCircle, PenLine, Sparkles } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { formatArPhone } from "@/modules/customers";
 import { formatDayLong, formatMinute, formatPesos, localDateOf, minuteOfDayOf, type LocalDate } from "@/shared/kernel";
@@ -27,6 +27,8 @@ export type AgendaTurno = {
   isNew: boolean;
   /** Spec 005: lo sacó el cliente o lo cargó Colo. */
   origin: "customer" | "barber";
+  /** Spec 006, RF-36: el cliente recibe los avisos en el celular (sin el dato, no se marca). */
+  reachable?: boolean;
 };
 export type AgendaBlock = { start: number; end: number; notice: string | null; allDay: boolean };
 
@@ -118,6 +120,19 @@ export function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDat
               </>
             )}
           </p>
+          {t.reachable === undefined ? null : (
+            <p className="inline-flex items-center gap-1.5 text-[15px] font-bold text-tinta-suave">
+              {t.reachable ? (
+                <>
+                  <Bell aria-hidden size={16} strokeWidth={2.5} /> Recibe avisos
+                </>
+              ) : (
+                <>
+                  <BellOff aria-hidden size={16} strokeWidth={2.5} /> Sin avisos
+                </>
+              )}
+            </p>
+          )}
           {t.customer.phone ? (
             <a
               href={whatsappHref(t.customer.phone, `Hola ${greet}, te escribo por ${about} del ${formatDayLong(localDateOf(new Date(t.start)))} a las ${hour(t.start)}.`)}

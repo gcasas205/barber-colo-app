@@ -4,7 +4,8 @@ import { InicioClient, type Person } from "./InicioClient";
 import type { TurnoView } from "./turno-view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
-vi.mock("./actions", () => ({ cancelAction: vi.fn(), dismissNoticeAction: vi.fn() }));
+const actions = vi.hoisted(() => ({ cancelAction: vi.fn(), dismissNoticeAction: vi.fn() }));
+vi.mock("./actions", () => actions);
 
 const NOW = new Date("2026-11-24T12:00:00-03:00").getTime();
 const at = (hhmm: string) => new Date(`2026-11-26T${hhmm}:00-03:00`).getTime();
@@ -14,7 +15,7 @@ const turno = (customerId: string, customerName: string, isSelf: boolean, start:
 });
 const vos: Person = { customerId: "c1", name: "Vos", isSelf: true };
 const render = (p: Partial<Parameters<typeof InicioClient>[0]>) =>
-  renderToStaticMarkup(<InicioClient name="Martín" turnos={[]} people={[vos]} notice={null} done={null} serverNow={NOW} {...p} />);
+  renderToStaticMarkup(<InicioClient name="Martín" turnos={[]} people={[vos]} notice={null} done={null} cancelId={null} serverNow={NOW} {...p} />);
 
 describe("Inicio del cliente (spec 004c, RF-5 a RF-8)", () => {
   it("caso 1: sin turnos ni personas a cargo, saluda, lo dice y ofrece reservar", () => {
@@ -55,3 +56,26 @@ describe("Inicio del cliente (spec 004c, RF-5 a RF-8)", () => {
     expect(html).toContain("¡Listo! Reservaste el turno de Tomi.");
   });
 });
+
+describe("Inicio con ?cancelar= (spec 006, RF-38, casos 8 a 10)", () => {
+  const NOW_LATE = new Date("2026-11-26T14:30:00-03:00").getTime();
+
+  it("caso 8: abre la confirmación de cancelar de ese turno, sin cancelar al cargar", () => {
+    const html = render({ turnos: [turno("c1", "Martín", true, "16:00")], cancelId: "t-c1" });
+    expect(html).toContain("¿Cancelás el turno? El horario queda libre para otra persona.");
+    expect(html).toContain("Sí, cancelar");
+    expect(actions.cancelAction).not.toHaveBeenCalled();
+  });
+
+  it("caso 9: si es tarde, la advertencia de cancelación tarde de la 004", () => {
+    const html = render({ turnos: [turno("c1", "Martín", true, "16:00")], cancelId: "t-c1", serverNow: NOW_LATE });
+    expect(html).toContain("va a quedar registrado como cancelación tarde");
+  });
+
+  it("caso 10: un turno que no es de la sesión o que ya empezó no abre nada", () => {
+    expect(render({ turnos: [turno("c1", "Martín", true, "16:00")], cancelId: "t-otro" })).not.toContain("Sí, cancelar");
+    const started = new Date("2026-11-26T16:05:00-03:00").getTime();
+    expect(render({ turnos: [turno("c1", "Martín", true, "16:00")], cancelId: "t-c1", serverNow: started })).not.toContain("Sí, cancelar");
+  });
+});
+

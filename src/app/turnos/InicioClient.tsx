@@ -3,7 +3,7 @@
 import { CalendarCheck2, CalendarClock, CalendarPlus, CircleCheck, Clock3, Megaphone, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { APPOINTMENT_POLICY, changeTiming } from "@/modules/appointments";
 import { formatDayLong, formatDayShort, formatPesos, localDateOf, serverClock } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
@@ -44,6 +44,7 @@ export function InicioClient({
   people,
   notice,
   done,
+  cancelId = null,
   serverNow,
 }: {
   name: string | null;
@@ -51,6 +52,8 @@ export function InicioClient({
   people: Person[];
   notice: NoticeView | null;
   done: Done;
+  /** Spec 006, RF-38: el turno cuya cancelación se abre (desde "Cancelar turno" en la notificación). */
+  cancelId?: string | null;
   serverNow: number;
 }) {
   const [nowMs, setNowMs] = useState(serverNow);
@@ -77,8 +80,8 @@ export function InicioClient({
   }
   // El mensaje de Reservar vive en la dirección: se limpia para que no vuelva a salir al recargar.
   useEffect(() => {
-    if (done) window.history.replaceState(null, "", "/turnos");
-  }, [done]);
+    if (done || cancelId) window.history.replaceState(null, "", "/turnos");
+  }, [done, cancelId]);
 
   const busy = new Set(current.map((t) => t.customerId));
   const free = people.filter((p) => !busy.has(p.customerId));
@@ -106,6 +109,7 @@ export function InicioClient({
             turno={t}
             now={now}
             title={t.isSelf ? "Tu próximo turno" : `Turno de ${t.customerName}`}
+            askCancel={t.id === cancelId}
             onCancelled={(text) => {
               setOverride({ base: turnos, turnos: current.filter((x) => x.id !== t.id) });
               setMessage(text);
@@ -163,8 +167,31 @@ function BarberNotice({ notice }: { notice: NoticeView }) {
 }
 
 /** RF-6 (y RF-13 a RF-19 de la 004): la chapa del turno, con cambiar de horario y cancelar. */
-function TurnoCard({ turno, now, title, onCancelled }: { turno: TurnoView; now: Date; title: string; onCancelled: (text: string) => void }) {
-  const [confirming, setConfirming] = useState(false);
+function TurnoCard({
+  turno,
+  now,
+  title,
+  askCancel,
+  onCancelled,
+}: {
+  turno: TurnoView;
+  now: Date;
+  title: string;
+  /** Spec 006, RF-38: abre la confirmación de cancelar al mostrarse (nunca cancela sola). */
+  askCancel: boolean;
+  onCancelled: (text: string) => void;
+}) {
+  const [confirming, setConfirming] = useState(askCancel);
+  // Next reusa la pantalla: si llega otro pedido de cancelar desde una notificación, se vuelve a abrir.
+  const [asked, setAsked] = useState(askCancel);
+  if (askCancel !== asked) {
+    setAsked(askCancel);
+    if (askCancel) setConfirming(true);
+  }
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (askCancel) ref.current?.scrollIntoView({ block: "center" });
+  }, [askCancel]);
   const [lateAsked, setLateAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, run] = useTransition();
@@ -185,7 +212,7 @@ function TurnoCard({ turno, now, title, onCancelled }: { turno: TurnoView; now: 
   }
 
   return (
-    <article aria-label={title} className="flex flex-col gap-3">
+    <article ref={ref} aria-label={title} className="flex flex-col gap-3">
       <Plate tone="esmalte" className="flex flex-col gap-3 p-5">
         <p className="text-[16px] font-bold text-sobre-esmalte-suave">{title}</p>
         <p className="cifra text-[34px] leading-tight">

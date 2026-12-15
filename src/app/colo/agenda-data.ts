@@ -3,6 +3,7 @@ import { getDayAgenda } from "@/modules/appointments";
 import type { Actor } from "@/modules/identity";
 import { appointmentsDeps } from "@/server/appointments";
 import { queries } from "@/server/composition";
+import { reachableAppointments } from "@/server/notifications";
 import { addDays, instantAt, type LocalDate } from "@/shared/kernel";
 import type { AgendaData } from "./AgendaScreen";
 
@@ -11,6 +12,8 @@ export async function agendaData(actor: Actor, day: LocalDate, now: Date): Promi
   const range = { start: instantAt(day, 0), end: instantAt(addDays(day, 1), 0) };
   const [agenda, blocks] = await Promise.all([getDayAgenda(appointmentsDeps(), actor, day, now), queries().blocksOn(range)]);
   if (!agenda.ok) return null;
+  // RF-36 de la 006: quién recibe avisos en el celular (si falla, la agenda se ve igual, sin la marca).
+  const reachable = await reachableAppointments(agenda.value.items.map((a) => a.id)).catch(() => null);
   return {
     day,
     turnos: agenda.value.items
@@ -25,6 +28,7 @@ export async function agendaData(actor: Actor, day: LocalDate, now: Date): Promi
         customer: a.customer,
         isNew: a.isNew,
         origin: a.origin,
+        ...(reachable ? { reachable: reachable.has(a.id) } : {}),
       })),
     blocks: blocks.map((b) => ({
       start: b.start.getTime(),

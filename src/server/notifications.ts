@@ -55,6 +55,44 @@ export function recipientDirectory(db: Database): RecipientDirectory {
   };
 }
 
+/**
+ * RF-36: de estos turnos, cuáles le llegan al celular de su cliente (mismo criterio que `recipientDirectory`: la
+ * cuenta, o el celular del invitado que lo sacó, con una suscripción guardada). Para la marca de la agenda.
+ */
+export async function reachableAppointments(appointmentIds: string[], db: Database = database()): Promise<Set<string>> {
+  if (appointmentIds.length === 0) return new Set();
+  const rows = await db
+    .selectFrom("app.appointments as a")
+    .innerJoin("app.customers as c", "c.id", "a.customer_id")
+    .select("a.id")
+    .where("a.id", "in", appointmentIds)
+    .where("c.anonymized_at", "is", null)
+    .where((eb) =>
+      eb.or([
+        eb.and([
+          eb("c.role", "!=", "guest"),
+          eb.exists(eb.selectFrom("app.push_subscriptions as s").select("s.id").whereRef("s.auth_user_id", "=", "c.account_user_id")),
+        ]),
+        eb.and([
+          eb("c.role", "=", "guest"),
+          eb.exists(
+            eb
+              .selectFrom("app.appointment_events as e")
+              .innerJoin("app.guest_devices as g", "g.auth_user_id", "e.actor_user_id")
+              .innerJoin("app.push_subscriptions as s", "s.auth_user_id", "e.actor_user_id")
+              .select("e.id")
+              .whereRef("e.appointment_id", "=", "a.id")
+              .whereRef("g.customer_id", "=", "c.id")
+              .where("e.kind", "=", "booked")
+              .where("e.actor", "=", "customer"),
+          ),
+        ]),
+      ]),
+    )
+    .execute();
+  return new Set(rows.map((r) => r.id));
+}
+
 /** Plan §4: el `Notifier` de la 007 y la 008, con la transacción del que llama (el aviso va con el cambio). */
 export function notifierFor(tx: Database): Notifier {
   const store = createNotificationsStore(tx);
@@ -84,6 +122,15 @@ export function notificationsDeps(db: Database = database(), config: PushConfig 
     actions: config.secret ? signer(config.secret) : null,
     elapsedMs: () => performance.now(),
   };
+}
+
+/** La clave pública VAPID para la tarjeta (va como prop: no hace falta recompilar). Sin claves (caso 18): null. */
+export function pushPublicKey(): string | null {
+  try {
+    return pushEnv()?.VAPID_PUBLIC_KEY ?? null;
+  } catch {
+    return null; // claves a medio cargar: como sin claves
+  }
 }
 
 /** Un código para el log, nunca el mensaje (puede traer datos, RNF-3). */

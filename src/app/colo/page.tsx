@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getActor } from "@/server/auth/actor";
 import { queries } from "@/server/composition";
+import { pushPublicKey } from "@/server/notifications";
 import { localDateOf, parseLocalDate } from "@/shared/kernel";
 import { DemoBanner } from "../_sesion/DemoBanner";
 import { NoAccess } from "../_sesion/NoAccess";
 import { AppFrame } from "../_sesion/AppFrame";
+import { AvisosCard } from "../avisos/AvisosCard";
 import { agendaData } from "./agenda-data";
 import { AgendaScreen } from "./AgendaScreen";
 import { ColoSignOut } from "./ColoNav";
@@ -36,6 +38,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/colo">) {
         renderedAt={now.getTime()}
         services={services.map((s) => ({ id: s.id, name: s.name, durationMinutes: s.durationMinutes, priceCents: s.priceCents }))}
       />
+      <AvisosCard publicKey={pushPublicKey()} audience="barber" dismissible />
       <ColoSignOut />
     </AppFrame>
   );

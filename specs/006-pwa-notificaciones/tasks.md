@@ -146,12 +146,33 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
     la persona lo hace en la app); (c) la notificación de resultado la muestra el service worker; no se crea un aviso
     `action_result` en la bandeja (si la 007 lo quiere, lo agrega en su handler con `notify`); (d) la ruta pasa por
     el proxy (refresca la sesión si la hay; no la usa).
-- [ ] **T8. [agente] Interfaz: tarjeta de avisos, campana, `/avisos`, `?cancelar=`, cerrar sesión y marca en la agenda.** RF-2 a RF-17, RF-36, RF-38
+- [x] **T8. [agente] Interfaz: tarjeta de avisos, campana, `/avisos`, `?cancelar=`, cerrar sesión y marca en la agenda.** RF-2 a RF-17, RF-36, RF-38
   - Hecho cuando: tests de componentes de cada estado de la tarjeta, de la campana (incluido "9+"), de `/avisos`
     (vacío, cargando, error, "No llegó al celular", "Vencido") y de `/turnos?cancelar=<id>` (abre la hoja de la 004,
     con advertencia si es tarde, sin cancelar al cargar; turno ajeno o empezado no abre nada); capturas en 360 px,
     claro y oscuro, de cliente y Colo; cerrar sesión borra la suscripción del celular; la agenda muestra "Recibe
     avisos" / "Sin avisos".
+  - Nota (2026-12-15): `src/app/avisos/` (`AvisosCard.tsx`, `Bell.tsx`, `BellSlot.tsx`, `AvisosList.tsx`,
+    `page.tsx`, `actions.ts`, `push-client.ts`, con tests), campana en `AppFrame` (`current` acepta `"/avisos"`),
+    `SignOutForm.tsx` (perfil, Colo y la franja de prueba), `signOut(form)`/`signOutEverywhere` en
+    `ingresar/actions.ts` (test `signout.test.ts`), `?cancelar=` en `InicioClient` (`cancelId`, casos 8 a 10 en
+    `InicioClient.test.tsx`), `reachableAppointments` en `src/server/notifications.ts` (integración en
+    `notifications.test.ts`) y la marca en `AgendaDay` (`AgendaDay.test.tsx`). Capturas 360 px de cliente (claro) y
+    Colo (oscuro) en el e2e de T9 (`/tmp/shots/avisos-*.png`). **Asumido:** (a) `/avisos` es bloqueante como las
+    demás pantallas con sesión (MEMORY: un fallback de carga solo suma demora), así que no hay estado "cargando":
+    hay vacío, lista y error con "Reintentar"; (b) la campana trae la cantidad del servidor al armar el marco
+    (`BellSlot`, una consulta) y se pone al día con el mensaje del service worker, al leer la bandeja (evento
+    `avisos-cambiaron`), al volver a la pestaña y al volver a mostrarse si pasaron más de 5 s; (c) en Inicio y en
+    la agenda la tarjeta solo aparece para activar (o instalar en iPhone, o si están bloqueados); "activados" y "no
+    soportado" se ven solo en Mi perfil; en Inicio aparece con al menos un turno de la cuenta; (d) con el permiso
+    dado y una suscripción, la tarjeta vuelve a guardarla en el servidor cada vez que se muestra (cubre RF-12 y
+    `pushsubscriptionchange`); (e) "Salir de todos los dispositivos" (solo Colo) borra **todas** las suscripciones
+    de ese usuario (`forgetUser`; los avisos de Colo no tienen usuario y quedan); salir nunca falla por los avisos;
+    (f) RF-36 se calcula en el servidor con una consulta (`reachableAppointments`, mismo criterio que
+    `recipientDirectory`) y no como `reachableCustomers` del puerto: si falla, la agenda se ve sin la marca;
+    (g) `?cancelar=` abre la confirmación de la 004 en la tarjeta del turno (con la advertencia de tarde) y limpia
+    la dirección; si el turno no es de la cuenta o ya empezó, no abre nada; (h) la insignia de la campana usa el
+    rojo del poste (no es un botón: no compite con el botón rojo de la pantalla).
 - [ ] **T9. [agente] e2e local y validación.** Criterios de finalización, casos 1 a 23
   - Hecho cuando: `tests/e2e/avisos.py` y los e2e anteriores pasan en local; la validación RF por RF (skill `sdd`)
     dice qué test cubre cada RF y cuáles quedan para la verificación manual de T10; `MEMORY.md` actualizado.

@@ -7,7 +7,7 @@ import type { Actor } from "@/modules/identity";
 import { deliverPending, getInbox, markInboxRead, sendTest, subscribe, unreadCount, useNoticeAction } from "@/modules/notifications";
 import { appointmentsDeps } from "@/server/appointments";
 import { customersStore } from "@/server/customers";
-import { notificationsDeps, notifierFor } from "@/server/notifications";
+import { notificationsDeps, notifierFor, reachableAppointments } from "@/server/notifications";
 import { createDatabase, type Database } from "@/shared/db/client";
 import { purgeDemo } from "../../scripts/purge-demo.mts";
 import { connect, createAuthUser, TEST_DATABASE_URL } from "./db";
@@ -301,3 +301,24 @@ describe("bandeja y envío con la base (RF-12, RF-14, RF-15, RF-18, RF-40, caso 
     expect((await admin.query("select count(*)::int as n from app.notifications where push_status = 'sent'")).rows[0].n).toBe(30);
   });
 });
+
+describe("RF-36: marca 'Recibe avisos' en la agenda", () => {
+  it("recibe si el destinatario del turno tiene un celular suscripto; invitado: solo el celular que lo sacó", async () => {
+    const deps = notificationsDeps(db, { push: { send: async () => 201 }, secret: SECRET });
+    const lucas = await holder("Lucas Aviso", 30);
+    const ana = await guestDevice(await guestCustomer("Ana Aviso", 31));
+    const otro = await guestDevice(ana.customerId); // mismo cliente, otro celular
+    const beto = await holder("Beto Aviso", 32);
+    await book(appointmentsDeps(db), lucas, { serviceId: corte, start: at("10:00") }, now);
+    await book(appointmentsDeps(db), ana, { serviceId: corte, start: at("11:00") }, now);
+    await book(appointmentsDeps(db), beto, { serviceId: corte, start: at("12:00") }, now);
+    await subscribe(deps, lucas, { endpoint: "https://push.example.com/lucas", keys: { p256dh: "k", auth: "a" } }, now);
+    await subscribe(deps, otro, { endpoint: "https://push.example.com/otro", keys: { p256dh: "k", auth: "a" } }, now);
+    const ids = [await appointmentOf(lucas.customerId), await appointmentOf(ana.customerId), await appointmentOf(beto.customerId)];
+    expect([...(await reachableAppointments(ids, db))]).toEqual([ids[0]]);
+    await subscribe(deps, ana, { endpoint: "https://push.example.com/ana", keys: { p256dh: "k", auth: "a" } }, now);
+    expect(new Set(await reachableAppointments(ids, db))).toEqual(new Set([ids[0], ids[1]]));
+    expect(await reachableAppointments([], db)).toEqual(new Set());
+  });
+});
+

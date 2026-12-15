@@ -4,6 +4,7 @@ import { AppFrame } from "./AppFrame";
 import { SectionNav } from "./SectionNav";
 
 vi.mock("../_tema/ThemeControl", () => ({ ThemeControl: () => null }));
+vi.mock("../avisos/BellSlot", () => ({ BellSlot: () => null }));
 
 const current = (html: string) => [...html.matchAll(/aria-current="page"[^>]*>(?:<span[^>]*>)?(?:<svg[\s\S]*?<\/svg>)(?:<\/span>)?([^<]+)/g)].map((m) => m[1]);
 

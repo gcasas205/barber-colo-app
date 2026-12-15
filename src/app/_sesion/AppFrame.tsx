@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Badge } from "@/ui/brand/Badge";
 import { cx } from "@/ui/cx";
+import { BellSlot } from "../avisos/BellSlot";
 import { ThemeControl } from "../_tema/ThemeControl";
 import { SECTIONS, type Area, type SectionHref } from "./sections";
 import { SectionNav } from "./SectionNav";
@@ -21,12 +22,14 @@ export function AppFrame({
   children,
 }: {
   area: Area;
-  current: SectionHref;
+  /** Spec 006: "/avisos" no es una sección (se llega por la campana). */
+  current: SectionHref | "/avisos";
   banner?: ReactNode;
   width?: keyof typeof WIDTH;
   children: ReactNode;
 }) {
-  const title = SECTIONS[area].find((s) => s.href === current)?.label ?? "";
+  const section = current === "/avisos" ? null : current;
+  const title = section ? (SECTIONS[area].find((s) => s.href === section)?.label ?? "") : "Avisos";
   const home = SECTIONS[area][0].href;
   return (
     <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
@@ -38,7 +41,7 @@ export function AppFrame({
             <span className="text-[13px] font-bold text-sobre-esmalte-suave">Barbería y Peluquería</span>
           </span>
         </Link>
-        <SectionNav area={area} current={current} variant="rail" />
+        <SectionNav area={area} current={section} variant="rail" />
         <div aria-hidden className="poste mt-auto h-2 rounded-full opacity-90" />
       </aside>
 
@@ -51,13 +54,14 @@ export function AppFrame({
                 <Badge size={40} />
               </Link>
               <p className="letras-chapa min-w-0 flex-1 truncate text-[17px] lg:text-[20px]">{title}</p>
+              <BellSlot />
               <ThemeControl />
             </div>
           </header>
         </div>
         <main className={cx("mx-auto flex w-full flex-1 flex-col gap-7 px-4 pb-12 pt-6 lg:px-8 lg:pt-10", WIDTH[width])}>{children}</main>
         <div className="sticky bottom-0 z-20 bg-esmalte pb-[env(safe-area-inset-bottom)] text-sobre-esmalte-suave shadow-[0_-8px_18px_-12px_rgb(14_23_41/0.5)] lg:hidden">
-          <SectionNav area={area} current={current} variant="bar" />
+          <SectionNav area={area} current={section} variant="bar" />
         </div>
       </div>
     </div>
