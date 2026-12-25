@@ -250,6 +250,8 @@ with sync_playwright() as p:
     cancel_all(c1)
     c1.goto(B + "/reservar", wait_until="networkidle")
     m = main_(c1)
+    if m.locator("[role=radiogroup] [role=radio]:has-text('Para mí')").count():  # con personas a cargo (spec 004b)
+        m.locator("[role=radiogroup] [role=radio]:has-text('Para mí')").click()
     for _ in range(3):
         btn = m.locator(f"button[aria-label^='{day_label(day)},']")
         if btn.count(): break
@@ -257,6 +259,8 @@ with sync_playwright() as p:
     btn.click()
     starts = m.locator("button[aria-label$='elegir este horario']")
     own = starts.nth(1).inner_text().strip(); starts.nth(1).click()
+    if m.locator("aside input[name=phone]").count():  # base recién creada: la cuenta todavía no cargó celular
+        m.locator("aside input[name=phone]").fill("11 5555-0101")
     m.locator("aside button:has-text('Reservar')").click()
     c1.wait_for_url("**/turnos*", timeout=15000)
     main_(c1).locator("a:has-text('Cambiar horario')").first.click(); c1.wait_for_url("**/reservar?cambiar=*")
@@ -265,7 +269,7 @@ with sync_playwright() as p:
     ok(own not in labels and len(labels) > 0, f"pendiente T8: en Reservar, el horario actual ({own}) no se ofrece para cambiar")
     cancel_all(c1)
 
-    # RF-18 (caso 7), solo local: "Cliente de prueba 2" carga el celular del cliente sin cuenta y se vinculan solos.
+    # RF-18 (caso 7), solo local: "Cliente de prueba 2" carga el celular del cliente sin cuenta; queda pendiente hasta que Colo decide.
     if LOCAL:
         ctx2, c2 = login(b, "Cliente de prueba 2")
         c2.goto(B + "/perfil", wait_until="networkidle")
@@ -278,21 +282,35 @@ with sync_playwright() as p:
             c2.wait_for_timeout(2500)
         save_phone(CELULAR)
         clientes(colo)
-        notice = main_(colo).locator("section[aria-label=Avisos]")
-        ok(notice.count() == 1 and "creó su cuenta y quedó vinculado" in notice.inner_text() and NOMBRE in notice.inner_text(), "RF-18: Colo ve el aviso de la vinculación automática")
-        ok(card(colo, NOMBRE).count() == 0, "RF-18: el cliente sin cuenta pasó a la cuenta")
-        colo.screenshot(path=f"{SHOTS}/manuales-aviso.png", full_page=True)
-        notice.locator("button[aria-label^='Desvincular a']").first.click()
-        notice.locator("button:has-text('Sí, desvincular')").click()
-        notice.locator("[role=alert]").wait_for(timeout=10000)
-        ok("tiene que cambiar su celular primero" in notice.inner_text(), "RF-22b (límite): con el mismo celular en la cuenta no se desvincula, y lo explica")
+        pend = main_(colo).locator("section[aria-label='Vinculaciones por aprobar']")
+        ok(pend.count() == 1 and "usa el celular de" in pend.inner_text() and NOMBRE in pend.inner_text(), "RF-18 (2026-12-25): Colo ve la cuenta que espera su decisión")
+        ok(card(colo, NOMBRE).count() == 0, "RF-18: pendiente, el cliente sin cuenta no está en la lista (todavía no se unió)")
+        colo.screenshot(path=f"{SHOTS}/manuales-pendiente.png", full_page=True)
+        # Rechazar: a la cuenta se le saca el celular y el cliente vuelve a la lista.
+        pend.locator("button:has-text('No es la misma')").click()
+        pend.locator("button:has-text('Sí, rechazar')").click()
+        card(colo, NOMBRE).wait_for(timeout=15000)
+        ok(main_(colo).locator("section[aria-label='Vinculaciones por aprobar']").count() == 0, "RF-18: al rechazar, el aviso se va y el cliente vuelve a la lista")
+        # La cuenta tiene que cargar otro celular: vuelve a cargar el mismo y esta vez Colo aprueba.
+        save_phone(CELULAR)
+        clientes(colo)
+        pend = main_(colo).locator("section[aria-label='Vinculaciones por aprobar']")
+        pend.locator("button:has-text('Sí, es la misma')").click()
+        pend.locator("button:has-text('Sí, aprobar')").click()
+        pend.wait_for(state="detached", timeout=15000)
+        ok(card(colo, NOMBRE).count() == 0, "RF-18: al aprobar, el cliente sin cuenta pasó a la cuenta")
+        # Aprobada: se desvincula desde la tarjeta del titular (con el mismo celular, la cuenta tiene que cambiarlo primero).
+        vinc = main_(colo).locator("button[aria-label^='Desvincular a']").first
+        vinc.click()
+        main_(colo).locator("button:has-text('Sí, desvincular')").click()
+        main_(colo).locator("[role=alert]").first.wait_for(timeout=10000)
+        ok("tiene que cambiar su celular primero" in main_(colo).inner_text(), "RF-22b (límite): con el mismo celular en la cuenta no se desvincula, y lo explica")
         save_phone(before)
         clientes(colo)
-        notice = main_(colo).locator("section[aria-label=Avisos]")
-        notice.locator("button[aria-label^='Desvincular a']").first.click()
-        notice.locator("button:has-text('Sí, desvincular')").click()
+        main_(colo).locator("button[aria-label^='Desvincular a']").first.click()
+        main_(colo).locator("button:has-text('Sí, desvincular')").click()
         card(colo, NOMBRE).wait_for(timeout=15000)
-        ok(main_(colo).locator("section[aria-label=Avisos]").count() == 0, "RF-18, RF-22b: cambiado el celular, se desvincula desde el aviso y el aviso se va")
+        ok(True, "RF-22b: cambiado el celular, se desvincula desde la tarjeta del titular y el cliente vuelve")
         ctx2.close()
 
     ctx1.close(); ctxc.close()

@@ -5,7 +5,8 @@ const m = vi.hoisted(() => ({
   linkCustomers: vi.fn(),
   unlinkCustomer: vi.fn(),
   searchLinkTargets: vi.fn(),
-  dismissLinkNotice: vi.fn(),
+  approveLinking: vi.fn(),
+  rejectLinking: vi.fn(),
   revalidatePath: vi.fn(),
   issue: vi.fn(),
 }));
@@ -13,14 +14,15 @@ vi.mock("@/modules/customers", () => ({
   linkCustomers: m.linkCustomers,
   unlinkCustomer: m.unlinkCustomer,
   searchLinkTargets: m.searchLinkTargets,
-  dismissLinkNotice: m.dismissLinkNotice,
+  approveLinking: m.approveLinking,
+  rejectLinking: m.rejectLinking,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: m.revalidatePath }));
 vi.mock("@/server/auth/actor", () => ({ getActor: async () => "colo" }));
 vi.mock("@/server/customers", () => ({ customersStore: () => "store" }));
 vi.mock("@/server/links", () => ({ requestLinkIssuer: async () => ({ issue: m.issue }) }));
 
-const { dismissLinkNoticeAction, linkCustomersAction, searchLinkTargetsAction, unlinkCustomerAction } = await import("./link-actions");
+const { approveLinkingAction, linkCustomersAction, rejectLinkingAction, searchLinkTargetsAction, unlinkCustomerAction } = await import("./link-actions");
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -56,9 +58,21 @@ describe("acciones de Clientes (spec 005, T9)", () => {
     expect(await unlinkCustomerAction("m1")).toEqual({ ok: false, error: "No pudimos guardar. Probá de nuevo." });
   });
 
-  it("RF-18: cerrar el aviso", async () => {
-    await dismissLinkNoticeAction("7");
-    expect(m.dismissLinkNotice).toHaveBeenCalledWith({ store: "store" }, "colo", "7", expect.any(Date));
+  it("RF-18: aprobar y rechazar actualizan Clientes; si ya estaba resuelta o el celular lo tiene otro, lo dice en palabras", async () => {
+    m.approveLinking.mockResolvedValueOnce({ ok: true, value: undefined });
+    expect(await approveLinkingAction("m1")).toEqual({ ok: true });
+    expect(m.approveLinking).toHaveBeenCalledWith({ store: "store" }, "colo", "m1", expect.any(Date));
     expect(m.revalidatePath).toHaveBeenCalledWith("/colo/clientes");
+    m.revalidatePath.mockClear();
+    m.rejectLinking.mockResolvedValueOnce({ ok: true, value: undefined });
+    expect(await rejectLinkingAction("m1")).toEqual({ ok: true });
+    expect(m.rejectLinking).toHaveBeenCalledWith({ store: "store" }, "colo", "m1", expect.any(Date));
+    m.revalidatePath.mockClear();
+    m.approveLinking.mockResolvedValueOnce({ ok: false, error: "NOT_PENDING" });
+    expect(await approveLinkingAction(7)).toEqual({ ok: false, error: expect.stringContaining("ya se resolvió") });
+    expect(m.approveLinking).toHaveBeenLastCalledWith({ store: "store" }, "colo", "", expect.any(Date));
+    m.rejectLinking.mockResolvedValueOnce({ ok: false, error: "PHONE_TAKEN" });
+    expect(await rejectLinkingAction("m1")).toEqual({ ok: false, error: expect.stringContaining("cambiar su celular primero") });
+    expect(m.revalidatePath).not.toHaveBeenCalled();
   });
 });

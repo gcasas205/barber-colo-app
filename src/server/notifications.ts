@@ -220,18 +220,19 @@ export async function noticesForEvent(tx: Database, notifier: Notifier, eventId:
   );
 }
 
-/** RF-31: Colo se entera cuando un cliente sin cuenta quedó vinculado solo al crear su cuenta (005 RF-18). */
+/** RF-31: Colo se entera cuando una cuenta se registró con el celular de un cliente sin cuenta: tiene que decidir si es el mismo (005 RF-18). */
 export async function noticeForLinking(tx: Database, notifier: Notifier, l: { manualId: string; targetId: string; at: Date }): Promise<boolean> {
   return guarded(
     tx,
     async () => {
       const manual = await tx.selectFrom("app.customers").select("full_name").where("id", "=", l.manualId).executeTakeFirst();
-      if (!manual) return false;
+      const account = await tx.selectFrom("app.customers").select("full_name").where("id", "=", l.targetId).executeTakeFirst();
+      if (!manual || !account) return false;
       const r = await notifier.notify(
         {
           recipient: { to: "barber" },
           kind: "customer_linked",
-          data: { personName: manual.full_name },
+          data: { personName: manual.full_name, accountName: account.full_name },
           appointmentId: null,
           url: "/colo/clientes",
           // Con los dos clientes: así `forgetCustomer` lo encuentra al dar de baja a cualquiera (RF-44).

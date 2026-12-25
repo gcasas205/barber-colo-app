@@ -43,10 +43,13 @@ export type CustomerMatch = {
 export type CustomerQuery = { name: string | null; digits: string | null; /** RF-19: solo titulares y personas a cargo. */ accountsOnly?: boolean };
 
 /** Spec 005, RF-18 a RF-22b: una vinculación abierta (lo que se movió, para devolverlo al desvincular). */
-export type Linking = { id: string; manualId: string; targetId: string; movedAppointmentIds: string[] };
+export type Linking = { id: string; manualId: string; targetId: string; movedAppointmentIds: string[]; /** Sin aprobar por Colo (decisión del 2026-12-25). */ pending: boolean };
 
-/** Spec 005, RF-18: aviso a Colo de una vinculación que hizo el sistema al registrarse el cliente. */
-export type LinkNotice = { id: string; manualId: string; manualName: string; targetName: string; linkedAt: Date };
+/**
+ * Spec 005, RF-18 (cambio del 2026-12-25): una cuenta se registró con el celular de un cliente que cargó Colo y quedó unida
+ * a él, pero Colo todavía tiene que aprobarlo. `targetName` es el nombre de la cuenta.
+ */
+export type PendingLinking = { id: string; manualId: string; manualName: string; targetId: string; targetName: string; linkedAt: Date };
 
 /** Spec 005, RF-22b: enlace nuevo de un turno (lo arma el servidor con sus secretos). */
 export type NewLink = (appointmentId: string) => { nonce: Uint8Array; hash: Uint8Array };
@@ -100,12 +103,24 @@ export interface CustomersTx {
   reissueLinks(customerId: string, now: Date, newLink: NewLink): Promise<void>;
   /** RF-22b: saca la vinculación. Si otro cliente activo tomó el celular, `PhoneConflictError`. */
   unlinkCustomer(id: string): Promise<void>;
-  recordLinking(l: { manualId: string; targetId: string; at: Date; by: "system" | "barber"; userId: string | null; movedAppointmentIds: string[] }): Promise<void>;
+  recordLinking(l: {
+    manualId: string;
+    targetId: string;
+    at: Date;
+    by: "system" | "barber";
+    userId: string | null;
+    movedAppointmentIds: string[];
+    /** Colo las aprueba al hacerlas; las del sistema quedan pendientes. */
+    approved: boolean;
+  }): Promise<void>;
   openLinkingOf(manualId: string): Promise<Linking | null>;
   closeLinking(id: string, at: Date, userId: string): Promise<void>;
-  /** RF-18: vinculaciones del sistema que Colo todavía no vio, la más nueva primero. */
-  unseenLinkNotices(): Promise<LinkNotice[]>;
-  markLinkNoticeSeen(id: string, at: Date): Promise<void>;
+  /** RF-18: las vinculaciones del sistema que esperan la aprobación de Colo, la más nueva primero. */
+  pendingLinkings(): Promise<PendingLinking[]>;
+  /** Colo aprobó: se guardan los turnos que se movieron (para poder deshacerlo). */
+  approveLinking(id: string, at: Date, movedAppointmentIds: string[]): Promise<void>;
+  /** Colo rechazó: la cuenta se queda sin el celular que no era suyo. */
+  clearPhone(customerId: string): Promise<void>;
   /** Spec 005, RF-3: cliente sin cuenta cargado por Colo (`guest` con `registered_by = 'barber'`). */
   createManualCustomer(c: { fullName: string; phone: PhoneE164; isDemo: boolean }): Promise<string>;
 }

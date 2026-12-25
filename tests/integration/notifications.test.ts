@@ -196,7 +196,7 @@ describe("Clientes (RF-31, RF-44, caso 21)", () => {
     await customersStore(db).transaction((tx) => linkInTx(tx, manual, lucas.customerId, { kind: "system", userId: null }, now));
     await customersStore(db).transaction((tx) => linkInTx(tx, manual2, lucas.customerId, { kind: "barber", userId: colo.kind === "barber" ? colo.userId : null }, now));
     expect((await notices()).map((n) => [n.audience, n.kind, n.title, n.body, n.url])).toEqual([
-      ["barber", "customer_linked", "Cliente vinculado", "Fede creó su cuenta y quedó vinculado.", "/colo/clientes"],
+      ["barber", "customer_linked", "Una cuenta nueva necesita tu OK", "Lucas creó su cuenta con el celular de Fede. ¿Es la misma persona? Decilo en Clientes.", "/colo/clientes"],
     ]);
   });
 

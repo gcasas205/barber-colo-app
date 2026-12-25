@@ -84,11 +84,10 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
     cuenta, también al invitado que entró solo (es lo mismo que la 002 hace sola al registrarse); (d) el aviso se
     cierra con "Entendido" (verlo no lo cierra: cargar una pantalla no puede tener efectos); (e) vincular y
     desvincular piden confirmación, con botón azul (no es la acción principal de la pantalla).
-    **Para Gonzalo (límite del plan):** si el sistema vinculó solo porque la cuenta cargó el mismo celular
-    (RF-18), "Desvincular" no se puede hasta que la cuenta cambie de celular: el celular es único entre los no
-    vinculados (I-10) y los dos quedarían con el mismo (`PHONE_TAKEN`, el plan §4 ya lo preveía). La pantalla lo
-    explica. Para que sirva de verdad hay que decidir quién se queda sin el celular al separarlos (por ejemplo,
-    el cliente sin cuenta, lo que pide cambiar el `check` de la base): queda para decidir.
+    **Resuelto el 2026-12-25 (decisión de Gonzalo):** la vinculación automática ya no mueve nada: queda pendiente y
+    Colo aprueba o rechaza (RF-18; migración `20261225100000_link_approval.sql`, que reemplaza `seen_by_barber_at`
+    por `approved_at`). Así "Desvincular" solo existe para vinculaciones aprobadas y el límite del celular único
+    (I-10) solo aparece si la cuenta sigue con ese celular.
 
 ### Validación RF por RF (2026-12-14, local)
 
@@ -106,10 +105,10 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
 | RF-14 | `linkIsValid` (caso 15 en tres zonas); e2e (cancelado, inventado, vinculado) | Cumple |
 | RF-15 | Memoria e integración (N = 20 en 10 min) | Cumple (sin e2e) |
 | RF-16 | Memoria, integración y `LinkContent.test.tsx` (movió y canceló, con motivo) | Cumple (sin e2e) |
-| RF-18 | Caso 7 en memoria e integración; e2e local (aviso a Colo) | Cumple, con el límite de "Desvincular" de arriba |
+| RF-18 | Caso 7, aprobar y rechazar en memoria (`linking.test.ts`) e integración (`manual.test.ts`); e2e local (`manuales.py`: pendiente, rechazar, aprobar) | Cumple (versión del 2026-12-25) |
 | RF-19 a RF-21 | Casos 8 y 9 en memoria, integración (dos a la vez, búsqueda solo de cuentas); e2e (vincular con confirmación) | Cumple |
 | RF-22 | Caso 13 en memoria; e2e (el turno pasa a la app de la cuenta, el enlace deja de servir). Con dos turnos no reserva otro: regla de la 004 (cualquier turno futuro bloquea) | Cumple |
-| RF-22b | Caso 14 en memoria e integración; e2e (vuelve a "Sin cuenta", enlace nuevo, el viejo no vuelve) | Cumple (ver límite de RF-18) |
+| RF-22b | Caso 14 en memoria e integración; e2e (vuelve a "Sin cuenta", enlace nuevo, el viejo no vuelve) | Cumple (solo vinculaciones aprobadas) |
 | RF-23 | Cada caso de uso devuelve `NOT_ALLOWED` o vacío para quien no es Colo (tests) | Cumple |
 | RF-24 | T3 (caso 10, memoria e integración); el enlace solo abre su turno (tests de `link.ts`) | Cumple |
 | RNF-1, RNF-2 | `link-token` (256 bits, hash con pepper); e2e de cabeceras (`noindex`, `no-referrer`); token después de `#` | Cumple |

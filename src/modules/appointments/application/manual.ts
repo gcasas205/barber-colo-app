@@ -49,7 +49,7 @@ export async function bookByBarber(
     await tx.lockScheduleShared();
     if (!(await tx.lockCustomer(input.customerId))) return err("CUSTOMER_NOT_FOUND" as const);
     const contact = await tx.contactFor(input.customerId);
-    if (!contact) return err("CUSTOMER_NOT_FOUND" as const);
+    if (!contact || contact.linked) return err("CUSTOMER_NOT_FOUND" as const);
     const upcoming = await tx.upcomingFor(input.customerId, now);
     if (upcoming) return err({ hasUpcoming: upcoming });
     const service = await tx.service(input.serviceId);

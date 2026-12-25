@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { dismissLinkNotice, linkCustomers, searchLinkTargets, unlinkCustomer } from "@/modules/customers";
+import { approveLinking, linkCustomers, rejectLinking, searchLinkTargets, unlinkCustomer } from "@/modules/customers";
 import { getActor } from "@/server/auth/actor";
 import { customersStore } from "@/server/customers";
 import { requestLinkIssuer } from "@/server/links";
@@ -16,8 +16,8 @@ const MESSAGES: Record<string, string> = {
   NOT_ALLOWED: "No tenés permiso para hacer esto.",
   NOT_LINKABLE: "Ya no se puede vincular: puede que ya esté vinculado o que la cuenta ya no exista. Actualizá la página.",
   NOT_LINKED: "Ya no estaba vinculado. Actualizá la página.",
-  PHONE_TAKEN:
-    "Otro cliente usa ahora ese celular (si se vinculó solo al crear su cuenta, es esa misma cuenta). Para desvincularlo, ese cliente tiene que cambiar su celular primero.",
+  NOT_PENDING: "Esta vinculación ya se resolvió. Actualizá la página.",
+  PHONE_TAKEN: "Otro cliente usa ahora ese celular. Para seguir, ese cliente tiene que cambiar su celular primero.",
 };
 const failed = (code: string): LinkActionResult => ({ ok: false, error: MESSAGES[code] ?? "No pudimos guardar. Probá de nuevo." });
 const id = (v: unknown) => (typeof v === "string" ? v.slice(0, 64) : "");
@@ -46,8 +46,18 @@ export async function unlinkCustomerAction(manualId: unknown): Promise<LinkActio
   return { ok: true };
 }
 
-/** RF-18: Colo ya vio el aviso. */
-export async function dismissLinkNoticeAction(noticeId: unknown): Promise<void> {
-  await dismissLinkNotice({ store: customersStore() }, await getActor(), id(noticeId), new Date());
+/** RF-18: Colo aprueba: es la misma persona; sus turnos pasan a la cuenta. */
+export async function approveLinkingAction(manualId: unknown): Promise<LinkActionResult> {
+  const r = await approveLinking({ store: customersStore() }, await getActor(), id(manualId), new Date());
+  if (!r.ok) return failed(r.error);
   revalidatePath("/colo/clientes");
+  return { ok: true };
+}
+
+/** RF-18: Colo rechaza: no es la misma persona; la cuenta se queda sin ese celular. */
+export async function rejectLinkingAction(manualId: unknown): Promise<LinkActionResult> {
+  const r = await rejectLinking({ store: customersStore() }, await getActor(), id(manualId), new Date());
+  if (!r.ok) return failed(r.error);
+  revalidatePath("/colo/clientes");
+  return { ok: true };
 }

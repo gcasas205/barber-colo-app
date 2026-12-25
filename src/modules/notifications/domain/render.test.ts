@@ -99,15 +99,15 @@ describe("renderNotice: avisos a Colo (RF-25 a RF-27, RF-31)", () => {
   });
 
   it("cliente vinculado", () => {
-    expect(renderNotice("customer_linked", "barber", { personName: "Juan Pérez" }, now)).toEqual({
-      title: "Cliente vinculado",
-      body: "Juan creó su cuenta y quedó vinculado.",
+    expect(renderNotice("customer_linked", "barber", { personName: "Juan Pérez", accountName: "Juani Pérez" }, now)).toEqual({
+      title: "Una cuenta nueva necesita tu OK",
+      body: "Juani creó su cuenta con el celular de Juan. ¿Es la misma persona? Decilo en Clientes.",
     });
   });
 
   it("usa solo el nombre de pila, sin la marca de los clientes de prueba (RNF-3)", () => {
-    expect(renderNotice("customer_linked", "barber", { personName: "  Cliente 1 (demo) " }, now).body).toBe(
-      "Cliente creó su cuenta y quedó vinculado.",
+    expect(renderNotice("customer_linked", "barber", { personName: "  Cliente 1 (demo) ", accountName: "Cliente 2 (demo)" }, now).body).toBe(
+      "Cliente creó su cuenta con el celular de Cliente. ¿Es la misma persona? Decilo en Clientes.",
     );
   });
 });

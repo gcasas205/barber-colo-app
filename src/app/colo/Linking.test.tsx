@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { LinkedList, LinkNoticeView, LinkPanelView, UnlinkView, closedLink, type LinkPanelState } from "./Linking";
+import { LinkedList, LinkPanelView, PendingLinkingView, UnlinkView, closedLink, type LinkPanelState } from "./Linking";
 import type { CustomerOption } from "./manual-types";
 
 vi.mock("./link-actions", () => ({}));
@@ -86,16 +86,39 @@ describe("desvincular (RF-22b)", () => {
   });
 });
 
-describe("aviso de vinculación automática (RF-18)", () => {
-  it("dice quién creó su cuenta, con quién quedó vinculado, y ofrece Entendido y Desvincular", () => {
-    const html = renderToStaticMarkup(
-      <LinkNoticeView notice={{ id: "1", manualId: "m1", manualName: "Juan", targetName: "Juan Pérez" }} pending={false} onDismiss={vi.fn()} />,
-    );
+describe("vinculación pendiente de aprobar (RF-18, 2026-12-25)", () => {
+  const item = { id: "1", manualId: "m1", manualName: "Juan", targetName: "Juan Pérez" };
+  const view = (step: "idle" | "approve" | "reject" | "pending", error: string | null = null) =>
+    renderToStaticMarkup(<PendingLinkingView item={item} step={step} error={error} onAsk={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} />);
+
+  it("dice qué cuenta usa el celular de quién, que el turno sigue como estaba, y pregunta si es la misma persona", () => {
+    const html = view("idle");
     const t = text(html);
-    expect(t).toContain("Juan Pérez creó su cuenta y quedó vinculado");
-    expect(t).toContain("Lo tenías como Juan, sin cuenta: sus turnos pasaron a su cuenta.");
-    expect(html).toMatch(/<button[^>]*>Entendido<\/button>/);
-    expect(html).toContain('aria-label="Desvincular a Juan"');
+    expect(t).toContain("Una cuenta nueva (Juan Pérez) usa el celular de Juan");
+    expect(t).toContain("¿Es la misma persona?");
+    expect(t).toContain("su turno y su enlace siguen como estaban");
+    expect(html).toMatch(/<button[^>]*>Sí, es la misma<\/button>/);
+    expect(html).toMatch(/<button[^>]*>No es la misma<\/button>/);
     expect(html).not.toMatch(RED);
   });
+
+  it("al aprobar explica qué pasa: los turnos pasan a la cuenta y el enlace deja de servir", () => {
+    const t = text(view("approve"));
+    expect(t).toContain("Los turnos de Juan pasan a la cuenta de Juan Pérez y el enlace que le mandaste deja de servir.");
+    expect(t).toContain("Sí, aprobar");
+  });
+
+  it("al rechazar explica qué pasa: a la cuenta se le saca el celular y el cliente sigue con su enlace", () => {
+    const t = text(view("reject"));
+    expect(t).toContain("A Juan Pérez se le saca ese celular (tiene que cargar el suyo) y Juan sigue como estaba, con su enlace.");
+    expect(t).toContain("Sí, rechazar");
+  });
+
+  it("guardando: los botones quedan deshabilitados; con error, lo muestra", () => {
+    const saving = view("pending");
+    expect(saving).toContain("Guardando…");
+    expect(saving.match(/disabled=""/g)).toHaveLength(2);
+    expect(view("approve", "Esta vinculación ya se resolvió.")).toContain("Esta vinculación ya se resolvió.");
+  });
 });
+

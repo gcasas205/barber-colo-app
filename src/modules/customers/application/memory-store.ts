@@ -12,7 +12,7 @@ export function memoryStore() {
   const upcoming = new Set<string>(); // ids con turno futuro (lo arma el test)
   /** Spec 005: turnos (solo lo que mira Clientes) y vinculaciones. */
   const appts = new Map<string, { customerId: string; active: boolean; end: Date; link: string | null }>();
-  const linkings: (Linking & { at: Date; by: "system" | "barber"; closedAt: Date | null; seenAt: Date | null })[] = [];
+  const linkings: (Omit<Linking, "pending"> & { at: Date; by: "system" | "barber"; closedAt: Date | null; approvedAt: Date | null })[] = [];
   let seq = 0;
   let clock = Date.parse("2026-11-21T12:00:00Z");
   const nextId = () => `c${++seq}`;
@@ -102,24 +102,28 @@ export function memoryStore() {
       c.linkedTo = null;
     },
     recordLinking: async (l) =>
-      void linkings.push({ id: `l${linkings.length + 1}`, manualId: l.manualId, targetId: l.targetId, movedAppointmentIds: l.movedAppointmentIds, at: l.at, by: l.by, closedAt: null, seenAt: null }),
-    openLinkingOf: async (manualId) => linkings.find((l) => l.manualId === manualId && !l.closedAt) ?? null,
+      void linkings.push({ id: `l${linkings.length + 1}`, manualId: l.manualId, targetId: l.targetId, movedAppointmentIds: l.movedAppointmentIds, at: l.at, by: l.by, closedAt: null, approvedAt: l.approved ? l.at : null }),
+    openLinkingOf: async (manualId) => {
+      const l = linkings.find((x) => x.manualId === manualId && !x.closedAt);
+      return l ? { id: l.id, manualId: l.manualId, targetId: l.targetId, movedAppointmentIds: l.movedAppointmentIds, pending: !l.approvedAt } : null;
+    },
+    approveLinking: async (id, at, moved) => void Object.assign(linkings.find((l) => l.id === id)!, { approvedAt: at, movedAppointmentIds: moved }),
+    clearPhone: async (id) => void (customers.get(id)!.phone = null),
     closeLinking: async (id, at) => void (linkings.find((l) => l.id === id)!.closedAt = at),
-    unseenLinkNotices: async () =>
+    pendingLinkings: async () =>
       linkings
-        .filter((l) => l.by === "system" && !l.closedAt && !l.seenAt)
+        .filter((l) => !l.closedAt && !l.approvedAt)
         .reverse()
-        .map((l) => ({ id: l.id, manualId: l.manualId, manualName: customers.get(l.manualId)!.fullName, targetName: customers.get(l.targetId)!.fullName, linkedAt: l.at })),
+        .map((l) => ({ id: l.id, manualId: l.manualId, manualName: customers.get(l.manualId)!.fullName, targetId: l.targetId, targetName: customers.get(l.targetId)!.fullName, linkedAt: l.at })),
     linkedToHolders: async (holderIds) =>
       linkings
-        .filter((l) => !l.closedAt)
+        .filter((l) => !l.closedAt && l.approvedAt)
         .flatMap((l) => {
           const target = customers.get(l.targetId)!;
           const holder = target.role === "holder" ? target : holderOf(target);
           if (!holder || !holderIds.includes(holder.id)) return [];
           return [{ holderId: holder.id, manualId: l.manualId, name: customers.get(l.manualId)!.fullName, via: target.role === "dependent" ? target.fullName : null }];
         }),
-    markLinkNoticeSeen: async (id, at) => void (linkings.find((l) => l.id === id)!.seenAt = at),
     anonymize: async (id) => void Object.assign(customers.get(id)!, { anonymized: true, fullName: "Cliente dado de baja", birthday: null, nickname: null }),
   };
   const store: CustomersStore = { transaction: (fn) => fn(tx) };
