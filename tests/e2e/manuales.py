@@ -135,6 +135,11 @@ with sync_playwright() as p:
     panel.locator("ul[aria-label=Servicios]").wait_for(timeout=10000)
     ok("Sin cuenta" in panel.inner_text(), "RF-3: el cliente nuevo queda sin cuenta")
     slot = choose_slot(panel, 2)
+    # Al elegir el horario, el resumen y el botón quedan a la vista (con la grilla larga estaban más abajo, tapados por la barra).
+    colo.wait_for_timeout(500)
+    ok(panel.locator("button:has-text('Cargar el turno')").evaluate(
+        "b => { const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && b.contains(e); }"),
+       "RF-5: al elegir el horario, 'Cargar el turno' queda a la vista (no tapado por la barra de abajo)")
     colo.screenshot(path=f"{SHOTS}/manuales-cargar.png", full_page=True)
     panel.locator("button:has-text('Cargar el turno')").click()
     panel.locator("text=Turno cargado").wait_for(timeout=15000)

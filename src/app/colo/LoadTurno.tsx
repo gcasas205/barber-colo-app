@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarPlus, CircleCheck, TriangleAlert, UserRound, UserRoundCheck, UsersRound } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { formatArPhone } from "@/modules/customers";
 import { compareLocalDate, formatDayLong, formatDuration, formatMinute, formatPesos, localDateOf, minuteOfDayOf, parseLocalDate, type LocalDate } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
@@ -285,8 +285,14 @@ function SlotStep({ state: s, services, today, on }: { state: LoadState; service
 /** Paso 3 (RF-5): el resumen y la única acción principal. */
 function Summary({ state: s, service, on }: { state: LoadState; service: LoadService; on: LoadHandlers }) {
   const start = s.start!;
+  const ref = useRef<HTMLDivElement>(null);
+  // Con muchos horarios, el resumen queda debajo de la grilla (y de la barra de abajo en el celular): al elegir
+  // uno se baja lo justo para verlo. Si ya se ve entero, no se mueve nada.
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest" });
+  }, [start]);
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={ref} className="flex scroll-mb-32 flex-col gap-3">
       <p className="text-[17px]">
         <span className="font-bold">{cap(formatDayLong(localDateOf(new Date(start))))}</span>, <span className="cifra font-bold">{hour(start)}</span>
         <br />

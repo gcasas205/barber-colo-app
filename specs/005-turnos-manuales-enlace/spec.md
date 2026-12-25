@@ -42,6 +42,7 @@ crear cuenta. Si más adelante ese cliente se registra, Colo puede **vincular** 
 - RF-3. SI no existe, ENTONCES EL SISTEMA le permite cargar nombre y celular y crea un cliente manual.
 - RF-4. SI el celular cargado ya pertenece a otro cliente, ENTONCES EL SISTEMA no crea uno nuevo: le muestra el existente y le pide elegirlo.
 - RF-5. CUANDO el barbero confirma, EL SISTEMA crea el turno con origen manual, precio del servicio congelado y estado inicial según la hora (reglas de la 004). Si el cliente es manual, genera el enlace secreto; si tiene cuenta (titular o persona a cargo), no genera enlace y el turno aparece en la app del titular.
+- RF-5b. CUANDO el barbero elige el horario, EL SISTEMA muestra el resumen y el botón "Cargar el turno" a la vista, sin tapar por la barra de abajo en el celular, aunque la lista de horarios sea larga.
 - RF-6. SI el cliente está bloqueado o requiere aprobación, ENTONCES EL SISTEMA lo advierte y deja seguir; el turno no queda PendienteAprobación (lo cargó el barbero). *Depende de la spec 008; hasta entonces no hay bloqueos que advertir.*
 - RF-7. SI el cliente elegido ya tiene un turno futuro activo, ENTONCES EL SISTEMA no crea otro (mismo límite que la 004) y le muestra al barbero ese turno para cambiarlo o cancelarlo.
 
