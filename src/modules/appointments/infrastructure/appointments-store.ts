@@ -375,6 +375,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
           "c.nickname",
           "c.phone_e164",
           "c.role",
+          "a.origin",
           "h.full_name as holder_name",
           "h.phone_e164 as holder_phone",
           (eb) =>
@@ -399,6 +400,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
           holderName: x.holder_name,
         },
         lastCustomerChangeAt: x.last_customer_change_at ? new Date(x.last_customer_change_at) : null,
+        origin: x.origin,
       }));
     },
 

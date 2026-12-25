@@ -18,7 +18,7 @@ const DAY = "2026-11-26";
 const at = (hhmm: string) => new Date(`${DAY}T${hhmm}:00-03:00`);
 const now = at("08:00");
 const env = { LINK_TOKEN_SECRET: "s".repeat(32), LINK_HASH_PEPPER: "p".repeat(32) };
-const links = linkIssuer("https://colo.test", env);
+const links = linkIssuer("https://colo.test", () => env);
 const RUN = String(Date.now()).slice(-4);
 /** Celular único por corrida (los clientes quedan en la base). */
 const phone = (n: number) => `+5491171${RUN}${String(n).padStart(2, "0")}`;
@@ -100,7 +100,7 @@ describe("Colo carga turnos contra la base (spec 005)", () => {
     if (!r.ok) throw new Error(JSON.stringify(r.error));
     const { rows } = await admin.query("select link_nonce from app.appointments where id = $1", [r.value.appointment.id]);
     expect(rows[0].link_nonce).toBeNull();
-    expect(r.value.share).toEqual({ phone: phone(1), text: expect.stringMatching(/^Hola Lucía! .*\nLo ves en la app\.$/) });
+    expect(r.value.share).toEqual({ phone: phone(1), text: expect.stringMatching(/^Hola Lucía! .*\nLo ves en la app\.$/), link: null });
   });
 
   it("caso 2: Colo carga y un cliente reserva el mismo horario a la vez: queda uno solo", async () => {

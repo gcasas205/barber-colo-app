@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ana, at, colo, fakeLinks, lucas, memory, morning } from "./memory-deps";
-import { bookByBarber, shareFor } from "./manual";
-import { cancelByBarber } from "./use-cases";
+import { barberSlots, bookByBarber, shareFor } from "./manual";
+import { book, cancelByBarber, getDayAgenda } from "./use-cases";
+import { localDate } from "@/shared/kernel";
 
 // Spec 005, T4: Colo carga turnos (RF-1 a RF-10, RF-23). c2 = Ana, cliente sin cuenta; c1 = Lucas, titular;
 // c3 = Tomi, a cargo de Lucas.
@@ -18,7 +19,7 @@ describe("Colo carga un turno (spec 005, RF-1 a RF-7)", () => {
     expect(m.state.origin.get(id)).toBe("barber");
     expect(m.state.links.get(id)).toEqual({ nonce: expect.any(Uint8Array), hash: expect.any(Uint8Array) });
     expect(m.state.events).toEqual([expect.objectContaining({ appointmentId: id, kind: "booked", actor: "barber", actorUserId: "colo", late: false, reason: null })]);
-    expect(r.value.share).toEqual({ phone: "+5491100000000", text: expect.stringContaining(`https://colo.test/t#tok-${id}`) });
+    expect(r.value.share).toEqual({ phone: "+5491100000000", text: expect.stringContaining(`https://colo.test/t#tok-${id}`), link: `https://colo.test/t#tok-${id}` });
     expect(r.value.share.text).toMatch(/^Hola Ana! Te anoté el turno con Colo: Corte,/);
   });
 
@@ -27,7 +28,7 @@ describe("Colo carga un turno (spec 005, RF-1 a RF-7)", () => {
     const r = await load(m, "c1");
     if (!r.ok) throw new Error(JSON.stringify(r.error));
     expect(m.state.links.size).toBe(0);
-    expect(r.value.share).toEqual({ phone: "+5491138163491", text: expect.stringMatching(/^Hola Lucas! .*\nLo ves en la app\.$/) });
+    expect(r.value.share).toEqual({ phone: "+5491138163491", text: expect.stringMatching(/^Hola Lucas! .*\nLo ves en la app\.$/), link: null });
   });
 
   it("RF-10: para una persona a cargo, se le escribe al titular nombrándola", async () => {
@@ -115,5 +116,55 @@ describe("volver a mandar el mensaje (spec 005, RF-9, RF-10)", () => {
     const r = await load(m, "c2");
     if (!r.ok) throw new Error();
     expect(await shareFor(m.deps, ana, r.value.appointment.id, at("09:00"), fakeLinks)).toEqual({ ok: false, error: "NOT_ALLOWED" });
+  });
+});
+
+describe("horarios para cargar (spec 005, RF-1)", () => {
+  const day = localDate("2026-11-25");
+  const labels = async (m: ReturnType<typeof memory>, serviceId = "1", now = morning) => {
+    const r = await barberSlots(m.deps, colo, serviceId, day, now);
+    if (!r.ok) throw new Error(r.error);
+    return r.value.map((s) => s.label);
+  };
+
+  it("los libres del día para el servicio, sin anticipación mínima y sin los ocupados", async () => {
+    const m = memory();
+    await load(m, "c1", at("10:00"));
+    const all = await labels(m);
+    expect(all).toContain("10:30");
+    expect(all).not.toContain("10:00");
+    expect(all).not.toContain("09:45"); // 09:45 a 10:15 se pisa con el de las 10:00
+    expect(await labels(m, "1", at("10:20"))).toContain("10:30"); // a 10 minutos: el cliente necesita 30
+  });
+
+  it("el servicio largo no entra donde se pisaría con otro turno", async () => {
+    const m = memory();
+    await load(m, "c1", at("11:00"));
+    const claritos = await labels(m, "3");
+    expect(claritos).not.toContain("10:00"); // 10:00 a 12:00 pisa las 11:00
+    expect(claritos).toContain("14:00");
+  });
+
+  it("un servicio que ya no se ofrece, o que no existe, no", async () => {
+    const m = memory();
+    expect(await barberSlots(m.deps, colo, "9", day, morning)).toEqual({ ok: false, error: "SERVICE_UNAVAILABLE" });
+    expect(await barberSlots(m.deps, colo, "nada", day, morning)).toEqual({ ok: false, error: "SERVICE_UNAVAILABLE" });
+  });
+
+  it("RF-23: solo Colo", async () => {
+    expect(await barberSlots(memory().deps, lucas, "1", day, morning)).toEqual({ ok: false, error: "NOT_ALLOWED" });
+  });
+});
+
+describe("la agenda marca quién cargó el turno (spec 005, RF-9)", () => {
+  it("origin barber para el que cargó Colo y customer para el que sacó el cliente", async () => {
+    const m = memory();
+    await load(m, "c2", at("16:00"));
+    await book(m.deps, lucas, { serviceId: "1", start: at("17:00") }, morning);
+    const r = await getDayAgenda(m.deps, colo, localDate("2026-11-25"), morning);
+    expect(r.ok && r.value.items.map((i) => [i.customer.name, i.origin])).toEqual([
+      ["Ana", "barber"],
+      ["Lucas", "customer"],
+    ]);
   });
 });

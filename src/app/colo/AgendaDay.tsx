@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck2, Clock3, Megaphone, MessageCircle, Sparkles } from "lucide-react";
+import { CalendarCheck2, Clock3, Megaphone, MessageCircle, PenLine, Sparkles } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { formatArPhone } from "@/modules/customers";
 import { formatDayLong, formatMinute, formatPesos, localDateOf, minuteOfDayOf, type LocalDate } from "@/shared/kernel";
@@ -11,6 +11,7 @@ import { cx } from "@/ui/cx";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { whatsappHref } from "../_reservar/whatsapp";
 import { cancelTurnoAction, freeStartsAction, moveTurnoAction, type AgendaResult } from "./agenda-actions";
+import { shareTurnoAction } from "./cargar-actions";
 
 export type AgendaTurno = {
   id: string;
@@ -22,6 +23,8 @@ export type AgendaTurno = {
   /** `holderName`: spec 004b, la persona es a cargo de ese titular (y `phone` es el del titular). */
   customer: { name: string; nickname: string | null; phone: string | null; isGuest: boolean; holderName: string | null };
   isNew: boolean;
+  /** Spec 005, RF-9: "barber" = lo cargó Colo (se le puede volver a mandar el mensaje). */
+  origin: "customer" | "barber";
 };
 export type AgendaBlock = { start: number; end: number; notice: string | null; allDay: boolean };
 
@@ -90,9 +93,14 @@ function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDate; onCh
                 <Sparkles aria-hidden size={14} strokeWidth={2.5} /> Nuevo
               </span>
             ) : null}
-            {t.customer.isGuest ? <span className="rounded-full bg-chapa px-2 py-0.5 text-[13px] shadow-[inset_0_0_0_2px_var(--linea)]">Invitado</span> : null}
+            {t.customer.isGuest ? <span className="rounded-full bg-chapa px-2 py-0.5 text-[13px] shadow-[inset_0_0_0_2px_var(--linea)]">{t.origin === "barber" ? "Sin cuenta" : "Invitado"}</span> : null}
           </p>
           {holder ? <p className="text-[15px] font-bold text-tinta-suave">A cargo de {holder}</p> : null}
+          {t.origin === "barber" ? (
+            <p className="inline-flex items-center gap-1.5 text-[15px] font-bold text-tinta-suave">
+              <PenLine aria-hidden size={16} strokeWidth={2.5} /> Cargado por Colo
+            </p>
+          ) : null}
           <p className="text-[15px] text-tinta-suave">
             {t.serviceName} · <span className="cifra">{formatPesos(t.priceCents)}</span>
           </p>
@@ -125,6 +133,7 @@ function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDate; onCh
           <Button variant="secundario" onClick={() => setMode("move")}>
             Mover
           </Button>
+          {t.origin === "barber" ? <ShareButton id={t.id} /> : null}
           <Button variant="texto" onClick={() => setMode("cancel")}>
             Cancelar
           </Button>
@@ -133,6 +142,44 @@ function TurnoItem({ t, day, onChanged }: { t: AgendaTurno; day: LocalDate; onCh
         <ChangeForm t={t} day={day} mode={mode} onClose={() => setMode("idle")} onChanged={onChanged} />
       )}
     </Plate>
+  );
+}
+
+/**
+ * Spec 005, RF-9: volver a mandar el mensaje del turno que cargó Colo. La ventana se abre al tocar y se completa
+ * cuando el servidor arma el mensaje (si se abriera después, el navegador la tomaría por una ventana emergente).
+ */
+function ShareButton({ id }: { id: string }) {
+  const [error, setError] = useState<string | null>(null);
+  const [fallback, setFallback] = useState<string | null>(null);
+  const [pending, run] = useTransition();
+  const open = () => {
+    const win = window.open("about:blank", "_blank");
+    if (win) win.opener = null;
+    setError(null);
+    run(async () => {
+      const r = await shareTurnoAction(id);
+      if (!r.ok) return (win?.close(), setError(r.error));
+      if (win) win.location.href = r.href;
+      else setFallback(r.href);
+    });
+  };
+  return (
+    <>
+      <Button variant="secundario" disabled={pending} onClick={open}>
+        <MessageCircle aria-hidden size={20} strokeWidth={2.5} /> {pending ? "Armando…" : "Enviar por WhatsApp"}
+      </Button>
+      {fallback ? (
+        <a href={fallback} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[52px] items-center font-bold underline decoration-2 underline-offset-4">
+          Abrir WhatsApp
+        </a>
+      ) : null}
+      {error ? (
+        <p role="alert" className="basis-full font-bold text-alerta">
+          {error}
+        </p>
+      ) : null}
+    </>
   );
 }
 

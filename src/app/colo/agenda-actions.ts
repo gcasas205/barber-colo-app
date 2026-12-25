@@ -6,6 +6,7 @@ import { getActor } from "@/server/auth/actor";
 import { parseLocalDate } from "@/shared/kernel";
 import { agendaData } from "./agenda-data";
 import type { AgendaData } from "./AgendaScreen";
+import { dayOf, toSlots, type SlotList } from "./slot-list";
 
 export type AgendaResult = { ok: true } | { ok: false; error: string };
 
@@ -50,10 +51,8 @@ export async function moveTurnoAction(id: unknown, start: unknown, reason: unkno
 }
 
 /** RF-25: horarios libres de un día para mover el turno. */
-export async function freeStartsAction(id: unknown, day: unknown): Promise<{ start: number; label: string }[]> {
-  if (typeof id !== "string" || typeof day !== "string") return [];
-  const date = parseLocalDate(day);
-  if (!date) return [];
-  const r = await barberFreeStarts(appointmentsDeps(), await getActor(), id, date, new Date());
-  return r.ok ? r.value.map((s) => ({ start: s.start.getTime(), label: s.label })) : [];
+export async function freeStartsAction(id: unknown, day: unknown): Promise<SlotList> {
+  const date = dayOf(day);
+  if (typeof id !== "string" || !date) return [];
+  return toSlots(await barberFreeStarts(appointmentsDeps(), await getActor(), id, date, new Date()));
 }

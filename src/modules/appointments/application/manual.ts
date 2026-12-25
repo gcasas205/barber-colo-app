@@ -1,12 +1,15 @@
 import type { Actor } from "@/modules/identity";
-import { err, ok, type Result } from "@/shared/kernel";
+import { err, ok, type LocalDate, type Result } from "@/shared/kernel";
 import { whatsappText } from "../domain/link";
 import { initialStatus } from "../domain/policy";
 import type { Appointment, AppointmentsDeps, AppointmentsTx, CustomerContact, LinkIssuer } from "./ports";
-import { endOf, isOffered } from "./slots";
+import { endOf, isOffered, slotStarts } from "./slots";
 
-/** Lo que Colo manda por WhatsApp (RF-8): a qué celular y con qué texto. Sin celular, no hay a quién mandarlo. */
-export type Share = { phone: string | null; text: string };
+/**
+ * Lo que Colo manda por WhatsApp (RF-8): a qué celular y con qué texto. Sin celular, no hay a quién mandarlo.
+ * `link`: el enlace del turno que lleva el texto; null si el cliente tiene cuenta (RF-10).
+ */
+export type Share = { phone: string | null; text: string; link: string | null };
 
 export type BarberBookError = "NOT_ALLOWED" | "CUSTOMER_NOT_FOUND" | "SERVICE_UNAVAILABLE" | "SLOT_TAKEN" | { hasUpcoming: Appointment };
 
@@ -21,7 +24,7 @@ function shareOf(contact: CustomerContact, a: { serviceName: string; start: Date
     priceCents: a.priceCents,
     link,
   });
-  return { phone: contact.phone, text };
+  return { phone: contact.phone, text, link };
 }
 
 /** RF-5: el enlace solo para un cliente sin cuenta; uno con cuenta ve el turno en la app (clarificación 3). */
@@ -98,5 +101,24 @@ export async function shareFor(
     if (!contact) return err("NOT_FOUND" as const);
     const nonce = contact.hasAccount ? null : await tx.linkNonce(a.id);
     return ok(shareOf(contact, a, nonce ? links.url(a.id, nonce) : null));
+  });
+}
+
+/**
+ * Spec 005, RF-1: los horarios libres de un día para cargar un servicio nuevo (como al mover un turno: sin
+ * anticipación mínima ni ventana). Solo Colo.
+ */
+export async function barberSlots(
+  deps: AppointmentsDeps,
+  actor: Actor,
+  serviceId: string,
+  date: LocalDate,
+  now: Date,
+): Promise<Result<{ start: Date; label: string }[], "NOT_ALLOWED" | "SERVICE_UNAVAILABLE">> {
+  if (actor.kind !== "barber") return err("NOT_ALLOWED");
+  return deps.transaction(async (tx) => {
+    const service = await tx.service(serviceId);
+    if (!service?.active) return err("SERVICE_UNAVAILABLE" as const);
+    return ok(await slotStarts(tx, { minutes: service.durationMinutes, exclude: null }, date, now, true));
   });
 }

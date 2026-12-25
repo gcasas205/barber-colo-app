@@ -34,8 +34,22 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
     `now` (opcional). Clientes mueve los turnos en la misma transacción (plan §4). `demo:purge` ahora deshace las
     vinculaciones con clientes de prueba (devuelve los turnos movidos) y las borra: si no, el borrado fallaba por
     la clave foránea. Los tests que borran todos los clientes borran antes `customer_links`.
-- [ ] **T7. [agente] Agenda: "Cargar turno" y "Enviar por WhatsApp".** RF-1 a RF-10
+- [x] **T7. [agente] Agenda: "Cargar turno" y "Enviar por WhatsApp".** RF-1 a RF-10
   - Hecho cuando: tests de componentes y capturas en 360 px.
+  - Nota (2026-12-25): botón "Cargar turno" en la agenda y hoja de 3 pasos (`CargarTurno.tsx`, `CargarSteps.tsx`,
+    `<dialog>` nativo); acciones en `cargar-actions.ts`; `barberSlots` para los horarios del servicio nuevo.
+    La tarjeta del turno muestra "Cargado por Colo" y "Enviar por WhatsApp" (`AgendaItem.origin`). Corrido en un
+    navegador real a 360 px con `tests/e2e/manuales.py` (parte T7; T9 suma enlace y vinculación) y revisadas las
+    capturas. **Decisiones mías, para revisar:**
+    - "Enviar por WhatsApp" en la agenda solo en los turnos **cargados por Colo**. En los que reservó el cliente
+      (un invitado, por ejemplo) el texto "Te anoté el turno…" no corresponde; esos siguen con el enlace al celular.
+    - A un cliente sin cuenta cuyo turno cargó Colo, la tarjeta lo rotula "Sin cuenta" (y no "Invitado", que es
+      quien reservó solo).
+    - RF-7: con un turno futuro la hoja muestra cuál es y "Ver ese turno" (lleva a su día, donde están Mover y
+      Cancelar); no repite esos controles dentro de la hoja.
+    - La dirección del enlace sale de `APP_URL` si está definida; si no, de la petición de Colo (autenticado).
+      Hay que definir `APP_URL` en Vercel junto con las dos claves del enlace (T10).
+    - Las claves del enlace se leen al armarlo: cargar el turno de un cliente con cuenta no las necesita.
 - [ ] **T8. [agente] Página `/t` del enlace.** RF-11 a RF-17, RNF-1, RNF-2
   - Hecho cuando: tests de componentes, cabeceras (`noindex`, `no-referrer`, CSP) y capturas.
 - [ ] **T9. [agente] Clientes: aviso, vincular y desvincular; e2e y validación.** RF-18 a RF-22b, criterios de finalización

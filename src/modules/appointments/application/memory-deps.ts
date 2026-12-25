@@ -116,7 +116,7 @@ export function memory() {
               const last = [...state.events].reverse().find((e) => e.appointmentId === a.id && e.actor === "customer" && e.kind !== "cancelled");
               const { name, nickname, phone, isGuest, holderName } = state.customers.get(a.customerId)!;
               const holderPhone = holderName ? [...state.customers.values()].find((c) => c.name === holderName)?.phone ?? null : null;
-              return { ...a, customer: { name, nickname, phone: phone ?? holderPhone, isGuest, holderName }, lastCustomerChangeAt: last?.at ?? null };
+              return { ...a, customer: { name, nickname, phone: phone ?? holderPhone, isGuest, holderName }, lastCustomerChangeAt: last?.at ?? null, origin: state.origin.get(a.id) ?? "customer" };
             }),
         agendaSeen: async (u) => new Map(state.seen.get(u) ?? []) as never,
         setAgendaSeen: async (u, day, when) => void state.seen.set(u, new Map(state.seen.get(u) ?? []).set(day, when)),

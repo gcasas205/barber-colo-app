@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { getActor } from "@/server/auth/actor";
+import { queries } from "@/server/composition";
 import { localDateOf, parseLocalDate } from "@/shared/kernel";
 import { DemoBanner } from "../_sesion/DemoBanner";
 import { NoAccess } from "../_sesion/NoAccess";
@@ -24,12 +25,17 @@ export default async function AgendaPage({ searchParams }: PageProps<"/colo">) {
   const today = localDateOf(now);
   const asked = (await searchParams).dia;
   const day = (typeof asked === "string" && parseLocalDate(asked)) || today;
-  const data = await agendaData(actor, day, now);
+  const [data, services] = await Promise.all([agendaData(actor, day, now), queries().listServices()]);
   if (!data) return <NoAccess actor={actor} />;
 
   return (
     <AppFrame area="colo" current="/colo" banner={actor.demo ? <DemoBanner /> : null}>
-      <AgendaScreen initial={data} today={today} renderedAt={now.getTime()} />
+      <AgendaScreen
+        initial={data}
+        today={today}
+        renderedAt={now.getTime()}
+        services={services.map((s) => ({ id: s.id, name: s.name, durationMinutes: s.durationMinutes, priceCents: s.priceCents }))}
+      />
       <ColoSignOut />
     </AppFrame>
   );

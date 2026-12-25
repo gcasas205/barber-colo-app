@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, formatDayLong, formatDayShort, type LocalDate } from "@/shared/kernel";
 import { BrandLoader } from "@/ui/brand/BrandLoader";
 import { AgendaDay, type AgendaBlock, type AgendaTurno } from "./AgendaDay";
+import { CargarTurno } from "./CargarTurno";
+import type { ServiceOption } from "./CargarSteps";
 import { loadAgendaDayAction, markAgendaSeenAction } from "./agenda-actions";
 
 export type AgendaData = {
@@ -25,7 +27,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * siguiente se precargan de fondo, así las flechas responden al instante. El día en pantalla se marca
  * como visto (RF-23); precargar no lo marca.
  */
-export function AgendaScreen({ initial, today, renderedAt }: { initial: AgendaData; today: LocalDate; renderedAt: number }) {
+export function AgendaScreen({ initial, today, renderedAt, services }: { initial: AgendaData; today: LocalDate; renderedAt: number; services: ServiceOption[] }) {
   const cache = useRef(new Map<LocalDate, AgendaData>([[initial.day, initial]]));
   const loading = useRef(new Map<LocalDate, Promise<AgendaData | null>>());
   const [data, setData] = useState(initial);
@@ -88,6 +90,12 @@ export function AgendaScreen({ initial, today, renderedAt }: { initial: AgendaDa
     if (d) setData(d);
   }
 
+  /** Spec 005, RF-5: se cargó un turno ese día; el día guardado ya no sirve (si es el de la pantalla, se vuelve a pedir). */
+  function loaded(date: LocalDate) {
+    cache.current.delete(date);
+    if (date === day) void refresh();
+  }
+
   const shown = pendingDay ?? day;
   return (
     <>
@@ -103,6 +111,7 @@ export function AgendaScreen({ initial, today, renderedAt }: { initial: AgendaDa
           <ChevronRight aria-hidden size={24} strokeWidth={2.5} />
         </button>
       </div>
+      <CargarTurno services={services} today={today} onLoaded={loaded} onGoTo={(d) => void go(d)} />
       {shown !== today ? (
         <button type="button" onClick={() => go(today)} className="min-h-[44px] self-center font-bold underline decoration-2 underline-offset-4">
           Volver a hoy
