@@ -118,6 +118,7 @@ const signer = (secret: string): ActionSigner => ({
 export function notificationsDeps(db: Database = database(), config: PushConfig = configFromEnv()): NotificationsDeps {
   return {
     transaction: (fn) => db.transaction().execute((tx) => fn(createNotificationsStore(tx))),
+    read: (fn) => fn(createNotificationsStore(db)),
     push: config.push,
     actions: config.secret ? signer(config.secret) : null,
     elapsedMs: () => performance.now(),

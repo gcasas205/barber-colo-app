@@ -44,6 +44,12 @@ async function setup() {
 }
 
 describe("bandeja", () => {
+  it("la cuenta de la campana (va en cada pantalla) se lee sin abrir una transacción", async () => {
+    const { m } = await setup();
+    const deps = { ...memoryDeps(m, null), transaction: () => Promise.reject(new Error("no debería abrir una transacción")) };
+    expect(await unreadCount(deps, lucas, NOW)).toBe(3);
+  });
+
   it("con límite trae solo los últimos (la ventana de la campana), sin pasar el tope de la bandeja", async () => {
     const { deps } = await setup();
     const r = await getInbox(deps, lucas, NOW, 2);
