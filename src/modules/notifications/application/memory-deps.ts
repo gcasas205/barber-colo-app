@@ -160,5 +160,5 @@ export function fixedDirectory(customers: Record<string, Exclude<Resolution, nul
 
 export function memoryDeps(m: ReturnType<typeof memoryNotifications>, push: PushSender | null, actions: ActionSigner | null = fakeSigner): NotificationsDeps {
   let clock = 0;
-  return { transaction: (fn) => fn(m.tx), push, actions, elapsedMs: () => clock++ };
+  return { transaction: (fn) => fn(m.tx), read: (fn) => fn(m.tx), push, actions, elapsedMs: () => clock++ };
 }

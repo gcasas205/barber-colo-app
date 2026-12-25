@@ -43,7 +43,8 @@ export async function getInbox(deps: NotificationsDeps, actor: Actor, now: Date,
 export async function unreadCount(deps: NotificationsDeps, actor: Actor, now: Date): Promise<number> {
   const who = mailboxOf(actor);
   if (!who) return 0;
-  return deps.transaction((tx) => tx.unreadCount(who.mailbox, since(now)));
+  // Una sola consulta y va en cada pantalla (la campana): sin transacción.
+  return deps.read((tx) => tx.unreadCount(who.mailbox, since(now)));
 }
 
 /** RF-15, DA-7: al abrir la bandeja, marca leídos los que se ven (solo los propios). */

@@ -136,6 +136,8 @@ export interface ActionSigner {
 
 export type NotificationsDeps = {
   transaction<T>(fn: (tx: NotificationsTx) => Promise<T>): Promise<T>;
+  /** Una sola lectura, sin transacción (dos idas y vueltas menos a la base). Para lo que va en cada pantalla (la campana). */
+  read<T>(fn: (tx: NotificationsTx) => Promise<T>): Promise<T>;
   /** null: sin claves de push (caso 18): la bandeja anda, el push no. */
   push: PushSender | null;
   /** null: sin ACTION_TOKEN_SECRET (va junto con las claves de push). */
