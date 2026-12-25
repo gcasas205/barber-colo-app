@@ -1,6 +1,6 @@
 # Plan — Spec 011: Ingreso con Google
 
-Estado: borrador (2026-12-25, pendiente de aprobación de Gonzalo) · Spec: [`spec.md`](spec.md) (aprobada el 2026-12-25)
+Estado: aprobado (2026-12-25), incluida DT-6 (la spec ya la recoge como cambio 01) · Spec: [`spec.md`](spec.md) (aprobada el 2026-12-25)
 
 Decisión de Gonzalo (2026-12-25): Colo prueba la app con **cuentas de Google reales**, él y sus allegados (no
 cuentas inventadas). Eso fija el modo de la pantalla de Google (DT-7) y no cambia el código.
@@ -115,7 +115,7 @@ El ingreso con las cuentas de prueba no se toca, así que la demo actual sigue i
 - **DT-5. El cliente de una cuenta nueva se crea en la vuelta**, no en `getActor`: así `getActor` sigue siendo
   solo de lectura y rápido (las pantallas no hacen escrituras). Idempotente por el índice único del titular.
 - **DT-6. Cuenta sin nombre en Google (caso límite 2 de la spec).** La tabla exige un nombre de 2 a 80 letras, así
-  que el campo no puede quedar literalmente vacío. **Propuesta (cambia la spec, a aprobar):** se guarda como
+  que el campo no puede quedar literalmente vacío. **Aprobada el 2026-12-25 (cambio 01 de la spec):** se guarda como
   nombre la parte del email antes de la `@` y el perfil lo muestra **precargado y editable** (RF-10 pide
   "vacío y obligatorio"; lo que se conserva es que el cliente lo ve y lo confirma). *Alternativa:* mostrar el
   campo vacío mientras el perfil esté incompleto y el nombre sea ese; exige comparar en la pantalla y es más

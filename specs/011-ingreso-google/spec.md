@@ -1,6 +1,6 @@
 # Spec 011 — Ingreso con Google
 
-Estado: borrador (2026-12-25, pendiente de aprobación de Gonzalo)
+Estado: aprobada (2026-12-25), con el cambio 01 (nombre de una cuenta sin nombre en Google: ver RF-10)
 
 Origen: spec 002 (RF-2, RF-3, RF-6, RF-7 a RF-7c, RF-15, RF-16: marcados *(Google)* y pasados a "la spec de
 publicación" por el cambio 01), `specs/002-login-perfil/clarificacion.md` (puntos 8, 10, 13 y 14), el pedido de
@@ -68,8 +68,10 @@ elegida). Esta spec no puede depender de cuál sea.
 
 **Cuentas de clientes**
 - RF-10. CUANDO una cuenta de Google nueva entra, EL SISTEMA le pre-carga el nombre que Google informa (editable)
-  y le pide el teléfono; si Google no informa nombre, el campo queda vacío y es obligatorio (spec 002, RF-9, caso
-  límite 2). Guarda solo nombre y email (constitución, principio 8).
+  y le pide el teléfono. Si Google no informa nombre, el campo aparece **precargado con la parte del email antes
+  de la @**, editable, y la persona lo confirma al guardar el perfil (spec 002, RF-9, caso límite 2; *cambio 01,
+  2026-12-25: la base exige un nombre de 2 letras como mínimo, así que no puede quedar vacío*). Guarda solo nombre y
+  email (constitución, principio 8).
 - RF-11. CUANDO un invitado elige "Crear cuenta con Google" desde su perfil, EL SISTEMA le ofrece el mismo
   ingreso con Google. Si el teléfono que cargue coincide con el del invitado, rige la unión de la spec 002 (RF-12).
 - RF-12. SI alguien intenta entrar como invitado con el teléfono de una cuenta con Google, ENTONCES EL SISTEMA le
@@ -115,6 +117,7 @@ elegida). Esta spec no puede depender de cuál sea.
 9. La persona abre el ingreso desde la dirección de Vercel, pero ya existe la dirección propia → entra y vuelve
    a la misma dirección desde la que empezó.
 10. Un navegador sin cookies → se muestra RF-4 y no queda sesión a medias.
+11. Una cuenta de Google sin nombre (ej. `juan.perez@gmail.com`) → el nombre aparece como `juan.perez`, editable (RF-10).
 
 ## Fuera de alcance
 
