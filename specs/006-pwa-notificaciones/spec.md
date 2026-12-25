@@ -86,7 +86,7 @@ Orden de implementación: 005 → **006** → 007 → 008.
 
 **Bandeja (RF-34, RNF-10)**
 - RF-13. EL SISTEMA guarda en la bandeja del destinatario todo aviso que se crea, haya o no suscripción, y aunque el push falle.
-- RF-14. EL SISTEMA muestra en el marco de la app (cliente y Colo) un ícono de avisos con la cantidad de no leídos, y una pantalla "Avisos" con los de los últimos 90 días, del más nuevo al más viejo: título, texto, hace cuánto y un enlace a la pantalla del aviso.
+- RF-14. EL SISTEMA muestra en el marco de la app (cliente y Colo) un ícono de avisos con la cantidad de no leídos, y una pantalla "Avisos" con los de los últimos 90 días, del más nuevo al más viejo: título, texto, hace cuánto y un enlace a la pantalla del aviso. **Decisión de Gonzalo (2026-12-25):** tocar el ícono no cambia de pantalla: abre una ventana flotante con los últimos 8 avisos (cada uno lleva a su pantalla) y un enlace "Ver todos los avisos" a la bandeja completa; al abrirla quedan leídos los que muestra (RF-15). Se cierra con la X, con Esc o tocando afuera.
 - RF-15. CUANDO la persona abre la pantalla "Avisos", EL SISTEMA marca como leídos los que se ven.
 - RF-16. CUANDO llega un push con la app abierta, EL SISTEMA actualiza la cantidad de no leídos sin recargar la pantalla.
 - RF-17. EL SISTEMA muestra en la bandeja si un aviso no se pudo enviar al celular ("No llegó al celular") o si venció ("Vencido", sin acciones).

@@ -1,9 +1,13 @@
 "use server";
 
 import { z } from "zod";
-import { markInboxRead, sendTest, subscribe, unreadCount, unsubscribe } from "@/modules/notifications";
+import { getInbox, markInboxRead, sendTest, subscribe, unreadCount, unsubscribe } from "@/modules/notifications";
 import { getActor } from "@/server/auth/actor";
 import { deliverSoon, notificationsDeps } from "@/server/notifications";
+import { type AvisoView, toAvisoView } from "./aviso-view";
+
+/** Cuántos avisos muestra la ventana de la campana; el resto está en la bandeja (Avisos). */
+const POPOVER_ITEMS = 8;
 
 const Subscription = z.object({
   endpoint: z.string().max(1000),
@@ -40,4 +44,18 @@ export async function unreadCountAction(): Promise<number> {
 export async function markReadAction(ids: string[]): Promise<void> {
   if (!Array.isArray(ids)) return;
   await markInboxRead(notificationsDeps(), await getActor(), ids.slice(0, 100).map(String), new Date());
+}
+
+/**
+ * RF-14: lo que muestra la ventana de la campana: los últimos avisos de la bandeja (null si no se pudo leer).
+ * `now` es la hora del servidor, para que "hace 5 min" no dependa del reloj del celular.
+ */
+export async function recentAvisosAction(): Promise<{ items: AvisoView[]; now: number } | null> {
+  const now = new Date();
+  try {
+    const inbox = await getInbox(notificationsDeps(), await getActor(), now);
+    return inbox.ok ? { items: inbox.value.slice(0, POPOVER_ITEMS).map(toAvisoView), now: now.getTime() } : null;
+  } catch {
+    return null;
+  }
 }

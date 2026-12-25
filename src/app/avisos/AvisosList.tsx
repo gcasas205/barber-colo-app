@@ -6,18 +6,8 @@ import { useEffect } from "react";
 import { formatDayShort, formatMinute, localDateOf, minuteOfDayOf } from "@/shared/kernel";
 import { Plate } from "@/ui/Plate";
 import { markReadAction } from "./actions";
+import type { AvisoView } from "./aviso-view";
 import { NOTICES_CHANGED } from "./push-client";
-
-export type AvisoView = {
-  id: string;
-  title: string;
-  body: string;
-  url: string;
-  createdAt: number;
-  unread: boolean;
-  /** RF-17. */
-  state: "undelivered" | "expired" | null;
-};
 
 const MIN = 60_000;
 
@@ -29,6 +19,30 @@ export function timeAgo(createdAt: number, now: number): string {
   if (ago < 24 * 60 * MIN) return `hace ${Math.floor(ago / (60 * MIN))} h`;
   const d = new Date(createdAt);
   return `${formatDayShort(localDateOf(d))} · ${formatMinute(minuteOfDayOf(d))}`;
+}
+
+/** "Sin leer", "No llegó al celular" (RF-17) o "Vencido": las marcas de un aviso, en palabras y con ícono. */
+export function AvisoMarks({ aviso }: { aviso: AvisoView }) {
+  if (!aviso.unread && aviso.state === null) return null;
+  return (
+    <p className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] font-bold">
+      {aviso.unread ? (
+        <span className="inline-flex items-center gap-1">
+          <CircleDot aria-hidden size={14} strokeWidth={2.5} /> Sin leer
+        </span>
+      ) : null}
+      {aviso.state === "undelivered" ? (
+        <span className="inline-flex items-center gap-1 text-alerta">
+          <BellOff aria-hidden size={14} strokeWidth={2.5} /> No llegó al celular
+        </span>
+      ) : null}
+      {aviso.state === "expired" ? (
+        <span className="inline-flex items-center gap-1 text-tinta-suave">
+          <Clock3 aria-hidden size={14} strokeWidth={2.5} /> Vencido
+        </span>
+      ) : null}
+    </p>
+  );
 }
 
 /** RF-14, RF-15, RF-17: la bandeja. Al mostrarse marca como leídos los que se ven y avisa a la campana. */
@@ -63,23 +77,7 @@ export function AvisosList({ items, now }: { items: AvisoView[]; now: number }) 
                 <span className="text-[14px] text-tinta-suave">{timeAgo(i.createdAt, now)}</span>
               </p>
               <p>{i.body}</p>
-              <p className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] font-bold">
-                {i.unread ? (
-                  <span className="inline-flex items-center gap-1">
-                    <CircleDot aria-hidden size={14} strokeWidth={2.5} /> Sin leer
-                  </span>
-                ) : null}
-                {i.state === "undelivered" ? (
-                  <span className="inline-flex items-center gap-1 text-alerta">
-                    <BellOff aria-hidden size={14} strokeWidth={2.5} /> No llegó al celular
-                  </span>
-                ) : null}
-                {i.state === "expired" ? (
-                  <span className="inline-flex items-center gap-1 text-tinta-suave">
-                    <Clock3 aria-hidden size={14} strokeWidth={2.5} /> Vencido
-                  </span>
-                ) : null}
-              </p>
+              <AvisoMarks aviso={i} />
             </Plate>
           </Link>
         </li>
