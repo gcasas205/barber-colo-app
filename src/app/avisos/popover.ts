@@ -7,3 +7,9 @@ export function popoverPosition(button: { bottom: number; right: number }, viewp
   const left = Math.min(Math.max(button.right - width, MARGIN), viewport.width - width - MARGIN);
   return { top: button.bottom + 8, left, width };
 }
+
+/** Lo que mide la barra inferior del marco en el celular (64 px) más un margen, para que no tape el final de la ventana. */
+const BOTTOM_BAR = 88;
+
+/** Alto máximo de la ventana: 70 % de la pantalla, 34 rem, y nunca más de lo que hay entre el botón y la barra inferior. */
+export const popoverMaxHeight = (top: number): string => `min(70dvh, 34rem, calc(100dvh - ${top + BOTTOM_BAR}px))`;

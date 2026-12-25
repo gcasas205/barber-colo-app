@@ -76,20 +76,22 @@ describe("ventana de la campana", () => {
     expect(html).not.toContain("Sin leer");
   });
 
-  it("sin avisos: lo dice y no ofrece 'Ver todos'", () => {
+  it("sin avisos: lo dice, y 'Ver todos los avisos' sigue estando (es el camino a la bandeja)", () => {
     const html = panel({ items: [] });
     expect(html).toContain("No tenés avisos.");
-    expect(html).not.toContain("Ver todos");
+    expect(html).toContain("Ver todos los avisos");
   });
 
-  it("buscando y con error (con 'Probar de nuevo'), sin lista", () => {
+  it("buscando y con error (con 'Reintentar'), sin lista, y siempre con el camino a la bandeja", () => {
     const loading = panel({ state: "loading", items: [] });
     expect(loading).toContain("Buscando avisos…");
     expect(loading).toContain('role="status"');
+    expect(loading).toContain("Ver todos los avisos");
     const failed = panel({ state: "failed", items: [] });
     expect(failed).toContain('role="alert"');
     expect(failed).toContain("No pudimos traer los avisos.");
-    expect(failed).toContain("Probar de nuevo");
+    expect(failed).toContain("Reintentar");
+    expect(failed).toContain("Ver todos los avisos");
     expect(failed).not.toContain("<ul");
   });
 

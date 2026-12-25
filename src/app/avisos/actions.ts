@@ -53,8 +53,8 @@ export async function markReadAction(ids: string[]): Promise<void> {
 export async function recentAvisosAction(): Promise<{ items: AvisoView[]; now: number } | null> {
   const now = new Date();
   try {
-    const inbox = await getInbox(notificationsDeps(), await getActor(), now);
-    return inbox.ok ? { items: inbox.value.slice(0, POPOVER_ITEMS).map(toAvisoView), now: now.getTime() } : null;
+    const inbox = await getInbox(notificationsDeps(), await getActor(), now, POPOVER_ITEMS);
+    return inbox.ok ? { items: inbox.value.map(toAvisoView), now: now.getTime() } : null;
   } catch {
     return null;
   }

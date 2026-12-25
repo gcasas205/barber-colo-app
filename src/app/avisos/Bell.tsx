@@ -7,7 +7,7 @@ import { Button } from "@/ui/Button";
 import { recentAvisosAction, markReadAction, unreadCountAction } from "./actions";
 import type { AvisoView } from "./aviso-view";
 import { AvisoMarks, timeAgo } from "./AvisosList";
-import { popoverPosition } from "./popover";
+import { popoverMaxHeight, popoverPosition } from "./popover";
 import { NOTICES_CHANGED } from "./push-client";
 
 /** Una cantidad recién leída del servidor no se vuelve a pedir al mostrarse. */
@@ -39,7 +39,7 @@ export function BellView({
       aria-expanded={open}
       aria-controls={open ? controls : undefined}
       onClick={onToggle}
-      className="relative grid min-h-[52px] min-w-[52px] shrink-0 place-items-center rounded-[var(--radius-control)] hover:bg-[rgb(243_245_244/0.12)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste active:scale-[0.97]"
+      className="relative grid min-h-[52px] min-w-[52px] shrink-0 place-items-center rounded-[var(--radius-control)] hover:bg-[rgb(243_245_244/0.12)] aria-expanded:bg-[rgb(243_245_244/0.18)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sobre-esmalte active:scale-[0.97]"
     >
       <BellIcon aria-hidden size={24} strokeWidth={2.5} />
       {count > 0 ? (
@@ -97,7 +97,7 @@ export function AvisosPanel({
             No pudimos traer los avisos.
           </p>
           <Button variant="secundario" onClick={onRetry}>
-            Probar de nuevo
+            Reintentar
           </Button>
         </div>
       ) : state === "loading" ? (
@@ -112,39 +112,37 @@ export function AvisosPanel({
           <p className="text-tinta-suave">Acá vas a ver los cambios de tus turnos.</p>
         </div>
       ) : (
-        <>
-          <ul aria-label="Avisos" className="flex flex-col">
-            {items.map((i) => (
-              <li key={i.id} className="border-t-2 border-linea">
-                <Link
-                  href={i.url}
-                  prefetch={false}
-                  onClick={onClose}
-                  className={
-                    "flex flex-col gap-1 px-4 py-3 hover:bg-esmalte-100 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-poste" +
-                    (i.unread ? " shadow-[inset_4px_0_0_var(--esmalte-800)]" : "")
-                  }
-                >
-                  <span className="flex flex-wrap items-center justify-between gap-x-3">
-                    <span className="text-[17px] font-bold">{i.title}</span>
-                    <span className="text-[14px] text-tinta-suave">{timeAgo(i.createdAt, now)}</span>
-                  </span>
-                  <span>{i.body}</span>
-                  <AvisoMarks aviso={i} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <Link
-            href="/avisos"
-            prefetch={false}
-            onClick={onClose}
-            className="flex min-h-[52px] items-center justify-center border-t-2 border-linea px-4 font-bold underline decoration-2 underline-offset-4 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-poste"
-          >
-            Ver todos los avisos
-          </Link>
-        </>
+        <ul className="flex flex-col">
+          {items.map((i) => (
+            <li key={i.id} className="border-t-2 border-linea">
+              <Link
+                href={i.url}
+                prefetch={false}
+                onClick={onClose}
+                className={
+                  "flex flex-col gap-1 px-4 py-3 hover:bg-esmalte-100 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-poste" +
+                  (i.unread ? " shadow-[inset_4px_0_0_var(--esmalte-800)]" : "")
+                }
+              >
+                <span className="flex flex-wrap items-center justify-between gap-x-3">
+                  <span className="text-[17px] font-bold">{i.title}</span>
+                  <span className="text-[14px] text-tinta-suave">{timeAgo(i.createdAt, now)}</span>
+                </span>
+                <span>{i.body}</span>
+                <AvisoMarks aviso={i} />
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
+      <Link
+        href="/avisos"
+        prefetch={false}
+        onClick={onClose}
+        className="flex min-h-[52px] items-center justify-center border-t-2 border-linea px-4 font-bold underline decoration-2 underline-offset-4 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-poste"
+      >
+        Ver todos los avisos
+      </Link>
     </div>
   );
 }
@@ -170,8 +168,13 @@ export function AvisosPopover({
       role="dialog"
       aria-modal="false"
       aria-labelledby={labelledBy}
-      style={{ top: place.top, left: place.left, width: place.width }}
-      className="avisos-abre fixed z-50 max-h-[min(70dvh,34rem)] overflow-y-auto overscroll-contain rounded-[var(--radius-chapa)] bg-chapa text-tinta shadow-[inset_0_0_0_1px_var(--linea),0_18px_32px_-14px_rgb(14_23_41/0.5)]"
+      style={{
+        top: place.top,
+        left: place.left,
+        width: place.width,
+        maxHeight: popoverMaxHeight(place.top),
+      }}
+      className="avisos-abre fixed z-50 overflow-y-auto overscroll-contain rounded-[var(--radius-chapa)] bg-chapa text-tinta shadow-[inset_0_0_0_1px_var(--linea),0_18px_32px_-14px_rgb(14_23_41/0.5)]"
     >
       {children}
     </div>
@@ -191,8 +194,16 @@ export function Bell({ initial, renderedAt }: { initial: number; renderedAt: num
   if (state.initial !== initial) setState({ initial, count: initial });
 
   const [open, setOpen] = useState(false);
-  const [panel, setPanel] = useState<{ state: PanelState; items: AvisoView[]; now: number }>({ state: "loading", items: [], now: 0 });
-  const [place, setPlace] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [panel, setPanel] = useState<{
+    state: PanelState;
+    items: AvisoView[];
+    now: number;
+  }>({ state: "loading", items: [], now: 0 });
+  const [place, setPlace] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -215,7 +226,11 @@ export function Bell({ initial, renderedAt }: { initial: number; renderedAt: num
     recentAvisosAction().then(
       (r) => {
         if (mine !== latest.current) return;
-        if (!r) return setPanel((p) => ({ ...p, state: p.state === "ready" ? "ready" : "failed" }));
+        if (!r)
+          return setPanel((p) => ({
+            ...p,
+            state: p.state === "ready" ? "ready" : "failed",
+          }));
         setPanel({ state: "ready", items: r.items, now: r.now });
         const unread = r.items.filter((i) => i.unread).map((i) => i.id);
         if (unread.length > 0) {
@@ -224,7 +239,12 @@ export function Bell({ initial, renderedAt }: { initial: number; renderedAt: num
             .catch(() => undefined);
         }
       },
-      () => mine === latest.current && setPanel((p) => ({ ...p, state: p.state === "ready" ? "ready" : "failed" })),
+      () =>
+        mine === latest.current &&
+        setPanel((p) => ({
+          ...p,
+          state: p.state === "ready" ? "ready" : "failed",
+        })),
     );
   }, []);
 
@@ -251,19 +271,30 @@ export function Bell({ initial, renderedAt }: { initial: number; renderedAt: num
     };
   }, [renderedAt, refreshCount, load]);
 
-  const close = useCallback(() => {
+  // Al cerrar, una respuesta que todavía viene en camino ya no vale: no puede marcar leído lo que nunca se vio (RF-15).
+  const dismiss = useCallback(() => {
+    latest.current++;
     setOpen(false);
-    if (popover.current?.contains(document.activeElement)) button.current?.focus();
   }, []);
+  const close = useCallback(() => {
+    dismiss();
+    if (popover.current?.contains(document.activeElement)) button.current?.focus();
+  }, [dismiss]);
 
   useEffect(() => {
     if (!open) return;
-    const position = () => button.current && setPlace(popoverPosition(button.current.getBoundingClientRect(), { width: window.innerWidth }));
+    const position = () =>
+      button.current &&
+      setPlace(
+        popoverPosition(button.current.getBoundingClientRect(), {
+          width: window.innerWidth,
+        }),
+      );
     position();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     const onPointer = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!popover.current?.contains(t) && !button.current?.contains(t)) setOpen(false);
+      if (!popover.current?.contains(t) && !button.current?.contains(t)) dismiss();
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointer);
@@ -273,11 +304,14 @@ export function Bell({ initial, renderedAt }: { initial: number; renderedAt: num
       document.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("resize", position);
     };
-  }, [open, close]);
+  }, [open, close, dismiss]);
 
   function toggle() {
     if (open) return close();
-    setPanel((p) => ({ ...p, state: p.state === "ready" ? "ready" : "loading" }));
+    setPanel((p) => ({
+      ...p,
+      state: p.state === "ready" ? "ready" : "loading",
+    }));
     load();
     setOpen(true);
   }

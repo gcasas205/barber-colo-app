@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { popoverPosition } from "./popover";
+import { popoverMaxHeight, popoverPosition } from "./popover";
 
 describe("dónde se abre la ventana de la campana", () => {
   const view = (width: number) => ({ width });
@@ -19,5 +19,11 @@ describe("dónde se abre la ventana de la campana", () => {
 
   it("nunca se sale de la pantalla por la izquierda", () => {
     expect(popoverPosition({ bottom: 64, right: 200 }, view(800))).toEqual({ top: 72, left: 16, width: 384 });
+  });
+});
+
+describe("alto de la ventana de la campana", () => {
+  it("no pasa de 70 % de la pantalla ni de 34 rem, y deja lugar a la barra inferior", () => {
+    expect(popoverMaxHeight(72)).toBe("min(70dvh, 34rem, calc(100dvh - 160px))");
   });
 });
