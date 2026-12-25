@@ -22,7 +22,7 @@ with sync_playwright() as p:
     pg.click("button:has-text('Cliente de prueba 1')")
     ok(pg.input_value("input[name=email]:visible") == "cliente1@example.com" and pg.input_value("input[name=password]:visible") != "", "RF-22: la cuenta de prueba completa el formulario")
     pg.click("button[type=submit]:has-text('Ingresar')"); pg.wait_for_url("**/turnos")
-    ok(pg.locator("text=Modo de prueba").count() > 0, "RF-22b: franja 'Modo de prueba'")
+    ok(pg.locator("text=Modo de prueba >> visible=true").count() == 0, "RF-22b apagado (decisión del 2026-12-25): no hay franja 'Modo de prueba'")
     ok(pg.locator("nav[aria-label=Secciones]:visible >> text=Mi perfil").count() == 1, "con sesión, las secciones llevan a 'Mi perfil' (004c)")
     # Perfil (RF-9 a RF-14): opcional desde la spec 004; los errores siguen junto a cada campo.
     pg.goto(B + "/perfil", wait_until="networkidle")
@@ -70,7 +70,7 @@ with sync_playwright() as p:
     pg.click("nav[aria-label=Secciones]:visible a:has-text('Clientes')"); pg.wait_for_selector("main:visible h1:has-text('Clientes')")
     text = pg.inner_text("main:visible")
     ok("Martín" in text and "Cuenta" in text, "RF-19: Colo ve la lista de clientes")
-    ok(pg.locator("text=Modo de prueba").count() > 0, "RF-22b: franja de prueba también en el panel")
+    ok(pg.locator("text=Modo de prueba >> visible=true").count() == 0, "RF-22b apagado: tampoco en el panel")
     pg.click("button[aria-label*='sobrenombre'][aria-label*='Martín']")
     pg.fill("input[name=nickname]:visible", "el cordobés"); pg.click("button:has-text('Guardar')")
     pg.wait_for_selector("h3:has-text('el cordobés')")

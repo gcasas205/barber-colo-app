@@ -54,3 +54,11 @@ Dos reglas que surgieron al resolver 4 y 5, propuestas en la revisión y aprobad
     más de un turno futuro por persona. Ahora los muestra todos; reservar otro sigue bloqueado mientras tenga alguno.
 13. **Desvincular tras una vinculación automática** (RF-18). La cuenta tiene el celular del cliente por definición, así que
     la base (celular único) no deja volver a separarlos hasta que la cuenta cambie su celular. Se le explica a Colo.
+
+## Cambios después de la validación (2026-12-25)
+
+14. **"Crear mi cuenta" oculto** en la página del enlace hasta que esté Google (decisión de Gonzalo). RF-17 queda en pausa;
+    el componente sigue y se vuelve a mostrar poniendo `SHOW_ACCOUNT_INVITE = true`.
+15. **Franja "Modo de prueba" oculta** en todas las pantallas con sesión (decisión de Gonzalo). Deja sin efecto, por ahora,
+    el RF-22b de la 002; se vuelve a mostrar con `SHOW_DEMO_BANNER = true` en `DemoBanner.tsx`. El texto de ayuda de los
+    botones de prueba del formulario de ingreso se mantiene.

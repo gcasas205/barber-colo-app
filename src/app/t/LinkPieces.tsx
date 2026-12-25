@@ -84,6 +84,12 @@ export function CancelledByYou({ turno, late, whatsapp }: { turno: LinkTurno; la
   );
 }
 
+/**
+ * Decisión de Gonzalo (2026-12-25): la invitación a crear cuenta se oculta hasta que esté el ingreso con Google (hoy
+ * "Crear mi cuenta" llevaría al ingreso de las cuentas de prueba). Para mostrarla, poner esto en `true`.
+ */
+export const SHOW_ACCOUNT_INVITE = false;
+
 /** RF-17: siempre, abajo y discreta; nunca obliga. */
 export function AccountInvite() {
   return (

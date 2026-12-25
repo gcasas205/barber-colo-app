@@ -229,7 +229,8 @@ with sync_playwright() as p:
     nombre_pila = NOMBRE.split()[0]
     ok(f"Hola, {nombre_pila}" in texto and "Corte" in texto and "Reservado" in texto and "$ 18.000" in texto, "RF-11: muestra el nombre de pila, el servicio, el precio y el estado")
     ok(CELULAR.replace(" ", "")[-4:] not in texto.replace(" ", "").replace("-", ""), "RNF-2: no muestra el celular")
-    ok("Cambiar horario" in texto and "Cancelar turno" in texto and "Creá tu cuenta" in texto, "RF-12 y RF-17: ofrece cambiar, cancelar y crear la cuenta")
+    ok("Cambiar horario" in texto and "Cancelar turno" in texto, "RF-12: ofrece cambiar y cancelar")
+    ok("Creá tu cuenta" not in texto and "Crear mi cuenta" not in texto, "RF-17 en pausa: la invitación a crear cuenta está oculta hasta que esté Google")
     ok(no_overflow(cp), "RNF: la página no se desborda a 360 px")
     cp.screenshot(path=f"{SHOTS}/enlace-1-turno.png", full_page=True)
 

@@ -6,7 +6,7 @@ import { BrandLoader } from "@/ui/brand/BrandLoader";
 import { cancelLinkAction, openLinkAction, rescheduleLinkAction, scheduleLinkAction } from "./actions";
 import { ChangeTime } from "./ChangeTime";
 import type { LinkTurno } from "./link-turno";
-import { AccountInvite, CancelledByColo, CancelledByYou, InvalidLink, LoadFailed } from "./LinkPieces";
+import { AccountInvite, CancelledByColo, CancelledByYou, InvalidLink, LoadFailed, SHOW_ACCOUNT_INVITE } from "./LinkPieces";
 import { TurnoCard } from "./TurnoCard";
 
 type View =
@@ -99,7 +99,7 @@ export function LinkClient({ whatsapp }: { whatsapp: string }) {
   return (
     <>
       {body}
-      {view.kind === "loading" ? null : <AccountInvite />}
+      {view.kind === "loading" || !SHOW_ACCOUNT_INVITE ? null : <AccountInvite />}
     </>
   );
 }

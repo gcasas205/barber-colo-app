@@ -4,7 +4,7 @@ Fecha: 2026-12-25. Recorrido RF por RF contra los tests y el e2e local. Falta T1
 se verificó todavía en el entorno real.
 
 **Evidencia usada**
-- `npm run check`: 671 tests unitarios y de componentes, más las corridas en UTC y Tokio, y el build.
+- `npm run check`: 673 tests unitarios y de componentes, más las corridas en UTC y Tokio, y el build.
 - Integración contra la base local (como `app_server`): 91 tests, dos corridas seguidas.
 - e2e local en un navegador real a 360 px: `tests/e2e/manuales.py` (63 comprobaciones). Sin regresiones en `login.py` (16),
   `turnos.py` (24), `a_cargo.py` (19), `ajustes.py` (26), `pestanas.py` (18) y `csp.py` (4).
@@ -29,7 +29,7 @@ se verificó todavía en el entorno real.
 | RF-14 | `link.test.ts` (casos 3, 5 y 15: inventado, de nadie, cancelado, terminado, vinculado: la misma respuesta); e2e (enlace inventado y `/t` sin nada, sin datos) | ✅ |
 | RF-15 | `link.test.ts` (caso 6: 20 fallos en 10 min bloquean aunque el enlace sea bueno; pasada la ventana, sirve); integración (`link_attempts` con hash de la IP); en el e2e se vio el bloqueo real | ✅ |
 | RF-16 | `link.test.ts` e integración (Colo movió: dos horas y motivo; Colo canceló: motivo, sin poder cambiarlo); e2e | ✅ (con el cambio del 2026-12-02) |
-| RF-17 | `LinkPage.test.tsx`; e2e (siempre visible, también en "no válido"; no compite con el botón rojo) | ✅ |
+| RF-17 | **En pausa** por decisión del 2026-12-25: la invitación está oculta hasta que esté Google. El componente se sigue probando (`LinkPage.test.tsx`) y el e2e comprueba que no se muestra | ⏸ oculto a propósito |
 | RF-18 | `linking.test.ts` y integración (caso 7: se vincula sola con sus turnos, con aviso); e2e (la cuenta cambia su celular, Colo ve el aviso, el enlace deja de servir, el aviso se cierra al verlo) | ✅ |
 | RF-19 | `linking.test.ts`, `Vinculos.test.tsx`; e2e (busca titulares y personas a cargo, explica qué va a pasar, vincula) | ✅ |
 | RF-20 | `linking.test.ts` e integración (se mueven todos los turnos, quedan guardados cuáles); e2e (el turno se ve en la app de la cuenta) | ✅ |
@@ -114,5 +114,4 @@ Ojo con el precio: sale "$ 18.000" (con espacio), como en el resto de la app; el
 
 ## Veredicto
 
-La spec se cumple **en local**. Quedan pendientes de tu lado: aprobar el texto del WhatsApp, decidir si "Crear mi cuenta"
-se oculta hasta que esté Google (hoy lleva al ingreso), y T10.
+La spec se cumple **en local**. Quedan pendientes de tu lado: aprobar el texto del WhatsApp, y T10. ("Crear mi cuenta" y la franja "Modo de prueba" quedaron ocultos por decisión tuya, ver clarificación 14 y 15.)

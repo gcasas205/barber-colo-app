@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ScheduleSnapshot, WeeklyRange } from "@/modules/schedule";
 import { ChangeTime } from "./ChangeTime";
 import type { LinkTurno } from "./link-turno";
-import { AccountInvite, CancelledByColo, CancelledByYou, InvalidLink, LoadFailed } from "./LinkPieces";
+import { AccountInvite, CancelledByColo, CancelledByYou, InvalidLink, LoadFailed, SHOW_ACCOUNT_INVITE } from "./LinkPieces";
 import { TurnoCard } from "./TurnoCard";
 
 vi.mock("./actions", () => ({ openLinkAction: vi.fn(), cancelLinkAction: vi.fn(), rescheduleLinkAction: vi.fn(), scheduleLinkAction: vi.fn() }));
@@ -98,7 +98,11 @@ describe("las demás pantallas del enlace", () => {
     expect(html).toContain("Probar de nuevo");
   });
 
-  it("RF-17: la invitación a crear cuenta explica el beneficio y no obliga", () => {
+  it("RF-17 en pausa (decisión del 2026-12-25): la invitación está apagada hasta que esté Google", () => {
+    expect(SHOW_ACCOUNT_INVITE).toBe(false);
+  });
+
+  it("RF-17: la invitación a crear cuenta explica el beneficio y no obliga (cuando se vuelva a mostrar)", () => {
     const html = renderToStaticMarkup(<AccountInvite />);
     expect(html).toContain("Creá tu cuenta");
     expect(html).toContain("este turno pasa a tu cuenta");
