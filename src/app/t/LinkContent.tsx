@@ -14,6 +14,7 @@ import { BookingView } from "../_reservar/BookingView";
 import { ConfirmBox, StatusChip } from "../_reservar/ConfirmBox";
 import { ContactLink } from "../_reservar/ContactLink";
 import { rescheduleInput } from "../_reservar/reschedule-input";
+import { SHOW_ACCOUNT_INVITE } from "../_sesion/flags";
 import { cap, hour, turnosError, when } from "../_reservar/turno-text";
 import { FormAlert } from "../_sesion/FormBits";
 import type { LinkResult } from "./actions";
@@ -107,8 +108,9 @@ function Message({ title, whatsapp, children }: { title: string; whatsapp: strin
   );
 }
 
-/** RF-17: siempre, abajo y discreta. */
+/** RF-17: abajo y discreta. Hoy oculta (`SHOW_ACCOUNT_INVITE`, decisión del 2026-12-25). */
 function Invite() {
+  if (!SHOW_ACCOUNT_INVITE) return null;
   return (
     <p className="mt-auto border-t-2 border-linea pt-5 text-[15px] text-tinta-suave">
       ¿Querés ver y reservar tus turnos en la app?{" "}

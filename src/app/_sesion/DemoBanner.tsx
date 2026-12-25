@@ -1,8 +1,10 @@
 import { FlaskConical } from "lucide-react";
+import { SHOW_DEMO_BANNER } from "./flags";
 import { SignOutForm } from "./SignOutForm";
 
-/** RF-22b: franja fija para que una sesión de prueba nunca se confunda con la app real. */
+/** RF-22b: franja fija para que una sesión de prueba nunca se confunda con la app real. Hoy oculta (`flags.ts`). */
 export function DemoBanner() {
+  if (!SHOW_DEMO_BANNER) return null;
   return (
     <div className="sticky top-0 z-50 bg-espera text-[#1d1300]">
       <SignOutForm className="mx-auto flex min-h-[44px] w-full max-w-6xl items-center justify-between gap-3 px-4 lg:px-8">

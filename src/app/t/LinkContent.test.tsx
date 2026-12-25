@@ -104,9 +104,13 @@ describe("página del enlace (spec 005)", () => {
     expect(html).toMatch(/<button[^>]*>Probar de nuevo<\/button>/);
   });
 
-  it("RF-17: siempre, abajo y discreta, la invitación a crear cuenta", () => {
+  it("RF-17 (oculta el 2026-12-25, hasta que esté el ingreso con Google): ninguna pantalla invita a crear cuenta", () => {
     const states: LinkState[] = [{ kind: "loading" }, { kind: "invalid" }, { kind: "error" }, { kind: "cancelled", late: false }, open()];
-    for (const s of states) expect(render(s)).toMatch(/href="\/"[^>]*>Creá tu cuenta<\/a>/);
+    for (const s of states) {
+      const html = render(s);
+      expect(html).not.toContain("Creá tu cuenta");
+      expect(html).not.toContain('href="/"');
+    }
   });
 
   it("ninguna pantalla usa el botón rojo para algo que no sea la acción principal (DESIGN.md)", () => {
