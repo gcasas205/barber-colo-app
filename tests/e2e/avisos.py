@@ -39,7 +39,8 @@ def login(b, account, scheme="light"):
     return ctx, pg, errors
 
 def main_(pg): return pg.locator("main:visible")
-def bell(pg): return pg.locator("header:visible a[href='/avisos']")
+def bell(pg): return pg.locator("header:visible button[aria-haspopup='dialog']")
+def ventana(pg): return pg.locator("[role=dialog][aria-labelledby]:visible")
 
 def cancel_all(pg):
     pg.goto(B + "/turnos", wait_until="networkidle")
@@ -128,14 +129,64 @@ with sync_playwright() as p:
     # El nombre puede ser "Cliente Uno" si antes corrió turnos.py (carga nombre y celular).
     ok(main_(colo).locator("li").filter(has_text=re.compile("Cliente de prueba 1|Cliente Uno")).locator(f"text={mark}").count() >= 1, f"RF-36: la agenda marca '{mark}'")
     colo.screenshot(path=f"{SHOTS}/avisos-agenda-oscuro.png", full_page=True)
-    bell(colo).click(); colo.wait_for_url("**/avisos"); colo.wait_for_load_state("networkidle")
+    # RF-15: abrir y cerrar enseguida, antes de que lleguen los avisos, no deja leído lo que no se vio.
+    # Se retienen los pedidos de acciones del servidor hasta después de cerrar, para que la respuesta llegue tarde.
+    held = []; holding = {"on": True}
+    def hold(route):
+        if holding["on"] and route.request.method == "POST" and route.request.headers.get("next-action"): held.append(route)
+        else: route.continue_()
+    colo.route("**/*", hold)
+    bell(colo).click(); colo.wait_for_timeout(300); bell(colo).click(); colo.wait_for_timeout(300)
+    ok(len(held) >= 1, "RF-15: la ventana pidió los avisos (retenido para probar la respuesta tardía)")
+    holding["on"] = False
+    for r in held: r.continue_()
+    colo.wait_for_timeout(1800)
+    colo.unroute("**/*", hold)
+    label2 = bell(colo).get_attribute("aria-label")
+    ok(label2 == label, f"RF-15: abrir y cerrar enseguida no marca leídos ({label2})")
+
+    # RF-14, RF-15: la campana abre una ventana flotante (pedido del 2026-12-25): no cambia de pantalla.
+    url_antes = colo.url
+    bell(colo).click(); v = ventana(colo); v.wait_for(timeout=8000)
+    ok(colo.url == url_antes, "campana: abre una ventana, no cambia de pantalla")
+    ok(bell(colo).get_attribute("aria-expanded") == "true", "campana: dice que está abierta (aria-expanded)")
+    v.locator("li").first.wait_for(timeout=8000)
+    ok(v.locator("text=Nuevo turno").count() >= 1 and v.locator("text=/reservó/").count() >= 1, "RF-14, RF-25: Colo ve 'Nuevo turno' en la ventana")
+    ok(v.locator("text=Sin leer").count() >= 1, "RF-14: los nuevos se ven sin leer")
+    box = v.bounding_box(); vw = colo.viewport_size["width"]
+    ok(box is not None and box["x"] >= 0 and box["x"] + box["width"] <= vw, f"campana: la ventana entra en la pantalla de {vw}px ({box})")
+    colo.screenshot(path=f"{SHOTS}/avisos-colo-oscuro.png")
+    colo.wait_for_timeout(1500)  # marcar leídos + actualizar la cuenta (wait_for_function lo bloquea la CSP)
+    ok(bell(colo).get_attribute("aria-label") == "Avisos", "RF-15: al abrir la ventana quedan leídos")
+    colo.keyboard.press("Escape")
+    ok(ventana(colo).count() == 0, "campana: Esc cierra la ventana")
+    ok(colo.evaluate("document.activeElement?.getAttribute('aria-haspopup') === 'dialog'") is True, "campana: el foco vuelve al botón")
+    bell(colo).click(); ventana(colo).wait_for()
+    colo.mouse.click(5, 400)
+    ok(ventana(colo).count() == 0, "campana: tocar afuera cierra la ventana")
+    bell(colo).click(); ventana(colo).wait_for()
+    ventana(colo).locator("button[aria-label='Cerrar los avisos']").click()
+    ok(ventana(colo).count() == 0, "campana: la X cierra la ventana")
+    # Celular en horizontal: la barra inferior no tapa el final de la ventana.
+    colo.set_viewport_size({"width": 667, "height": 375})
+    bell(colo).click(); ventana(colo).wait_for(); colo.wait_for_timeout(300)
+    rects = colo.evaluate("""() => {
+      const v = document.querySelector('[role=dialog][aria-labelledby]').getBoundingClientRect();
+      const bar = [...document.querySelectorAll('div.sticky.bottom-0')].map(e => e.getBoundingClientRect()).filter(r => r.height > 0)[0];
+      return { vBottom: v.bottom, barTop: bar ? bar.top : null };
+    }""")
+    ok(rects["barTop"] is not None and rects["vBottom"] <= rects["barTop"] + 1, f"campana: en horizontal la ventana no pasa de la barra inferior ({rects})")
+    colo.screenshot(path=f"{SHOTS}/avisos-colo-horizontal.png")
+    ventana(colo).locator("a:has-text('Ver todos los avisos')").scroll_into_view_if_needed()
+    ok(ventana(colo).locator("a:has-text('Ver todos los avisos')").is_visible(), "campana: en horizontal se llega a 'Ver todos los avisos'")
+    colo.keyboard.press("Escape")
+    colo.set_viewport_size({"width": 360, "height": 800})
+    bell(colo).click(); ventana(colo).wait_for()
+    ventana(colo).locator("a:has-text('Ver todos los avisos')").click(); colo.wait_for_url("**/avisos"); colo.wait_for_load_state("networkidle")
+    ok(ventana(colo).count() == 0, "campana: 'Ver todos los avisos' cierra la ventana y abre la bandeja")
     m = main_(colo)
-    ok(m.locator("text=Nuevo turno").count() >= 1 and m.locator("text=/Cliente reservó|reservó Corte|reservó/").count() >= 1, "RF-14, RF-25: Colo ve 'Nuevo turno' en Avisos")
-    ok(m.locator("text=Sin leer").count() >= 1, "RF-14: los nuevos se ven sin leer")
-    colo.screenshot(path=f"{SHOTS}/avisos-colo-oscuro.png", full_page=True)
-    colo.wait_for_timeout(1500)
+    ok(m.locator("text=Nuevo turno").count() >= 1, "RF-14: la bandeja completa sigue estando en Avisos")
     colo.goto(B + "/colo", wait_until="networkidle")
-    ok(bell(colo).get_attribute("aria-label") == "Avisos", "RF-15: al abrir Avisos quedan leídos")
 
     # RF-38, casos 8 y 10: "Cancelar turno" desde la notificación abre la cancelación; no cancela sola.
     pg.goto(B + f"/turnos?cancelar={turno_id}", wait_until="networkidle")

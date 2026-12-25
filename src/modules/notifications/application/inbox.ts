@@ -29,11 +29,11 @@ function stateOf(r: InboxRow, now: Date): InboxState {
   return r.pushStatus === "failed" ? "undelivered" : null;
 }
 
-/** RF-14, RF-17: la bandeja propia (o la de Colo, DA-10), del más nuevo al más viejo. */
-export async function getInbox(deps: NotificationsDeps, actor: Actor, now: Date): Promise<Result<InboxItem[], "NOT_ALLOWED">> {
+/** RF-14, RF-17: la bandeja propia (o la de Colo, DA-10), del más nuevo al más viejo; `limit` pide solo los últimos (la ventana de la campana). */
+export async function getInbox(deps: NotificationsDeps, actor: Actor, now: Date, limit = INBOX_LIMIT): Promise<Result<InboxItem[], "NOT_ALLOWED">> {
   const who = mailboxOf(actor);
   if (!who) return NOT_ALLOWED;
-  const rows = await deps.transaction((tx) => tx.inbox(who.mailbox, since(now), INBOX_LIMIT));
+  const rows = await deps.transaction((tx) => tx.inbox(who.mailbox, since(now), Math.min(limit, INBOX_LIMIT)));
   return ok(
     rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, url: r.url, createdAt: r.createdAt, unread: r.readAt === null, state: stateOf(r, now) })),
   );

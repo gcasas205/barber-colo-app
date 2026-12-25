@@ -44,6 +44,14 @@ async function setup() {
 }
 
 describe("bandeja", () => {
+  it("con límite trae solo los últimos (la ventana de la campana), sin pasar el tope de la bandeja", async () => {
+    const { deps } = await setup();
+    const r = await getInbox(deps, lucas, NOW, 2);
+    expect(r.ok && r.value.map((i) => i.title)).toEqual(["Título nuevo", "Título vencido"]);
+    const all = await getInbox(deps, lucas, NOW, 100_000);
+    expect(all.ok && all.value).toHaveLength(3);
+  });
+
   it("RF-14 y RF-17: los propios de los últimos 90 días, del más nuevo al más viejo, con su estado", async () => {
     const { deps } = await setup();
     const r = await getInbox(deps, lucas, NOW);

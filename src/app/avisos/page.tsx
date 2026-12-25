@@ -6,7 +6,8 @@ import { getActor } from "@/server/auth/actor";
 import { notificationsDeps } from "@/server/notifications";
 import { AppFrame } from "../_sesion/AppFrame";
 import { DemoBanner } from "../_sesion/DemoBanner";
-import { AvisosError, AvisosList, type AvisoView } from "./AvisosList";
+import { AvisosError, AvisosList } from "./AvisosList";
+import { type AvisoView, toAvisoView } from "./aviso-view";
 
 /** Con sesión y CSP con nonce: ruta bloqueante, sin <Suspense> (RNF-4 de la 002). */
 export const instant = false;
@@ -22,7 +23,7 @@ export default async function AvisosPage() {
   let items: AvisoView[] | null = null;
   try {
     const inbox = await getInbox(notificationsDeps(), actor, now);
-    if (inbox.ok) items = inbox.value.map((i) => ({ id: i.id, title: i.title, body: i.body, url: i.url, createdAt: i.createdAt.getTime(), unread: i.unread, state: i.state }));
+    if (inbox.ok) items = inbox.value.map(toAvisoView);
   } catch {
     items = null;
   }
