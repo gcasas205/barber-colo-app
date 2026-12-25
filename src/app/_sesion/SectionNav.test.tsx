@@ -5,6 +5,7 @@ import { SectionNav } from "./SectionNav";
 
 vi.mock("../_tema/ThemeControl", () => ({ ThemeControl: () => null }));
 vi.mock("../avisos/BellSlot", () => ({ BellSlot: () => null }));
+vi.mock("./SignOutForm", () => ({ SignOutForm: ({ children, className }: { children: React.ReactNode; className?: string }) => <form className={className}>{children}</form> }));
 
 const current = (html: string) => [...html.matchAll(/aria-current="page"[^>]*>(?:<span[^>]*>)?(?:<svg[\s\S]*?<\/svg>)(?:<\/span>)?([^<]+)/g)].map((m) => m[1]);
 
@@ -31,5 +32,27 @@ describe("secciones (spec 004c, RF-1 a RF-4)", () => {
     expect(html.match(/aria-label="Secciones"/g)).toHaveLength(2);
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).toMatch(/letras-chapa[^>]*>Ajustes<\/p>/);
+  });
+
+  it("computadora: 'Salir' al pie del riel, una sola vez, antes del poste; la barra del celular no lo lleva", () => {
+    const html = renderToStaticMarkup(
+      <AppFrame area="colo" current="/colo">
+        <h1>Agenda</h1>
+      </AppFrame>,
+    );
+    const rail = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
+    expect(rail.match(/Salir/g)).toHaveLength(1);
+    expect(rail.indexOf("Salir")).toBeGreaterThan(rail.indexOf('aria-label="Secciones"'));
+    expect(rail.indexOf("Salir")).toBeLessThan(rail.lastIndexOf("poste"));
+    expect(html.match(/Salir/g)).toHaveLength(1); // ni en la chapa ni en la barra inferior
+  });
+
+  it("la barra inferior deja aire debajo (al menos 20 px, o la zona segura del iPhone si es mayor)", () => {
+    const html = renderToStaticMarkup(
+      <AppFrame area="cliente" current="/turnos">
+        <h1>Inicio</h1>
+      </AppFrame>,
+    );
+    expect(html).toContain("pb-[max(env(safe-area-inset-bottom),20px)]");
   });
 });

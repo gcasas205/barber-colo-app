@@ -10,6 +10,7 @@ import { DemoBanner } from "../../_sesion/DemoBanner";
 import { NoAccess } from "../../_sesion/NoAccess";
 import { AppFrame } from "../../_sesion/AppFrame";
 import { BlocksSection } from "./BlocksSection";
+import { ColoSignOut } from "../ColoNav";
 import { BookingSection } from "./BookingSection";
 import { HoursSection } from "./HoursSection";
 import { NoticesSection } from "./NoticesSection";
@@ -103,6 +104,8 @@ export default async function SettingsPage() {
         <p className="text-tinta-suave">El pedido de confirmación sale siempre 1 hora antes del turno.</p>
         <NoticesSection reminderMinute={notices.value.reminderMinute} dailySummaryMinute={notices.value.dailySummaryMinute} />
       </section>
+
+      <ColoSignOut />
     </AppFrame>
   );
 }

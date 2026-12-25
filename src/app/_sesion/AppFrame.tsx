@@ -1,11 +1,13 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { LogOut } from "lucide-react";
 import { Badge } from "@/ui/brand/Badge";
 import { cx } from "@/ui/cx";
 import { BellSlot } from "../avisos/BellSlot";
 import { ThemeControl } from "../_tema/ThemeControl";
 import { SECTIONS, type Area, type SectionHref } from "./sections";
 import { SectionNav } from "./SectionNav";
+import { SignOutForm } from "./SignOutForm";
 
 const WIDTH = { angosto: "max-w-xl", medio: "max-w-3xl", ancho: "max-w-6xl" } as const;
 
@@ -42,7 +44,16 @@ export function AppFrame({
           </span>
         </Link>
         <SectionNav area={area} current={section} variant="rail" />
-        <div aria-hidden className="poste mt-auto h-2 rounded-full opacity-90" />
+        {/* Computadora: Salir al pie del riel (en el celular está en Ajustes o en Mi perfil). */}
+        <SignOutForm className="mt-auto">
+          <button
+            type="submit"
+            className="flex min-h-[52px] w-full items-center gap-3 rounded-[var(--radius-control)] px-3 text-[16px] font-bold transition-colors hover:bg-[rgb(243_245_244/0.08)] hover:text-sobre-esmalte focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-poste"
+          >
+            <LogOut aria-hidden size={22} strokeWidth={2} /> Salir
+          </button>
+        </SignOutForm>
+        <div aria-hidden className="poste h-2 rounded-full opacity-90" />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -60,7 +71,7 @@ export function AppFrame({
           </header>
         </div>
         <main className={cx("mx-auto flex w-full flex-1 flex-col gap-7 px-4 pb-12 pt-6 lg:px-8 lg:pt-10", WIDTH[width])}>{children}</main>
-        <div className="sticky bottom-0 z-20 bg-esmalte pb-[env(safe-area-inset-bottom)] text-sobre-esmalte-suave shadow-[0_-8px_18px_-12px_rgb(14_23_41/0.5)] lg:hidden">
+        <div className="sticky bottom-0 z-20 bg-esmalte pb-[max(env(safe-area-inset-bottom),20px)] text-sobre-esmalte-suave shadow-[0_-8px_18px_-12px_rgb(14_23_41/0.5)] lg:hidden">
           <SectionNav area={area} current={section} variant="bar" />
         </div>
       </div>

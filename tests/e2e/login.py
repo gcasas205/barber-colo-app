@@ -36,7 +36,7 @@ with sync_playwright() as p:
     pg.goto(B + "/perfil", wait_until="networkidle")
     ok(pg.input_value("input[name=phone]:visible") == "11 3816-3491" and pg.input_value("input[name=name]:visible") == "Martín (demo)", "el perfil guardado vuelve normalizado y con la marca (demo)")
     ok(pg.evaluate("document.cookie").find("sb-") == -1, "RNF-1: la cookie de sesión no se puede leer desde el navegador")
-    pg.click("text=Salir >> nth=0"); pg.wait_for_url(B + "/")
+    pg.click("text=Salir >> visible=true >> nth=0"); pg.wait_for_url(B + "/")
     ok(pg.locator("main:visible input[type=email]").count() == 1, "RF-5: salir vuelve a la pantalla de ingreso")
 
     # Invitado con un toque (spec 004, RF-4)

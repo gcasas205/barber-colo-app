@@ -6,7 +6,6 @@ import { customersStore } from "@/server/customers";
 import { DemoBanner } from "../../_sesion/DemoBanner";
 import { NoAccess } from "../../_sesion/NoAccess";
 import { AppFrame } from "../../_sesion/AppFrame";
-import { ColoSignOut } from "../ColoNav";
 import { CustomerList } from "../CustomerList";
 import { PendingLinkings } from "../Linking";
 
@@ -35,7 +34,6 @@ export default async function ClientesPage() {
       </div>
       <PendingLinkings items={pending.map(({ id, manualId, manualName, targetName }) => ({ id, manualId, manualName, targetName }))} />
       <CustomerList initial={items} next={next} />
-      <ColoSignOut />
     </AppFrame>
   );
 }
