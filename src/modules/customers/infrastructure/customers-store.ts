@@ -239,6 +239,7 @@ function tx(db: Database): CustomersTx {
           linked_by: l.by,
           linked_by_user_id: l.userId,
           moved_appointment_ids: l.movedAppointmentIds,
+          approved_at: l.approved ? l.at : null,
         })
         .execute();
     },
@@ -246,28 +247,42 @@ function tx(db: Database): CustomersTx {
       if (!UUID.test(manualId)) return null;
       const r = await db
         .selectFrom("app.customer_links")
-        .select(["id", "manual_customer_id", "target_customer_id", "moved_appointment_ids"])
+        .select(["id", "manual_customer_id", "target_customer_id", "moved_appointment_ids", "approved_at"])
         .where("manual_customer_id", "=", manualId)
         .where("unlinked_at", "is", null)
         .executeTakeFirst();
-      return r ? { id: String(r.id), manualId: r.manual_customer_id, targetId: r.target_customer_id, movedAppointmentIds: r.moved_appointment_ids } : null;
+      return r
+        ? { id: String(r.id), manualId: r.manual_customer_id, targetId: r.target_customer_id, movedAppointmentIds: r.moved_appointment_ids, pending: r.approved_at === null }
+        : null;
+    },
+    async approveLinking(id, at, movedAppointmentIds) {
+      await db.updateTable("app.customer_links").set({ approved_at: at, moved_appointment_ids: movedAppointmentIds }).where("id", "=", id).execute();
+    },
+    async clearPhone(customerId) {
+      await db.updateTable("app.customers").set({ phone_e164: null, updated_at: sql`now()` }).where("id", "=", customerId).execute();
     },
     async closeLinking(id, at, userId) {
       await db.updateTable("app.customer_links").set({ unlinked_at: at, unlinked_by_user_id: userId }).where("id", "=", id).execute();
     },
-    async unseenLinkNotices() {
+    async pendingLinkings() {
       const rows = await db
         .selectFrom("app.customer_links as l")
         .innerJoin("app.customers as m", "m.id", "l.manual_customer_id")
         .innerJoin("app.customers as t", "t.id", "l.target_customer_id")
-        .select(["l.id", "l.manual_customer_id", "m.full_name as manual_name", "t.full_name as target_name", "l.linked_at"])
-        .where("l.linked_by", "=", "system")
+        .select(["l.id", "l.manual_customer_id", "l.target_customer_id", "m.full_name as manual_name", "t.full_name as target_name", "l.linked_at"])
         .where("l.unlinked_at", "is", null)
-        .where("l.seen_by_barber_at", "is", null)
+        .where("l.approved_at", "is", null)
         .orderBy("l.linked_at", "desc")
         .orderBy("l.id", "desc")
         .execute();
-      return rows.map((r) => ({ id: String(r.id), manualId: r.manual_customer_id, manualName: r.manual_name, targetName: r.target_name, linkedAt: new Date(r.linked_at) }));
+      return rows.map((r) => ({
+        id: String(r.id),
+        manualId: r.manual_customer_id,
+        manualName: r.manual_name,
+        targetId: r.target_customer_id,
+        targetName: r.target_name,
+        linkedAt: new Date(r.linked_at),
+      }));
     },
     async openLinkingsOfHolders(holderIds) {
       const ids = holderIds.filter((id) => UUID.test(id));
@@ -280,6 +295,7 @@ function tx(db: Database): CustomersTx {
         .innerJoin("app.customers as h", (j) => j.onRef("h.account_user_id", "=", "t.account_user_id").on("h.role", "=", "holder"))
         .select(["h.id as holder_id", "l.manual_customer_id", "m.full_name as manual_name", "t.full_name as target_name", "l.linked_by", "l.linked_at"])
         .where("l.unlinked_at", "is", null)
+        .where("l.approved_at", "is not", null)
         .where("h.id", "in", ids)
         .orderBy("l.linked_at", "desc")
         .orderBy("l.id", "desc")
@@ -288,10 +304,6 @@ function tx(db: Database): CustomersTx {
         holderId: r.holder_id,
         linked: { manualId: r.manual_customer_id, manualName: r.manual_name, targetName: r.target_name, by: r.linked_by, linkedAt: new Date(r.linked_at) },
       }));
-    },
-    async markLinkNoticeSeen(id, at) {
-      if (!/^\d+$/.test(id)) return;
-      await db.updateTable("app.customer_links").set({ seen_by_barber_at: at }).where("id", "=", id).execute();
     },
     async searchCustomers(q, limit) {
       // Sin la extensión unaccent: translate saca las tildes comunes; después, minúsculas (como `searchQuery`).
@@ -308,6 +320,7 @@ function tx(db: Database): CustomersTx {
         .select(["c.id", "c.role", "c.full_name", "c.nickname", "c.phone_e164", "h.full_name as holder_name", "h.phone_e164 as holder_phone"])
         .where("c.linked_to", "is", null)
         .where("c.anonymized_at", "is", null);
+      if (q.accountsOnly) query = query.where("c.role", "<>", "guest");
       if (q.name) query = query.where(plain, "like", `%${q.name}%`);
       else if (q.digits) query = query.where(sql<string>`coalesce(h.phone_e164, c.phone_e164)`, "like", `%${q.digits}%`);
       else return [];

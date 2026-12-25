@@ -3,15 +3,15 @@ import { cap } from "../_reservar/turno-text";
 import { noticeText, type NoticeView } from "../turnos/notice-view";
 
 /**
- * Los avisos de la campanita del encabezado. Cada uno sabe cómo se descarta: `turno` (el aviso de Colo al cliente) o
- * `vinculacion` (la cuenta que se vinculó sola, para Colo). Los turnos nuevos no se descartan: se van al ver el día.
+ * Los avisos de la campanita del encabezado. El de Colo al cliente se descarta con "Entendido" (`dismiss`); lo demás no:
+ * los turnos nuevos se van al ver el día y las vinculaciones por aprobar, cuando Colo decide.
  */
 export type Aviso = {
   id: string;
   icon: "cancelled" | "moved" | "linked" | "new";
   title: string;
   detail: string | null;
-  dismiss: { via: "turno" | "vinculacion"; id: string } | null;
+  dismiss: { eventId: string } | null;
   /** Adónde lleva el "Ver" del aviso, si lleva a algún lado. */
   href: string | null;
 };
@@ -21,16 +21,17 @@ export const avisoOfNotice = (n: NoticeView): Aviso => ({
   icon: n.kind === "cancelled" ? "cancelled" : "moved",
   title: noticeText(n),
   detail: `Motivo: ${n.reason}`,
-  dismiss: { via: "turno", id: n.eventId },
+  dismiss: { eventId: n.eventId },
   href: null,
 });
 
-export const avisoOfLink = (n: { id: string; manualName: string; targetName: string }): Aviso => ({
+/** Una cuenta se registró con el celular de un cliente: Colo tiene que decidir si es la misma persona (2026-12-25). */
+export const avisoOfPending = (n: { id: string; manualName: string }): Aviso => ({
   id: `vinculacion-${n.id}`,
   icon: "linked",
-  title: `${n.manualName} creó su cuenta y quedó vinculado.`,
-  detail: `Sus turnos pasaron a la cuenta de ${n.targetName}${n.targetName.endsWith(".") ? "" : "."}`,
-  dismiss: { via: "vinculacion", id: n.id },
+  title: `Una cuenta se registró con el celular de ${n.manualName}.`,
+  detail: "Falta que decidas si es la misma persona.",
+  dismiss: null,
   href: "/colo/clientes",
 });
 
@@ -43,6 +44,12 @@ export const avisosOfNewDays = (days: { date: LocalDate; count: number }[]): Avi
     dismiss: null,
     href: `/colo?dia=${d.date}`,
   }));
+
+/** Con este evento una pantalla le avisa a la campanita que pida los avisos de nuevo (vio un día, resolvió algo). */
+export const AVISOS_EVENT = "avisos:refresh";
+export function refreshAvisos(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(AVISOS_EVENT));
+}
 
 export const badgeLabel = (count: number) => (count > 0 ? `Avisos, ${count} sin leer` : "Avisos");
 export const badgeText = (count: number) => (count > 9 ? "9+" : String(count));

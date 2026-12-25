@@ -4,6 +4,7 @@ import { cancelByLink, openLink, rescheduleByLink, type LinkRequest } from "@/mo
 import { appointmentsDeps } from "@/server/appointments";
 import { queries } from "@/server/composition";
 import { ipHash } from "@/server/customers";
+import { instantFrom } from "../_sesion/input";
 import { linkIssuer } from "@/server/links";
 import type { ScheduleSnapshot } from "@/modules/schedule";
 import { turnoOf, type CancelResult, type OpenResult, type RescheduleResult } from "./link-turno";
@@ -43,8 +44,9 @@ export async function cancelLinkAction(token: unknown, confirmLate: unknown): Pr
 /** RF-12: cambiar el horario (hasta 2 veces); el enlace sigue siendo el mismo. */
 export async function rescheduleLinkAction(token: unknown, start: unknown, confirmLate: unknown): Promise<RescheduleResult> {
   const req = await requestOf(token);
-  if (!req || typeof start !== "number" || !Number.isInteger(start)) return INVALID;
-  const r = await rescheduleByLink(appointmentsDeps(), links(), req, new Date(start), confirmLate === true, new Date());
+  const startAt = instantFrom(start);
+  if (!req || !startAt) return INVALID;
+  const r = await rescheduleByLink(appointmentsDeps(), links(), req, startAt, confirmLate === true, new Date());
   if (r.ok) return { ok: true, turno: turnoOf(r.value) };
   if (r.error === "INVALID") return INVALID;
   return r.error === "CONFIRM_LATE" ? { ok: false, error: "CONFIRM_LATE", confirmLate: true } : { ok: false, error: r.error };

@@ -77,13 +77,13 @@ export interface AppAppointments {
 }
 
 export interface AppCustomerLinks {
+  approved_at: Timestamp | null;
   id: Generated<Int8>;
   linked_at: Timestamp;
   linked_by: AppLinkActor;
   linked_by_user_id: string | null;
   manual_customer_id: string;
   moved_appointment_ids: Generated<string[]>;
-  seen_by_barber_at: Timestamp | null;
   target_customer_id: string;
   unlinked_at: Timestamp | null;
   unlinked_by_user_id: string | null;

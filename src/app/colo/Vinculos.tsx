@@ -4,13 +4,19 @@ import { Link2, Link2Off } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
+import { attempt, NO_CONNECTION } from "../_sesion/attempt";
+import { refreshAvisos } from "../_sesion/avisos";
 import { FormAlert } from "../_sesion/FormBits";
-import { linkCustomersAction, searchLinkTargetsAction, unlinkCustomerAction } from "./actions";
+import { linkCustomersAction, unlinkCustomerAction } from "./actions";
+import { searchCustomersAction } from "./cargar-actions";
 import { kindText, matchLabel } from "./cargar-text";
-import { MatchList } from "./CargarSteps";
+import { MatchList, SearchFailed } from "./CargarSteps";
 import type { CustomerMatch } from "./cargar-types";
 import type { LinkedView } from "./clientes-types";
 import { useCustomerSearch } from "./use-customer-search";
+
+/** Solo titulares y personas a cargo: a ellos se vincula. */
+const searchAccounts = (q: string) => searchCustomersAction(q, true);
 
 /**
  * Spec 005, T9 (RF-22b): desvincular un cliente, con confirmación (devuelve sus turnos y les da un enlace nuevo).
@@ -40,8 +46,9 @@ export function UnlinkControl({ manualId, name, onDone }: { manualId: string; na
           disabled={pending}
           onClick={() =>
             run(async () => {
-              const r = await unlinkCustomerAction(manualId);
-              if (r.ok) return onDone();
+              const r = await attempt(() => unlinkCustomerAction(manualId));
+              if (!r) return setError(NO_CONNECTION);
+              if (r.ok) return (refreshAvisos(), onDone());
               setError(r.error);
             })
           }
@@ -89,7 +96,7 @@ export function VincularCon({ manualId, name, onLinked }: { manualId: string; na
   const [target, setTarget] = useState<CustomerMatch | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, run] = useTransition();
-  const { searchable, shown } = useCustomerSearch(query, searchLinkTargetsAction);
+  const { searchable, shown, failed, retry } = useCustomerSearch(query, searchAccounts);
 
   if (!open) {
     return (
@@ -104,7 +111,7 @@ export function VincularCon({ manualId, name, onLinked }: { manualId: string; na
         <>
           <p>
             Vas a unir a <strong>{name}</strong> con <strong>{matchLabel(target)}</strong> ({kindText(target)}). Los turnos de {name} pasan a esa cuenta y el
-            enlace que le mandaste deja de servir. Después lo podés deshacer.
+            enlace que le mandaste deja de servir. Después podés desvincularlo (recibe un enlace nuevo).
           </p>
           {error ? <FormAlert title="No se pudo vincular">{error}</FormAlert> : null}
           <div className="flex flex-wrap items-center gap-2">
@@ -113,8 +120,9 @@ export function VincularCon({ manualId, name, onLinked }: { manualId: string; na
               disabled={pending}
               onClick={() =>
                 run(async () => {
-                  const r = await linkCustomersAction(manualId, target.id);
-                  if (r.ok) return onLinked();
+                  const r = await attempt(() => linkCustomersAction(manualId, target.id));
+                  if (!r) return setError(NO_CONNECTION);
+                  if (r.ok) return (refreshAvisos(), onLinked());
                   setError(r.error);
                 })
               }
@@ -132,7 +140,8 @@ export function VincularCon({ manualId, name, onLinked }: { manualId: string; na
             <TextInput type="search" value={query} autoComplete="off" autoFocus onChange={(e) => setQuery(e.target.value)} />
           </Field>
           {query.trim() && !searchable ? <p className="text-tinta-suave">Escribí al menos 2 letras o 4 números del celular.</p> : null}
-          {searchable && shown === null ? (
+          {failed ? <SearchFailed onRetry={retry} /> : null}
+          {searchable && shown === null && !failed ? (
             <p role="status" className="text-tinta-suave">
               Buscando…
             </p>

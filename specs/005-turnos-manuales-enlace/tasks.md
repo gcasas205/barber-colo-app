@@ -1,6 +1,6 @@
 # Tareas — Spec 005: Turnos manuales, enlace secreto y vinculación
 
-Estado: T1 a T9 hechas (en local); falta T10 · Plan: [`plan.md`](plan.md)
+Estado: T1 a T9 hechas y revisadas (en local); falta T10 · Plan: [`plan.md`](plan.md)
 
 - [x] **T1. [agente] Enlace y texto de WhatsApp (funciones puras).** RF-8, RF-10, RF-14, RNF-1
   - Hecho cuando: tests de `link-token`, `linkIsValid` (casos 3, 5, 15 en las tres zonas) y `whatsappText`.
@@ -83,6 +83,13 @@ Estado: T1 a T9 hechas (en local); falta T10 · Plan: [`plan.md`](plan.md)
       y Inicio muestra "Tu otro turno".
     - Hallazgo: regresión en Clientes (el sobrenombre no se actualizaba), atrapada por `login.py` y corregida.
     - Desvincular a quien se vinculó solo al registrarse da `PHONE_TAKEN` mientras la cuenta tenga ese celular (RF-22b).
+- [x] **Revisión del 2026-12-25 (agentes con siete skills) y sus correcciones.** Ver `validacion.md` y `clarificacion.md` 14 a 19.
+  - Nota: la vinculación automática por celular pasó a necesitar la aprobación de Colo (migración `20261225100000_link_approval.sql`:
+    `approved_at` en `customer_links`, sin `seen_by_barber_at`). Se corrigieron 11 puntos de diseño, código y textos. Abiertos: vocabulario
+    "Sin cuenta" / "Invitado", dos íconos de WhatsApp en la tarjeta, "Cliente nuevo" que crea el cliente antes del turno, acciones sin tests.
 - [ ] **T10. [persona] Variables en Vercel, despliegue y e2e en producción.**
+  - Además: `APP_URL`, confirmar `IP_HASH_PEPPER` (sin ella `/t` da error 500 en producción), aplicar la migración `20261225100000`, y
+    **apagar las cuentas de prueba y correr `demo:purge` antes de cargar el primer cliente real** (con ellas activas, Colo de prueba ve
+    y cancela turnos reales).
   - Hecho cuando: `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` cargadas en Production, Gonzalo aprueba el
     deploy y `manuales.py` pasa en producción.

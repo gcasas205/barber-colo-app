@@ -1,17 +1,20 @@
 "use client";
 
-import { ArrowLeft, CircleCheck, MessageCircle, UserPlus } from "lucide-react";
+import { ArrowLeft, Check, CircleCheck, MessageCircle, UserPlus } from "lucide-react";
 import { useEffect, useId, useState, useTransition } from "react";
-import { formatPesos, localDateOf, type LocalDate } from "@/shared/kernel";
+import { addDays, formatPesos, localDateOf, type LocalDate } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
 import { Segmented } from "@/ui/Segmented";
 import { cx } from "@/ui/cx";
+import { attempt, NO_CONNECTION } from "../_sesion/attempt";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
+import { SELECTED } from "../_reservar/BookingView";
 import { createCustomerAction, loadTurnoAction, searchCustomersAction, slotsAction } from "./cargar-actions";
 import { kindText, matchLabel, pickedFrom, serviceDetail, whenText, type Picked } from "./cargar-text";
 import type { CustomerMatch, LoadResult } from "./cargar-types";
+import { groupByRange, type Slot } from "./slot-list";
 import { useCustomerSearch } from "./use-customer-search";
 
 export type ServiceOption = { id: string; name: string; durationMinutes: number; priceCents: number };
@@ -42,6 +45,20 @@ export function MatchList({ list, onPick }: { list: CustomerMatch[]; onPick: (c:
   );
 }
 
+/** La búsqueda no pudo hablar con el servidor: se dice y se puede reintentar. */
+export function SearchFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p role="alert" className="font-bold">
+        No pudimos buscar. {NO_CONNECTION}
+      </p>
+      <Button variant="secundario" onClick={onRetry}>
+        Probar de nuevo
+      </Button>
+    </div>
+  );
+}
+
 /** Un resultado de la búsqueda: nombre, tipo con palabras y celular. */
 function MatchRow({ c, onPick }: { c: CustomerMatch; onPick: (c: CustomerMatch) => void }) {
   const p = pickedFrom(c);
@@ -57,7 +74,7 @@ function MatchRow({ c, onPick }: { c: CustomerMatch; onPick: (c: CustomerMatch) 
 export function CustomerStep({ onPick }: { onPick: (c: Picked) => void }) {
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
-  const { searchable, shown } = useCustomerSearch(query, searchCustomersAction);
+  const { searchable, shown, failed, retry } = useCustomerSearch(query, searchCustomersAction);
 
   if (creating) return <NewCustomerForm seed={query} onCreated={onPick} onCancel={() => setCreating(false)} />;
   return (
@@ -66,7 +83,8 @@ export function CustomerStep({ onPick }: { onPick: (c: Picked) => void }) {
         <TextInput type="search" value={query} autoComplete="off" autoFocus onChange={(e) => setQuery(e.target.value)} />
       </Field>
       {query.trim() && !searchable ? <p className="text-tinta-suave">Escribí al menos 2 letras o 4 números del celular.</p> : null}
-      {searchable && shown === null ? (
+      {failed ? <SearchFailed onRetry={retry} /> : null}
+      {searchable && shown === null && !failed ? (
         <p role="status" className="text-tinta-suave">
           Buscando…
         </p>
@@ -103,8 +121,9 @@ function NewCustomerForm({ seed, onCreated, onCancel }: { seed: string; onCreate
 
   const submit = () =>
     run(async () => {
-      const r = await createCustomerAction(name, phone);
+      const r = await attempt(() => createCustomerAction(name, phone));
       setExisting(null);
+      if (!r) return setErrors({ form: NO_CONNECTION });
       if (r.ok) return onCreated({ id: r.id, label: name.trim().replace(/\s+/g, " "), detail: "Sin cuenta · cliente nuevo" });
       if ("existing" in r) return (setErrors({}), setExisting(r.existing));
       setErrors("fields" in r ? r.fields : { form: r.error });
@@ -140,7 +159,7 @@ function NewCustomerForm({ seed, onCreated, onCancel }: { seed: string; onCreate
       ) : null}
       <div className="flex flex-wrap gap-2">
         {existing ? null : (
-          <Button variant="esmalte" disabled={pending || !name.trim() || !phone.trim()} onClick={submit}>
+          <Button type="submit" variant="esmalte" disabled={pending || !name.trim() || !phone.trim()}>
             {pending ? "Guardando…" : "Seguir"}
           </Button>
         )}
@@ -159,21 +178,25 @@ export function SlotStep({ services, today, onPick, onBack }: { services: Servic
   const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
   const [day, setDay] = useState<string>(today);
   const [start, setStart] = useState<number | null>(null);
-  const [slots, setSlots] = useState<{ key: string; list: { start: number; label: string }[] } | null>(null);
+  const [slots, setSlots] = useState<{ key: string; list: Slot[] | "failed" } | null>(null);
+  const [tries, setTries] = useState(0);
   const key = `${serviceId}|${day}`;
   const valid = MIN_DAY(today, day);
   const service = services.find((s) => s.id === serviceId);
-  const list = slots?.key === key ? slots.list : null;
+  const result = slots?.key === key ? slots.list : null;
+  const list = result === "failed" ? null : result;
+  const tomorrow = addDays(today, 1);
 
   useEffect(() => {
     if (!valid || !serviceId) return;
     let current = true;
-    void slotsAction(serviceId, day).then((r) => current && setSlots({ key: `${serviceId}|${day}`, list: r }));
+    void attempt(() => slotsAction(serviceId, day)).then((r) => current && setSlots({ key: `${serviceId}|${day}`, list: r ?? "failed" }));
     return () => {
       current = false;
     };
-  }, [serviceId, day, valid]);
+  }, [serviceId, day, valid, tries]);
 
+  const chooseDay = (d: string) => (setDay(d), setStart(null));
   return (
     <div className="flex flex-col gap-5">
       <Segmented
@@ -182,11 +205,23 @@ export function SlotStep({ services, today, onPick, onBack }: { services: Servic
         onChange={(id) => (setServiceId(id), setStart(null))}
         options={services.map((s) => ({ value: s.id, label: s.name, hint: serviceDetail(s) }))}
       />
-      <Field label="Día">
-        <TextInput type="date" value={day} min={today} onChange={(e) => (setDay(e.target.value), setStart(null))} />
-      </Field>
+      <div className="flex flex-col gap-2">
+        <div className="flex gap-2">
+          <Button variant={day === today ? "esmalte" : "secundario"} aria-pressed={day === today} onClick={() => chooseDay(today)}>
+            Hoy
+          </Button>
+          <Button variant={day === tomorrow ? "esmalte" : "secundario"} aria-pressed={day === tomorrow} onClick={() => chooseDay(tomorrow)}>
+            Mañana
+          </Button>
+        </div>
+        <Field label="Otro día">
+          <TextInput type="date" value={day} min={today} onChange={(e) => chooseDay(e.target.value)} />
+        </Field>
+      </div>
       {!valid ? (
         <p className="font-bold">Elegí un día desde hoy.</p>
+      ) : result === "failed" ? (
+        <SearchFailed onRetry={() => (setSlots(null), setTries((n) => n + 1))} />
       ) : list === null ? (
         <p role="status" className="text-tinta-suave">
           Buscando horarios…
@@ -194,29 +229,41 @@ export function SlotStep({ services, today, onPick, onBack }: { services: Servic
       ) : list.length === 0 ? (
         <p role="status">Ese día no hay horarios libres para {service?.name.toLowerCase()}.</p>
       ) : (
-        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4" aria-label="Horarios libres">
-          {list.map((s) => (
-            <li key={s.start} className="flex">
-              <button
-                type="button"
-                aria-pressed={start === s.start}
-                onClick={() => setStart(s.start)}
-                className={cx(
-                  "cifra min-h-[56px] w-full rounded-[var(--radius-control)] text-[21px] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
-                  start === s.start ? "bg-esmalte text-sobre-esmalte shadow-[var(--shadow-chapa-control)]" : "bg-chapa shadow-[inset_0_0_0_2px_var(--linea)]",
-                )}
-              >
-                {s.label}
-              </button>
-            </li>
-          ))}
-        </ul>
+        groupByRange(list).map((g) => (
+          <section key={g.title} className="flex flex-col gap-2">
+            <h3 className="text-[15px] font-bold text-tinta-suave">{g.title}</h3>
+            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4" aria-label="Horarios libres">
+              {g.slots.map((s) => (
+                <li key={s.start} className="flex">
+                  <button
+                    type="button"
+                    aria-pressed={start === s.start}
+                    onClick={() => setStart(s.start)}
+                    className={cx(
+                      "cifra relative min-h-[56px] w-full rounded-[var(--radius-control)] text-[21px] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
+                      start === s.start ? SELECTED : "bg-chapa shadow-[inset_0_0_0_2px_var(--linea)]",
+                    )}
+                  >
+                    {start === s.start ? <Check aria-hidden size={16} strokeWidth={3} className="absolute right-1.5 top-1.5" /> : null}
+                    {s.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="esmalte" disabled={!service || start === null} onClick={() => service && start !== null && onPick({ service, start })}>
-          Seguir
-        </Button>
-        <BackButton onClick={onBack} />
+      {/* Fijo abajo: con 30 horarios, "Seguir" quedaba fuera de la pantalla. */}
+      <div className="sticky bottom-0 -mx-4 -mb-4 mt-auto flex flex-col gap-2 border-t-2 border-linea bg-porcelana px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
+        <p className="font-bold">
+          {service?.name} · {start === null ? "elegí un horario" : whenText(start)}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="esmalte" disabled={!service || start === null} onClick={() => service && start !== null && onPick({ service, start })}>
+            Seguir
+          </Button>
+          <BackButton onClick={onBack} />
+        </div>
       </div>
     </div>
   );
@@ -229,18 +276,24 @@ export function SummaryStep({
   onLoaded,
   onGoTo,
   onBack,
+  onBusy,
 }: {
   customer: Picked;
   chosen: Chosen;
   onLoaded: (r: Extract<LoadResult, { ok: true }>) => void;
   onGoTo: (day: LocalDate) => void;
   onBack: () => void;
+  /** La hoja no se puede cerrar mientras se carga (si no, se pierde el WhatsApp del turno que ya quedó cargado). */
+  onBusy?: (busy: boolean) => void;
 }) {
   const [failed, setFailed] = useState<Extract<LoadResult, { ok: false }> | null>(null);
   const [pending, run] = useTransition();
+  useEffect(() => onBusy?.(pending), [pending, onBusy]);
   const load = () =>
     run(async () => {
-      const r = await loadTurnoAction(customer.id, chosen.service.id, chosen.start);
+      const r = await attempt(() => loadTurnoAction(customer.id, chosen.service.id, chosen.start));
+      // Si se cortó la red no se sabe si el turno quedó cargado: que mire la agenda antes de volver a intentar.
+      if (!r) return setFailed({ ok: false, error: `No sabemos si el turno se cargó. Mirá la agenda antes de volver a intentar. ${NO_CONNECTION}` });
       if (r.ok) onLoaded(r);
       else setFailed(r);
     });

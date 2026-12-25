@@ -3,7 +3,7 @@ import { err, ok, type LocalDate, type Result } from "@/shared/kernel";
 import { whatsappText } from "../domain/link";
 import { initialStatus } from "../domain/policy";
 import type { Appointment, AppointmentsDeps, AppointmentsTx, CustomerContact, LinkIssuer } from "./ports";
-import { endOf, isOffered, slotStarts } from "./slots";
+import { endOf, isOffered, slotStarts, type SlotStart } from "./slots";
 
 /**
  * Lo que Colo manda por WhatsApp (RF-8): a qué celular y con qué texto. Sin celular, no hay a quién mandarlo.
@@ -52,7 +52,7 @@ export async function bookByBarber(
     await tx.lockScheduleShared();
     if (!(await tx.lockCustomer(input.customerId))) return err("CUSTOMER_NOT_FOUND" as const);
     const contact = await tx.contactFor(input.customerId);
-    if (!contact) return err("CUSTOMER_NOT_FOUND" as const);
+    if (!contact || contact.linked) return err("CUSTOMER_NOT_FOUND" as const);
     const upcoming = await tx.upcomingFor(input.customerId, now);
     if (upcoming) return err({ hasUpcoming: upcoming });
     const service = await tx.service(input.serviceId);
@@ -114,7 +114,7 @@ export async function barberSlots(
   serviceId: string,
   date: LocalDate,
   now: Date,
-): Promise<Result<{ start: Date; label: string }[], "NOT_ALLOWED" | "SERVICE_UNAVAILABLE">> {
+): Promise<Result<SlotStart[], "NOT_ALLOWED" | "SERVICE_UNAVAILABLE">> {
   if (actor.kind !== "barber") return err("NOT_ALLOWED");
   return deps.transaction(async (tx) => {
     const service = await tx.service(serviceId);

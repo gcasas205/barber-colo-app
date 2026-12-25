@@ -32,6 +32,8 @@ export function CargarTurno({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+  // Mientras se está cargando un turno no se puede cerrar la hoja: se perdería el WhatsApp del turno que ya se cargó.
+  const [busy, setBusy] = useState(false);
 
   return (
     <>
@@ -49,6 +51,7 @@ export function CargarTurno({
       <dialog
         ref={dialog}
         onClose={() => setOpen(false)}
+        onCancel={(e) => busy && e.preventDefault()}
         className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-porcelana p-0 text-tinta backdrop:bg-esmalte-950/60 sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-xl sm:rounded-[var(--radius-chapa)] sm:shadow-[var(--shadow-chapa-clara)]"
       >
         {open ? (
@@ -58,6 +61,8 @@ export function CargarTurno({
             onLoaded={onLoaded}
             onGoTo={(day) => (dialog.current?.close(), onGoTo(day))}
             onClose={() => dialog.current?.close()}
+            busy={busy}
+            onBusy={setBusy}
           />
         ) : null}
       </dialog>
@@ -71,12 +76,16 @@ function Sheet({
   onLoaded,
   onGoTo,
   onClose,
+  busy,
+  onBusy,
 }: {
   services: ServiceOption[];
   today: LocalDate;
   onLoaded: (day: LocalDate) => void;
   onGoTo: (day: LocalDate) => void;
   onClose: () => void;
+  busy: boolean;
+  onBusy: (busy: boolean) => void;
 }) {
   const [step, setStep] = useState<Step>("cliente");
   const [customer, setCustomer] = useState<Picked | null>(null);
@@ -100,8 +109,9 @@ function Sheet({
         <button
           type="button"
           aria-label="Cerrar"
+          disabled={busy}
           onClick={onClose}
-          className="grid min-h-[52px] min-w-[52px] place-items-center rounded-[var(--radius-control)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste active:scale-[0.97]"
+          className="grid min-h-[52px] min-w-[52px] place-items-center rounded-[var(--radius-control)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste active:scale-[0.97] disabled:opacity-50"
         >
           <X aria-hidden size={24} strokeWidth={2.5} />
         </button>
@@ -131,6 +141,7 @@ function Sheet({
           chosen={chosen}
           onBack={() => setStep("horario")}
           onGoTo={onGoTo}
+          onBusy={onBusy}
           onLoaded={(r) => {
             setResult(r);
             setStep("listo");

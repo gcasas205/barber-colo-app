@@ -11,6 +11,7 @@ import { cx } from "@/ui/cx";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { whatsappHref } from "../_reservar/whatsapp";
 import { cancelTurnoAction, freeStartsAction, moveTurnoAction, type AgendaResult } from "./agenda-actions";
+import { attempt, NO_CONNECTION } from "../_sesion/attempt";
 import { shareTurnoAction } from "./cargar-actions";
 
 export type AgendaTurno = {
@@ -158,7 +159,8 @@ function ShareButton({ id }: { id: string }) {
     if (win) win.opener = null;
     setError(null);
     run(async () => {
-      const r = await shareTurnoAction(id);
+      const r = await attempt(() => shareTurnoAction(id));
+      if (!r) return (win?.close(), setError(NO_CONNECTION));
       if (!r.ok) return (win?.close(), setError(r.error));
       if (win) win.location.href = r.href;
       else setFallback(r.href);

@@ -16,7 +16,7 @@ hoy un invitado que pone el celular de otro ve sus turnos.
 |---|---|---|
 | `appointments.origin` (enum `appointment_origin`: `customer`, `barber`; por defecto `customer`) | Distinguir el turno manual en la agenda y en las estadísticas (011) | RF-5 |
 | `appointments.link_nonce bytea` y `appointments.link_token_hash bytea` (índice único parcial `where link_token_hash is not null`); `check` de que van los dos o ninguno | El enlace se puede rearmar para reenviarlo (RF-9) sin guardar el token (DB-04) | RF-5, RF-9, RF-14, RNF-1 |
-| Tabla `customer_links` (cliente manual, cliente de la cuenta, `linked_at`, `linked_by`: `system` o `barber`, usuario, `moved_appointment_ids uuid[]`, `unlinked_at`, `seen_by_barber_at`) | Lo que se movió al vincular (para desvincular) y el aviso a Colo | RF-18 a RF-22b |
+| Tabla `customer_links` (cliente manual, cliente de la cuenta, `linked_at`, `linked_by`: `system` o `barber`, usuario, `moved_appointment_ids uuid[]`, `unlinked_at`, `approved_at`) | Lo que se movió al vincular (para desvincular) y si Colo ya aprobó la vinculación del sistema (`approved_at` nulo = pendiente; migración del 2026-12-25, que reemplazó a `seen_by_barber_at`) | RF-18 a RF-22b |
 | Tabla `link_attempts` (`ip_hash`, `attempted_at`; índice por IP y fecha) + pg_cron que borra lo de más de 1 día | Límite de intentos fallidos por IP sin guardar la IP (como `guest_attempts`) | RF-15 |
 | Grants a `app_server`: `select, insert, update` en `customer_links`; `select, insert` en `link_attempts` | Mínimo (RNF-3 de la 004); sin `delete` | — |
 
@@ -74,7 +74,7 @@ Sin enlace (cliente con cuenta, RF-10): "…Precio: $18.000. Lo ves en la app." 
 - `linkCustomers(actor, manualId, targetId)` / `unlinkCustomer(actor, manualId)`: barbero (RF-19 a RF-22b).
 - `applyProfile` (002) cambia: al unir un invitado o un cliente manual, además de `linked_to` mueve sus
   turnos y deja el registro en `customer_links` con `linked_by = 'system'` (RF-18). Esto también completa
-  lo que la 002 dejó pendiente ("sus turnos pasan a la cuenta cuando existan los turnos").
+  lo que la 002 dejó pendiente ("sus turnos pasan a la cuenta cuando existan los turnos"). **Cambio del 2026-12-25:** `applyProfile` ya no mueve los turnos: une al cliente con la cuenta (para que guarde su celular) y deja la vinculación **pendiente** (`approved_at` nulo); `approveLinking` mueve los turnos y borra los enlaces, `rejectLinking` le saca el celular a la cuenta y separa. El enlace sigue valiendo mientras está pendiente.
 
 Vincular, en una transacción (RNF-3):
 ```
@@ -118,7 +118,7 @@ evento `booked` tiene `actor_user_id` = ese dispositivo. Los titulares no cambia
 | `/colo` (agenda) | Botón "Cargar turno" → hoja en 3 pasos: cliente (buscador + "Cliente nuevo" con nombre y celular, ejemplo en el placeholder), servicio y día/horario (grilla de 3 columnas, solo libres), resumen. Al confirmar: "Turno cargado" + botón "Enviar por WhatsApp". Si ya tiene turno: lo muestra con "Cambiar" / "Cancelar" | RF-1 a RF-8 |
 | Tarjeta del turno en la agenda | Marca "Cargado por Colo"; "Enviar por WhatsApp" mientras esté activo | RF-9, RF-10 |
 | `/t` (pública, sin sesión) | Encabezado de marca; tarjeta del turno con estado (ícono + palabra); "Cambiar horario" (mismo selector que `/turnos`), "Cancelar turno" (advertencia si es tarde); aviso de Colo si canceló o movió; abajo y discreto "Creá tu cuenta"; estados: cargando, "Este enlace ya no es válido", error de red | RF-11 a RF-17 |
-| `/colo/clientes` | Aviso "Juan creó su cuenta y quedó vinculado · Desvincular" (se cierra al verlo); en la tarjeta de un cliente sin cuenta, "Vincular con…" (buscador de titulares y personas a cargo); en uno vinculado, "Desvincular" | RF-18 a RF-22b |
+| `/colo/clientes` | Vinculaciones por aprobar: "Una cuenta se registró con el mismo celular que Juan. ¿Es la misma persona?" con "Sí, es la misma" / "No es la misma" (cada una con su confirmación); en la tarjeta de un cliente sin cuenta, "Vincular con…" (buscador de titulares y personas a cargo); en la tarjeta de la cuenta, "Vinculados" con "Desvincular" | RF-18 a RF-22b |
 
 `/t`: `robots: noindex`, `Referrer-Policy: no-referrer`, CSP con nonce como las demás, `instant = false`.
 El proxy no crea sesión para `/t` (no la necesita).

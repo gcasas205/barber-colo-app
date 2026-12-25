@@ -83,8 +83,8 @@ export function memory() {
         countLinkFailures: async (ipHash, after) => state.failures.filter((f) => f.ipHash === ipHash && f.at > after).length,
         recordLinkFailure: async (ipHash, at) => void state.failures.push({ ipHash, at }),
         lastBarberMove: async (id) => {
-          const e = [...state.events].reverse().find((x) => x.appointmentId === id && x.actor === "barber" && x.kind === "rescheduled");
-          return e ? { fromStart: e.from!.start, toStart: e.to!.start, reason: e.reason! } : null;
+          const e = [...state.events].reverse().find((x) => x.appointmentId === id);
+          return e && e.actor === "barber" && e.kind === "rescheduled" ? { fromStart: e.from!.start, toStart: e.to!.start, reason: e.reason! } : null;
         },
         lastBarberCancel: async (id) => {
           const e = [...state.events].reverse().find((x) => x.appointmentId === id);
@@ -95,7 +95,7 @@ export function memory() {
           const c = state.customers.get(id);
           if (!c) return null;
           const holder = c.holderName ? [...state.customers.values()].find((h) => h.name === c.holderName && h.account === c.account) : null;
-          return { name: c.name, phone: holder ? holder.phone : c.phone, hasAccount: !c.isGuest, holderName: c.holderName };
+          return { name: c.name, phone: holder ? holder.phone : c.phone, hasAccount: !c.isGuest, holderName: c.holderName, linked: state.linked.has(id) };
         },
         setStatus: async (id, status) => void (state.appts.find((x) => x.id === id)!.status = status),
         addEvent: async (e) => void state.events.push({ ...e, id: String(state.events.length + 1) }),

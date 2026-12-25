@@ -29,11 +29,11 @@ export function searchQuery(raw: string): CustomerQuery | null {
 }
 
 /** Spec 005, RF-2: hasta 10 clientes activos. Solo Colo. */
-export async function searchCustomers(deps: Deps, actor: Actor, raw: string): Promise<CustomerMatch[]> {
+export async function searchCustomers(deps: Deps, actor: Actor, raw: string, opts: { accountsOnly?: boolean } = {}): Promise<CustomerMatch[]> {
   if (actor.kind !== "barber") return [];
   const query = searchQuery(raw);
   if (!query) return [];
-  return deps.store.transaction((tx) => tx.searchCustomers(query, SEARCH_LIMIT));
+  return deps.store.transaction((tx) => tx.searchCustomers({ ...query, accountsOnly: opts.accountsOnly }, SEARCH_LIMIT));
 }
 
 const matchOf = (c: CustomerRow): CustomerMatch => ({ id: c.id, kind: c.role, name: c.fullName, nickname: c.nickname, phone: c.phone, holderName: null });

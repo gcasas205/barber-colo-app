@@ -22,6 +22,9 @@ export async function isOffered(
 
 export const endOf = (start: Date, minutes: number): Interval => ({ start, end: new Date(start.getTime() + minutes * MINUTE) });
 
+/** Un horario libre, con la franja del local a la que pertenece (para agruparlos: "De 10:00 a 13:00"). */
+export type SlotStart = { start: Date; label: string; range: { opensAt: number; closesAt: number } };
+
 /**
  * Los horarios en que un servicio de `minutes` puede empezar un día, como los ve Colo (004, RF-25): sin
  * anticipación mínima ni ventana. `exclude`: un turno que se está moviendo (su horario cuenta libre y no se
@@ -32,12 +35,12 @@ export async function slotStarts(
   q: { minutes: number; exclude: Appointment | null },
   date: LocalDate,
   now: Date,
-): Promise<{ start: Date; label: string }[]> {
+): Promise<SlotStart[]> {
   const ctx = await tx.slotContext({ start: instantAt(date, 0), end: instantAt(addDays(date, 1), 0) }, q.exclude ? q.exclude.id : null);
   const config = { ...ctx.config, minNoticeMinutes: 0, maxAdvanceDays: 3650 };
   const starts = dayStarts({ date, ranges: ctx.ranges, config, serviceMinutes: q.minutes, occupations: ctx.occupations, now });
   const own = q.exclude?.start.getTime();
-  return starts.filter((s) => s.start.getTime() !== own).map((s) => ({ start: s.start, label: s.label }));
+  return starts.filter((s) => s.start.getTime() !== own).map((s) => ({ start: s.start, label: s.label, range: s.range }));
 }
 
 /** Los horarios libres de un día para mover el turno `a` (sin el suyo). */

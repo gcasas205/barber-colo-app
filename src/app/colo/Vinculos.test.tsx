@@ -1,16 +1,16 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { CustomerListItem, PhoneE164 } from "@/modules/customers";
-import { AvisosVinculacion } from "./AvisosVinculacion";
+import { Decide, VinculacionesPendientes } from "./VinculacionesPendientes";
 import { CustomerList } from "./CustomerList";
-import type { ClientesPage, LinkedView, NoticeView } from "./clientes-types";
+import type { ClientesPage, LinkedView, PendingView } from "./clientes-types";
 import { UnlinkControl, VincularCon, Vinculados } from "./Vinculos";
 
 vi.mock("./actions", () => ({
   linkCustomersAction: vi.fn(),
   unlinkCustomerAction: vi.fn(),
-  searchLinkTargetsAction: vi.fn(),
-  markLinkNoticesSeenAction: vi.fn(),
+  approveLinkingAction: vi.fn(),
+  rejectLinkingAction: vi.fn(),
   loadMoreCustomers: vi.fn(),
   saveNicknameAction: vi.fn(),
 }));
@@ -61,27 +61,38 @@ describe("vincular con… (RF-19)", () => {
   });
 });
 
-describe("avisos de cuentas que se vincularon solas (RF-18)", () => {
-  const notice: NoticeView = { id: "l1", manualId: "m1", manualName: "Juan Gómez", targetName: "Juan G. (demo)", linkedAt: 1 };
+describe("vinculaciones por aprobar (RF-18, decisión del 2026-12-25)", () => {
+  const pending: PendingView = { id: "l1", manualId: "m1", manualName: "Juan Gómez", targetName: "Juan G. (demo)", linkedAt: 1 };
 
-  it("dice quién, que quedó vinculado y a qué cuenta pasaron sus turnos, con Desvincular", () => {
-    const html = renderToStaticMarkup(<AvisosVinculacion notices={[notice]} onChanged={noop} />);
-    expect(html).toContain("Juan Gómez");
-    expect(html).toContain("creó su cuenta y quedó vinculado");
-    expect(html).toContain("cuenta de <strong>Juan G. (demo)</strong>");
-    expect(html).toContain("Desvincular");
-    expect(html).toContain('role="status"');
+  it("dice qué cuenta se registró con el celular de quién, que el turno sigue como estaba, y deja decidir", () => {
+    const html = renderToStaticMarkup(<VinculacionesPendientes items={[pending]} onChanged={noop} />);
+    expect(html).toContain("<strong>Juan G. (demo)</strong>");
+    expect(html).toContain("<strong>Juan Gómez</strong>, que cargaste vos");
+    expect(html).toContain("¿Es la misma");
+    expect(html).toContain("su turno sigue como estaba");
+    expect(html).toContain("Sí, es la misma");
+    expect(html).toContain("No es la misma");
   });
 
-  it("sin avisos, no muestra nada", () => {
-    expect(renderToStaticMarkup(<AvisosVinculacion notices={[]} onChanged={noop} />)).toBe("");
+  it("no ofrece 'Desvincular': una pendiente se rechaza", () => {
+    expect(renderToStaticMarkup(<VinculacionesPendientes items={[pending]} onChanged={noop} />)).not.toContain("Desvincular");
+  });
+
+  it("sin pendientes, no muestra nada", () => {
+    expect(renderToStaticMarkup(<VinculacionesPendientes items={[]} onChanged={noop} />)).toBe("");
+  });
+
+  it("las confirmaciones (se abren al tocar) no aparecen de entrada", () => {
+    const html = renderToStaticMarkup(<Decide manualId="m1" manual="Juan Gómez" account="Juan G." onDone={noop} />);
+    expect(html).not.toContain("Sí, aprobar");
+    expect(html).not.toContain("Sí, rechazar");
   });
 });
 
 describe("la lista de Clientes con vinculación", () => {
   it("un cliente sin cuenta ofrece 'Vincular con…'; una cuenta, 'Vinculados' y no 'Vincular con…'", () => {
     const html = renderToStaticMarkup(
-      <CustomerList initial={page([customer("g1", "guest", "Ana Núñez"), customer("h1", "holder", "Lucas Pérez")], { h1: [linked()] })} notices={[]} />,
+      <CustomerList initial={page([customer("g1", "guest", "Ana Núñez"), customer("h1", "holder", "Lucas Pérez")], { h1: [linked()] })} pending={[]} />,
     );
     expect(html.match(/Vincular con…/g)).toHaveLength(1);
     expect(html.match(/<h4[^>]*>.*?Vinculados/g)).toHaveLength(1);
@@ -90,14 +101,14 @@ describe("la lista de Clientes con vinculación", () => {
     expect(html.indexOf("Lucas Pérez")).toBeLessThan(html.indexOf("Vinculados a esta cuenta"));
   });
 
-  it("los avisos van arriba de la lista", () => {
+  it("lo pendiente va arriba de la lista", () => {
     const html = renderToStaticMarkup(
-      <CustomerList initial={page([customer("h1", "holder", "Lucas Pérez")])} notices={[{ id: "l1", manualId: "m1", manualName: "Juan Gómez", targetName: "Lucas", linkedAt: 1 }]} />,
+      <CustomerList initial={page([customer("h1", "holder", "Lucas Pérez")])} pending={[{ id: "l1", manualId: "m1", manualName: "Juan Gómez", targetName: "Lucas", linkedAt: 1 }]} />,
     );
-    expect(html.indexOf("creó su cuenta")).toBeLessThan(html.indexOf("Lucas Pérez"));
+    expect(html.indexOf("se registró con el mismo celular")).toBeLessThan(html.indexOf("Lucas Pérez"));
   });
 
   it("sin clientes, lo explica", () => {
-    expect(renderToStaticMarkup(<CustomerList initial={page([])} notices={[]} />)).toContain("Todavía no hay clientes registrados");
+    expect(renderToStaticMarkup(<CustomerList initial={page([])} pending={[]} />)).toContain("Todavía no hay clientes registrados");
   });
 });

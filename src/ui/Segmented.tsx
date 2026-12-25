@@ -1,5 +1,6 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useRef, type KeyboardEvent } from "react";
 import { cx } from "./cx";
 
@@ -71,11 +72,14 @@ export function Segmented({
             className={cx(
               "flex min-h-[52px] min-w-[8rem] flex-1 flex-col items-center justify-center rounded-[var(--radius-control)] px-4 py-1.5 text-center font-bold transition-colors",
               "focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
-              on ? "bg-esmalte text-sobre-esmalte shadow-[var(--shadow-chapa-control)]" : "text-tinta hover:bg-[rgb(29_47_82/0.06)]",
+              on ? "bg-esmalte text-sobre-esmalte shadow-[var(--shadow-chapa-control)] dark:ring-2 dark:ring-inset dark:ring-sobre-esmalte-suave" : "text-tinta hover:bg-[rgb(29_47_82/0.06)]",
               o.disabled && "cursor-not-allowed text-tinta-suave opacity-70 hover:bg-transparent",
             )}
           >
-            <span className="text-[17px]">{o.label}</span>
+            <span className="inline-flex items-center gap-1.5 text-[17px]">
+              {on ? <Check aria-hidden size={16} strokeWidth={3} /> : null}
+              {o.label}
+            </span>
             {o.hint ? <span className="text-[13px] font-normal">{o.hint}</span> : null}
           </button>
         );

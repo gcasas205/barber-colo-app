@@ -71,6 +71,7 @@ describe("las demás pantallas del enlace", () => {
   it("RF-14: el enlace no válido no dice nada del turno y manda a Colo", () => {
     const html = renderToStaticMarkup(<InvalidLink whatsapp={WA} />);
     expect(html).toContain("Este enlace ya no es válido");
+    expect(html).toContain("Si Colo te mandó otro enlace, usá ese.");
     expect(html).toContain("wa.me/5491138163491");
     expect(html).not.toMatch(/Corte|Hola,|\$ /);
   });
@@ -132,7 +133,8 @@ describe("cambiar el horario desde el enlace (RF-12)", () => {
 
   it("el servicio no se cambia y el título dice que es el horario nuevo", () => {
     expect(html).toContain("Elegí el horario nuevo");
-    expect(html).toContain("Hoy: jueves 3 de diciembre, 16:00.");
+    expect(html).toContain("Tu turno ahora: jueves 3 de diciembre, 16:00.");
+    expect(html).not.toContain("Hoy:"); // el turno puede no ser de hoy
     expect(html).toContain("Dejarlo como está");
     expect(html).toContain("Tu servicio · 30 min");
     expect(html.match(/aria-pressed/g)?.length).toBeGreaterThan(1);

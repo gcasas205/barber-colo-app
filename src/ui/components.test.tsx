@@ -45,6 +45,16 @@ describe("Button", () => {
   });
 });
 
+describe("Button de texto (revisión del 2026-12-25)", () => {
+  it("no hereda el relleno de 20 px de los otros: su texto se alinea con el contenido, con área táctil de 52 px", () => {
+    const text = html(<Button variant="texto">Cancelar</Button>);
+    expect(text).not.toContain("px-5");
+    expect(text).toContain("-ml-2");
+    expect(text).toContain("min-h-[52px]");
+    expect(html(<Button variant="esmalte">a</Button>)).toContain("px-5");
+  });
+});
+
 describe("AppHeader", () => {
   it("sin `back` muestra la insignia; con `back`, un enlace Volver en su lugar", () => {
     expect(html(<AppHeader title="Hoy" />)).toContain('alt="El Colo, Barbería y Peluquería"');

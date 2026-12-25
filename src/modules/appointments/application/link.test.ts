@@ -71,6 +71,24 @@ describe("abrir el enlace (RF-11, RF-14)", () => {
     expect(r.ok && r.value).toMatchObject({ start: at("17:00"), notice: { kind: "rescheduled", fromStart: at("16:00"), toStart: at("17:00"), reason: "Se me cruzó algo" } });
   });
 
+  it("RF-16: si después de que Colo lo movió el cliente lo cambia él, ya no dice que lo cambió Colo", async () => {
+    const { m, req, id } = await loaded();
+    expect((await rescheduleByBarber(m.deps, colo, id, at("17:00"), "Se me cruzó algo", at("09:00"))).ok).toBe(true);
+    expect((await openLink(m.deps, fakeLinks, req, at("09:30")).then((r) => r.ok && r.value.notice?.kind))).toBe("rescheduled");
+    const moved = await rescheduleByLink(m.deps, fakeLinks, req, at("18:00"), false, at("09:40"));
+    expect(moved).toMatchObject({ ok: true, value: { start: at("18:00"), notice: null } });
+    expect(await openLink(m.deps, fakeLinks, req, at("09:50"))).toMatchObject({ ok: true, value: { start: at("18:00"), notice: null } });
+  });
+
+  it("RF-16: si Colo lo mueve otra vez después, el aviso es el último movimiento", async () => {
+    const { m, req, id } = await loaded();
+    await rescheduleByBarber(m.deps, colo, id, at("17:00"), "Primero", at("09:00"));
+    await rescheduleByLink(m.deps, fakeLinks, req, at("18:00"), false, at("09:10"));
+    await rescheduleByBarber(m.deps, colo, id, at("19:00"), "Segundo", at("09:20"));
+    const r = await openLink(m.deps, fakeLinks, req, at("09:30"));
+    expect(r.ok && r.value.notice).toEqual({ kind: "rescheduled", fromStart: at("18:00"), toStart: at("19:00"), reason: "Segundo" });
+  });
+
   it("RF-16 (cambio del 2026-12-02): si Colo lo canceló, lo dice con el motivo hasta la hora de fin, sin poder cambiarlo", async () => {
     const { m, req, id } = await loaded();
     expect((await cancelByBarber(m.deps, colo, id, "Me enfermé", at("09:00"))).ok).toBe(true);

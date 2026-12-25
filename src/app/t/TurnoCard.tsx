@@ -6,6 +6,7 @@ import { APPOINTMENT_POLICY } from "@/modules/appointments";
 import { formatPesos, formatDayShort, localDateOf } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
+import { attempt, NO_CONNECTION } from "../_sesion/attempt";
 import { FormAlert } from "../_sesion/FormBits";
 import { cap, hour, when } from "../_reservar/turno-text";
 import { linkError, type CancelResult, type LinkTurno } from "./link-turno";
@@ -41,7 +42,8 @@ export function TurnoCard({
 
   function confirmCancel() {
     run(async () => {
-      const r = await cancel(late);
+      const r = await attempt(() => cancel(late));
+      if (!r) return setError(NO_CONNECTION);
       if (r.ok) return onCancelled(r.late);
       if (r.confirmLate) return setLateAsked(true);
       if (r.error === "INVALID") return onInvalid();
@@ -97,7 +99,7 @@ export function TurnoCard({
               <button
                 type="button"
                 onClick={onChange}
-                className="inline-flex min-h-[52px] items-center gap-2 rounded-[var(--radius-control)] bg-chapa px-5 font-bold text-tinta shadow-[var(--shadow-chapa-control)] focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste active:scale-[0.98]"
+                className="inline-flex min-h-[52px] items-center gap-2 rounded-[var(--radius-control)] bg-chapa px-5 font-bold text-tinta shadow-[var(--shadow-chapa-control)] focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sobre-esmalte active:scale-[0.98]"
               >
                 <CalendarClock aria-hidden size={20} strokeWidth={2.5} /> Cambiar horario
               </button>
@@ -107,7 +109,7 @@ export function TurnoCard({
             <button
               type="button"
               onClick={() => (setError(null), setConfirming(true))}
-              className="min-h-[48px] px-1 font-bold underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
+              className="min-h-[52px] px-1 font-bold underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sobre-esmalte"
             >
               Cancelar turno
             </button>

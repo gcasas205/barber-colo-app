@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/ui/Button";
 import { cx } from "@/ui/cx";
 import { dismissAvisoAction, loadAvisosAction } from "./avisos-actions";
-import { badgeLabel, badgeText, popoverPosition, type Aviso } from "./avisos";
+import { AVISOS_EVENT, badgeLabel, badgeText, popoverPosition, type Aviso } from "./avisos";
 
 const ICON = {
   cancelled: { Icon: CalendarX2, tone: "text-alerta" },
@@ -84,7 +84,7 @@ export function AvisosPanel({
                         href={a.href}
                         prefetch={false}
                         onClick={onClose}
-                        className="inline-flex min-h-[52px] items-center font-bold underline decoration-2 underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
+                        className="inline-flex min-h-[52px] min-w-[52px] items-center justify-center font-bold underline decoration-2 underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
                       >
                         Ver
                       </Link>
@@ -120,10 +120,19 @@ export function AvisosBell() {
   const titleId = useId();
   const panelId = useId();
 
+  // Una respuesta vieja no pisa a una nueva, y un aviso que ya se descartó no vuelve a aparecer por una respuesta que
+  // se pidió antes de descartarlo.
+  const latest = useRef(0);
+  const dismissed = useRef(new Set<string>());
   const refresh = useCallback(() => {
+    const mine = ++latest.current;
     loadAvisosAction().then(
-      (list) => (setAvisos(list), setState("ready")),
-      () => setState((s) => (s === "ready" ? s : "failed")),
+      (list) => {
+        if (mine !== latest.current) return;
+        setAvisos(list.filter((a) => !dismissed.current.has(a.id)));
+        setState("ready");
+      },
+      () => mine === latest.current && setState((s) => (s === "ready" ? s : "failed")),
     );
   }, []);
 
@@ -131,7 +140,11 @@ export function AvisosBell() {
     refresh();
     const onVisible = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    window.addEventListener(AVISOS_EVENT, refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(AVISOS_EVENT, refresh);
+    };
   }, [refresh]);
 
   const close = useCallback(() => {
@@ -172,7 +185,7 @@ export function AvisosBell() {
           if (!open) refresh();
           setOpen(!open);
         }}
-        className="relative grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full hover:bg-[rgb(243_245_244/0.12)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste active:scale-[0.97]"
+        className="relative grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full hover:bg-[rgb(243_245_244/0.12)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sobre-esmalte active:scale-[0.97]"
       >
         <Bell aria-hidden size={24} strokeWidth={2.25} />
         {count > 0 ? (
@@ -199,8 +212,9 @@ export function AvisosBell() {
             onRetry={() => (setState("loading"), refresh())}
             onDismiss={(a) => {
               if (!a.dismiss) return;
+              dismissed.current.add(a.id);
               setAvisos((list) => list.filter((x) => x.id !== a.id));
-              dismissAvisoAction(a.dismiss.via, a.dismiss.id).catch(refresh);
+              dismissAvisoAction(a.dismiss.eventId).catch(() => (dismissed.current.delete(a.id), refresh()));
             }}
           />
         </div>

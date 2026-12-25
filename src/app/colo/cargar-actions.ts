@@ -7,6 +7,7 @@ import { getActor } from "@/server/auth/actor";
 import { customersStore } from "@/server/customers";
 import { appOrigin, linkIssuer } from "@/server/links";
 import { whatsappHref } from "../_reservar/whatsapp";
+import { instantFrom } from "../_sesion/input";
 import type { CustomerMatch, LoadResult, NewCustomerResult, ShareResult } from "./cargar-types";
 import { dayOf, toSlots, type SlotList } from "./slot-list";
 
@@ -26,10 +27,13 @@ const MESSAGES: Record<string, string> = {
 };
 const text = (code: string) => MESSAGES[code] ?? "No pudimos guardar. Probá de nuevo.";
 
-/** RF-2: buscar clientes por nombre o celular. La autorización está en el caso de uso (solo el barbero). */
-export async function searchCustomersAction(query: unknown): Promise<CustomerMatch[]> {
+/**
+ * RF-2: buscar clientes por nombre o celular. `accountsOnly`: solo titulares y personas a cargo (para vincular; el
+ * filtro va en la consulta, antes del tope de resultados). La autorización está en el caso de uso (solo el barbero).
+ */
+export async function searchCustomersAction(query: unknown, accountsOnly?: unknown): Promise<CustomerMatch[]> {
   if (typeof query !== "string") return [];
-  return searchCustomers({ store: customersStore() }, await getActor(), query.slice(0, 60));
+  return searchCustomers({ store: customersStore() }, await getActor(), query.slice(0, 60), { accountsOnly: accountsOnly === true });
 }
 
 /** RF-3 y RF-4: cliente nuevo, o el que ya tiene ese celular. */
@@ -56,10 +60,11 @@ const isMissingLinkEnv = (e: unknown) => e instanceof Error && /LINK_(TOKEN_SECR
 
 /** RF-1 a RF-8: carga el turno y devuelve el WhatsApp ya armado. */
 export async function loadTurnoAction(customerId: unknown, serviceId: unknown, start: unknown): Promise<LoadResult> {
-  if (typeof customerId !== "string" || typeof serviceId !== "string" || typeof start !== "number") return { ok: false, error: text("TRY_AGAIN") };
+  const startAt = instantFrom(start);
+  if (typeof customerId !== "string" || typeof serviceId !== "string" || !startAt) return { ok: false, error: text("TRY_AGAIN") };
   try {
     const links = linkIssuer(await appOrigin());
-    const r = await bookByBarber(appointmentsDeps(), await getActor(), { customerId, serviceId, start: new Date(start) }, new Date(), links);
+    const r = await bookByBarber(appointmentsDeps(), await getActor(), { customerId, serviceId, start: startAt }, new Date(), links);
     if (r.ok) {
       const a = r.value.appointment;
       return { ok: true, id: a.id, start: a.start.getTime(), href: hrefOf(r.value.share), hasLink: r.value.share.link !== null };

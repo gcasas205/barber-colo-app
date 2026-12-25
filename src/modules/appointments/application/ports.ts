@@ -48,7 +48,7 @@ export type AppointmentOrigin = "customer" | "barber";
  * Spec 005: el cliente del turno y a quién escribirle. `hasAccount`: titular o persona a cargo (sin enlace,
  * RF-10). De una persona a cargo, `phone` es el del titular y `holderName` su nombre.
  */
-export type CustomerContact = { name: string; phone: string | null; hasAccount: boolean; holderName: string | null };
+export type CustomerContact = { name: string; phone: string | null; hasAccount: boolean; holderName: string | null; /** Ya se vinculó a una cuenta: no se le cargan turnos nuevos. */ linked: boolean };
 
 /**
  * Spec 005, plan §2: arma el enlace del turno. Lo implementa el servidor con los secretos; los casos de uso no

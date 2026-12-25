@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, formatDayLong, formatDayShort, type LocalDate } from "@/shared/kernel";
 import { BrandLoader } from "@/ui/brand/BrandLoader";
+import { refreshAvisos } from "../_sesion/avisos";
 import { AgendaDay, type AgendaBlock, type AgendaTurno } from "./AgendaDay";
 import { CargarTurno } from "./CargarTurno";
 import type { ServiceOption } from "./CargarSteps";
@@ -65,7 +66,8 @@ export function AgendaScreen({ initial, today, renderedAt, services }: { initial
   }, []);
   // El día en pantalla: queda visto, la dirección lo recuerda y se precargan los vecinos.
   useEffect(() => {
-    void markAgendaSeenAction(day);
+    // Al ver el día, sus turnos nuevos dejan de contar: la campanita se actualiza.
+    markAgendaSeenAction(day).then(refreshAvisos, () => undefined);
     window.history.replaceState(null, "", day === today ? "/colo" : `/colo?dia=${day}`);
     // Dos días para cada lado: tocando la flecha seguido, el siguiente ya está.
     const id = window.setTimeout(() => {

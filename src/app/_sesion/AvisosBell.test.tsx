@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { localDate } from "@/shared/kernel";
-import { avisoOfLink, avisoOfNotice, avisosOfNewDays } from "./avisos";
+import { avisoOfNotice, avisoOfPending, avisosOfNewDays } from "./avisos";
 import { AvisosBell, AvisosPanel } from "./AvisosBell";
 
 vi.mock("./avisos-actions", () => ({ loadAvisosAction: vi.fn(), dismissAvisoAction: vi.fn() }));
@@ -30,10 +30,11 @@ describe("la campanita del encabezado (pedido del 2026-12-25)", () => {
     expect(html).not.toContain("bg-poste");
   });
 
-  it("el botón mide 52 px y tiene foco visible", () => {
+  it("el botón mide 52 px y su foco es claro: el anillo rojo sobre el azul del encabezado no se ve (2,1:1)", () => {
     const html = renderToStaticMarkup(<AvisosBell />);
     expect(html).toContain("h-[52px] w-[52px]");
-    expect(html).toContain("focus-visible:outline-poste");
+    expect(html).toContain("focus-visible:outline-sobre-esmalte");
+    expect(html).not.toContain("focus-visible:outline-poste");
   });
 });
 
@@ -62,13 +63,14 @@ describe("la ventana de avisos", () => {
     expect(html).not.toContain(">Ver<");
   });
 
-  it("para Colo, la cuenta vinculada se puede ver y descartar; los turnos nuevos solo se ven", () => {
-    const html = panel([avisoOfLink({ id: "l1", manualName: "Juan Gómez", targetName: "Lucas" }), ...avisosOfNewDays([{ date: localDate("2026-11-28"), count: 3 }])]);
-    expect(html).toContain("Juan Gómez creó su cuenta y quedó vinculado.");
+  it("para Colo, la vinculación por aprobar y los turnos nuevos solo se ven (llevan a donde se resuelven); ninguno se descarta", () => {
+    const html = panel([avisoOfPending({ id: "l1", manualName: "Juan Gómez" }), ...avisosOfNewDays([{ date: localDate("2026-11-28"), count: 3 }])]);
+    expect(html).toContain("Una cuenta se registró con el celular de Juan Gómez.");
+    expect(html).toContain("Falta que decidas si es la misma persona.");
     expect(html).toContain('href="/colo/clientes"');
     expect(html).toContain("Sáb 28: 3 turnos nuevos");
     expect(html).toContain('href="/colo?dia=2026-11-28"');
-    expect(html.match(/Entendido/g)).toHaveLength(1);
+    expect(html).not.toContain("Entendido");
     expect(html.match(/>Ver</g)).toHaveLength(2);
   });
 

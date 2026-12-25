@@ -2,7 +2,7 @@ import type { Actor } from "@/modules/identity";
 import { addDays, compareLocalDate, err, instantAt, localDateOf, ok, type LocalDate, type Result } from "@/shared/kernel";
 import { initialStatus, isUpcoming, validateBarberReason } from "../domain/policy";
 import { cancelCore, rescheduleCore, type ChangeError } from "./changes";
-import { endOf, freeStarts, isOffered } from "./slots";
+import { endOf, freeStarts, isOffered, type SlotStart } from "./slots";
 import type { AgendaItem, Appointment, AppointmentsDeps, AppointmentsTx, BarberNotice } from "./ports";
 
 const MINUTE = 60_000;
@@ -229,7 +229,7 @@ export async function getNewByDay(deps: AppointmentsDeps, actor: Actor, now: Dat
       tx.agenda({ start: instantAt(today, 0), end: instantAt(addDays(today, AHEAD_DAYS), 0) }),
       tx.agendaSeen(actor.userId, today), // solo importan los días desde hoy
     ]);
-    return ok(newByDay(upcoming, seen, null));
+    return ok(newByDay(upcoming.filter((i) => i.end.getTime() > now.getTime()), seen, null)); // lo que ya terminó no es un aviso
   });
 }
 
@@ -307,7 +307,7 @@ export async function barberFreeStarts(
   id: string,
   date: LocalDate,
   now: Date,
-): Promise<Result<{ start: Date; label: string }[], "NOT_ALLOWED" | "NOT_FOUND">> {
+): Promise<Result<SlotStart[], "NOT_ALLOWED" | "NOT_FOUND">> {
   if (actor.kind !== "barber") return NOT_ALLOWED;
   return deps.transaction(async (tx) => {
     const a = await tx.get(id);

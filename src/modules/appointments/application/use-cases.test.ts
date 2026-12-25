@@ -565,6 +565,15 @@ describe("turnos nuevos de todos los días, para la campanita de Colo (spec 005,
     expect(await news(m)).toEqual([]);
   });
 
+  it("un turno de hoy que ya terminó no cuenta", async () => {
+    const m = memory();
+    await booked(m, lucas, at("16:00"), "1", at("07:00"));
+    const r = await getNewByDay(m.deps, colo, at("16:30"));
+    expect(r.ok && r.value).toEqual([]);
+    const before = await getNewByDay(m.deps, colo, at("16:29"));
+    expect(before.ok && before.value).toEqual([{ date: localDate("2026-11-25"), count: 1 }]);
+  });
+
   it("mira desde hoy hasta 90 días y las marcas de 'visto' desde hoy", async () => {
     const m = memory();
     const { deps, asked } = recording(m.deps);

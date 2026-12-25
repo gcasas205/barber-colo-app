@@ -61,6 +61,22 @@ describe("paso 2: servicio y horario (RF-1)", () => {
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Seguir/);
     expect(html).toContain("Volver");
   });
+
+  it("atajos para hoy y mañana (hoy marcado), y el resumen de lo elegido fijo abajo con 'Seguir' (revisión del 2026-12-25)", () => {
+    const html = renderToStaticMarkup(<SlotStep services={services} today={today} onPick={noop} onBack={noop} />);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Hoy</);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>Mañana</);
+    expect(html).toContain("Otro día");
+    expect(html).toContain("sticky bottom-0");
+    expect(html).toContain("Corte · elegí un horario");
+    expect(html.indexOf("sticky bottom-0")).toBeLessThan(html.indexOf(">Seguir<"));
+  });
+
+  it("el servicio elegido lleva tilde además del color (en oscuro el color solo casi no se ve)", () => {
+    const html = renderToStaticMarkup(<SlotStep services={services} today={today} onPick={noop} onBack={noop} />);
+    expect(html).toMatch(/aria-checked="true"[^>]*>.*<svg[^>]*aria-hidden="true"/);
+    expect(html).toContain("dark:ring-sobre-esmalte-suave");
+  });
 });
 
 describe("paso 3: el resumen (RF-5, RF-7)", () => {

@@ -1,8 +1,8 @@
 import "server-only";
-import { listCustomers, listLinkedManuals, listLinkNotices, type ListCursor } from "@/modules/customers";
+import { listCustomers, listLinkedManuals, listPendingLinkings, type ListCursor } from "@/modules/customers";
 import type { Actor } from "@/modules/identity";
 import { customersStore } from "@/server/customers";
-import type { ClientesPage, NoticeView } from "./clientes-types";
+import type { ClientesPage, PendingView } from "./clientes-types";
 
 /** Una tanda de la lista de Clientes (RF-19 de la 002) con lo vinculado a cada cuenta (spec 005, RF-22b). */
 export async function clientesPage(actor: Actor, after: ListCursor | null): Promise<ClientesPage> {
@@ -17,7 +17,13 @@ export async function clientesPage(actor: Actor, after: ListCursor | null): Prom
   };
 }
 
-/** Spec 005, RF-18: las cuentas que se vincularon solas y Colo todavía no vio. */
-export async function noticesView(actor: Actor): Promise<NoticeView[]> {
-  return (await listLinkNotices({ store: customersStore() }, actor)).map((n) => ({ ...n, linkedAt: n.linkedAt.getTime() }));
+/** Spec 005, RF-18 (cambio del 2026-12-25): las cuentas que se registraron con el celular de un cliente y esperan a Colo. */
+export async function pendingView(actor: Actor): Promise<PendingView[]> {
+  return (await listPendingLinkings({ store: customersStore() }, actor)).map((p) => ({
+    id: p.id,
+    manualId: p.manualId,
+    manualName: p.manualName,
+    targetName: p.targetName,
+    linkedAt: p.linkedAt.getTime(),
+  }));
 }

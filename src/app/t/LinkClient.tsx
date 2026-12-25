@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ScheduleSnapshot } from "@/modules/schedule";
 import { BrandLoader } from "@/ui/brand/BrandLoader";
 import { cancelLinkAction, openLinkAction, rescheduleLinkAction, scheduleLinkAction } from "./actions";
@@ -39,13 +39,27 @@ async function open(token: string): Promise<View> {
 export function LinkClient({ whatsapp }: { whatsapp: string }) {
   const [view, setView] = useState<View>({ kind: "loading" });
   const [change, setChange] = useState<Change>(null);
-  const token = () => tokenFromAddress();
+  // El token con el que se abrió lo que se ve: las acciones usan ESTE, no vuelven a leer la dirección.
+  const tokenRef = useRef("");
+  const token = () => tokenRef.current;
 
   useEffect(() => {
     let current = true;
-    void open(tokenFromAddress()).then((v) => current && setView(v));
+    const load = (fresh: boolean) => {
+      tokenRef.current = tokenFromAddress();
+      if (fresh) {
+        setChange(null);
+        setView({ kind: "loading" });
+      }
+      void open(tokenRef.current).then((v) => current && setView(v));
+    };
+    load(false);
+    // Pegar otro enlace en la misma pestaña solo cambia el `#`: no recarga la página. Se vuelve a abrir.
+    const onHash = () => load(true);
+    window.addEventListener("hashchange", onHash);
     return () => {
       current = false;
+      window.removeEventListener("hashchange", onHash);
     };
   }, []);
 
@@ -65,7 +79,7 @@ export function LinkClient({ whatsapp }: { whatsapp: string }) {
   let body;
   if (view.kind === "loading") body = <BrandLoader label="Buscando tu turno…" />;
   else if (view.kind === "invalid") body = <InvalidLink whatsapp={whatsapp} />;
-  else if (view.kind === "failed") body = <LoadFailed onRetry={() => (setView({ kind: "loading" }), void open(token()).then(setView))} />;
+  else if (view.kind === "failed") body = <LoadFailed onRetry={() => (setView({ kind: "loading" }), void open(tokenRef.current).then(setView))} />;
   else if (view.kind === "cancelled") body = <CancelledByYou turno={view.turno} late={view.late} whatsapp={whatsapp} />;
   else if (view.turno.status === "cancelled") body = <CancelledByColo turno={view.turno} whatsapp={whatsapp} />;
   else if (change === "loading") body = <BrandLoader label="Buscando horarios…" />;

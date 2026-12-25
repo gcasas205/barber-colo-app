@@ -143,7 +143,8 @@ la reserva, la política de faltas y los descuentos.
   de prueba 1** y **Cliente de prueba 2**. CUANDO se toca una, EL SISTEMA completa el correo y la
   contraseña en el formulario, sin mostrar la contraseña. *(Igual que Corralap.)*
 - RF-22b. MIENTRAS una sesión es de prueba, EL SISTEMA muestra arriba de todo una franja fija "Modo de
-  prueba · Salir", para que nunca se confunda con la app real.
+  prueba · Salir", para que nunca se confunda con la app real. **Oculta desde el 2026-12-25 por decisión de Gonzalo**
+  (`SHOW_DEMO_BANNER` en `DemoBanner.tsx`; ver `specs/005-turnos-manuales-enlace/clarificacion.md`, 15).
 - RF-23. EL SISTEMA trata a Colo (demo) como barbero, con permiso para cambiar todo (D-15).
 - RF-24. CUANDO se desactivan los usuarios de prueba en la configuración, EL SISTEMA deja de mostrar los
   botones de prueba, rechaza cualquier ingreso de prueba aunque alguien tenga la dirección, y cierra las

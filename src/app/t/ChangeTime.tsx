@@ -9,6 +9,7 @@ import { localDateOf, serverClock, type LocalDate } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { BookingView } from "../_reservar/BookingView";
 import { hour, when } from "../_reservar/turno-text";
+import { attempt, NO_CONNECTION } from "../_sesion/attempt";
 import { FormAlert } from "../_sesion/FormBits";
 import { linkError, type LinkTurno, type RescheduleResult } from "./link-turno";
 
@@ -69,7 +70,8 @@ export function ChangeTime({
     if (selected === null) return;
     const start = selected;
     run(async () => {
-      const r = await reschedule(start, late);
+      const r = await attempt(() => reschedule(start, late));
+      if (!r) return setError(NO_CONNECTION);
       if (r.ok) return onDone(r.turno);
       if (r.error === "INVALID") return onInvalid();
       if (r.confirmLate) return setLateAsked(true);
@@ -84,8 +86,8 @@ export function ChangeTime({
       <div className="flex flex-col gap-2">
         <h1 className="text-[28px] font-bold leading-tight">Elegí el horario nuevo</h1>
         <p className="text-tinta-suave">
-          Hoy: {when(turno.start).toLowerCase()}.{" "}
-          <button type="button" onClick={onBack} className="min-h-[44px] font-bold text-tinta underline decoration-2 underline-offset-4">
+          Tu turno ahora: {when(turno.start).toLowerCase()}.{" "}
+          <button type="button" onClick={onBack} className="min-h-[52px] font-bold text-tinta underline decoration-2 underline-offset-4">
             Dejarlo como está
           </button>
         </p>

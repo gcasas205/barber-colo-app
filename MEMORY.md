@@ -14,6 +14,7 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resumí o eliminá lo 
 - P-16: titular + hasta 5 personas a cargo (hijos); cada persona es un cliente con su historial; notificaciones al titular.
 - D-20 (2026-12-25): la franja "Modo de prueba" (`SHOW_DEMO_BANNER`) y la invitación "Crear mi cuenta" del enlace (`SHOW_ACCOUNT_INVITE`) están apagadas por decisión de Gonzalo; se prenden con una constante. La invitación vuelve cuando esté Google.
 - Campanita de avisos (2026-12-25): `src/app/_sesion/AvisosBell.tsx` en el encabezado de `AppFrame`; ventana flotante, no modal; los avisos se piden con una acción al mostrarse (`avisos-actions.ts`). `AgendaScreen` lleva `key={day}`: sin eso, un `Link` a `/colo?dia=…` no cambiaba de día.
+- D-21 (2026-12-25): la vinculación automática por celular (cuenta que se registra con el celular de un cliente) queda **pendiente** hasta que Colo apruebe (`approveLinking`/`rejectLinking`, `customer_links.approved_at`): el celular no se verifica. Mientras está pendiente el turno y el enlace siguen como estaban.
 - D-11: usuarios de prueba temporales en el mismo entorno (Colo demo + 2 clientes), con botones en el login (spec 002). No se apagan solos: Gonzalo avisa cuando se publica y se desactivan a mano (+ `demo:purge`).
 - Seguridad 001: sin token de Supabase en GitHub (migraciones con `supabase db push --remote=<url>` dentro del job deploy, entorno `production` con aprobación), TLS verificado, `app_server` con permisos mínimos, cabeceras CSP/HSTS.
 - Supabase Cron para las tareas cada minuto: la ventana de confirmación es de 30 min y el cron gratis de Vercel no alcanza.
@@ -46,6 +47,7 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resumí o eliminá lo 
 - En la Mac de Gonzalo, `python3` es 3.10: las herramientas ub necesitan crear su `.venv` con `/usr/local/bin/python3.11`. El doble de Turnos está en `appointments/application/memory-deps.ts`.
 - e2e en la Mac de Gonzalo: no hay Playwright de Python instalado; un venv fuera del repo con `playwright==1.63.0` usa el Chromium ya descargado (1243); con otra versión pide bajar otro. La app local necesita además `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` (32+ caracteres, distintos).
 - `CustomerList` (y toda lista de Next que se actualice con `revalidatePath`): no copiar las props a un `useState`; si no, no se entera de lo nuevo. `login.py` lo detecta. `booking.py` falla de madrugada (depende de la hora). El e2e de la 005 gasta 5 de los 20 fallos de enlace por conexión: no correrlo 5 veces seguidas.
+- Acciones del servidor (`"use server"`): solo se exportan `async function`; en pantallas, correr toda acción dentro de `attempt()` (`_sesion/attempt.ts`): un fallo de red dentro de una Acción de React 19 va al error boundary y tira la pantalla. Los e2e no deben suponer la base vacía: otras pruebas dejan avisos y clientes.
 - TypeScript 7 rompe el lint: typescript-eslint (vía eslint-config-next) todavía no lo soporta. Dependabot ignora los majors de `typescript` y `@types/node`.
 
 ## Próximos pasos

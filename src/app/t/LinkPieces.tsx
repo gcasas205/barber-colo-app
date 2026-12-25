@@ -16,7 +16,7 @@ export function InvalidLink({ whatsapp }: { whatsapp: string }) {
       <h1 id="titulo-enlace" className="text-[28px] font-bold leading-tight">
         Este enlace ya no es válido
       </h1>
-      <p className="text-tinta-suave">Puede que el turno ya haya pasado o que se haya cancelado. Si necesitás un turno, escribile a Colo.</p>
+      <p className="text-tinta-suave">Puede que el turno ya haya pasado o que se haya cancelado. Si Colo te mandó otro enlace, usá ese. Si necesitás un turno, escribile a Colo.</p>
       <ContactLink number={whatsapp} />
     </section>
   );

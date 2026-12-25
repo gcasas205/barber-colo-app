@@ -61,6 +61,16 @@ describe("buscar clientes (spec 005, RF-2)", () => {
     expect(await searchCustomers({ store: m.store }, colo, "juan")).toHaveLength(10);
   });
 
+  it("solo cuentas (para vincular): el tope de 10 se aplica después de sacar a los sin cuenta", async () => {
+    const m = memoryStore();
+    for (let i = 0; i < 12; i++) await m.tx.createGuest({ fullName: `Juan Sin Cuenta ${i}`, phone: `+54911000000${String(i).padStart(2, "0")}` as PhoneE164 });
+    const lucas = await m.tx.createDemoHolder("u1", "Zzz Juan Titular"); // ordena después de los 12 sin cuenta
+    const tomi = await m.tx.createDependent({ accountUserId: "u1", fullName: "Zzz Juan Hijo", birthday: null, isDemo: false });
+    const found = await searchCustomers({ store: m.store }, colo, "juan", { accountsOnly: true });
+    expect(found.map((c) => c.id).sort()).toEqual([lucas, tomi].sort());
+    expect(await searchCustomers({ store: m.store }, colo, "juan")).toHaveLength(10); // sin el filtro, los sin cuenta llenan el tope
+  });
+
   it("RF-23: solo Colo", async () => {
     const { deps } = await seeded();
     const lucasActor: Actor = { kind: "customer", userId: "u1", customerId: "c1", profileComplete: true, demo: true };

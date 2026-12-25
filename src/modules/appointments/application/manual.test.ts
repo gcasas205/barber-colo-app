@@ -72,6 +72,13 @@ describe("Colo carga un turno (spec 005, RF-1 a RF-7)", () => {
     expect(m.state.appts).toHaveLength(0);
   });
 
+  it("a un cliente que ya se vinculó a una cuenta no se le carga otro turno (quedaría en el cliente que ya no existe)", async () => {
+    const m = memory();
+    m.state.linked.add("c2");
+    expect(await load(m, "c2")).toEqual({ ok: false, error: "CUSTOMER_NOT_FOUND" });
+    expect(m.state.appts).toHaveLength(0);
+  });
+
   it("RF-23: solo Colo carga turnos", async () => {
     const m = memory();
     for (const actor of [lucas, ana]) {

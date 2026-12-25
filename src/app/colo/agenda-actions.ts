@@ -4,6 +4,7 @@ import { barberFreeStarts, cancelByBarber, markAgendaSeen, rescheduleByBarber } 
 import { appointmentsDeps } from "@/server/appointments";
 import { getActor } from "@/server/auth/actor";
 import { parseLocalDate } from "@/shared/kernel";
+import { instantFrom } from "../_sesion/input";
 import { agendaData } from "./agenda-data";
 import type { AgendaData } from "./AgendaScreen";
 import { dayOf, toSlots, type SlotList } from "./slot-list";
@@ -45,8 +46,9 @@ export async function cancelTurnoAction(id: unknown, reason: unknown): Promise<A
 
 /** RF-25. */
 export async function moveTurnoAction(id: unknown, start: unknown, reason: unknown): Promise<AgendaResult> {
-  if (typeof id !== "string" || typeof start !== "number" || typeof reason !== "string") return fail("TRY_AGAIN");
-  const r = await rescheduleByBarber(appointmentsDeps(), await getActor(), id, new Date(start), reason.slice(0, 400), new Date());
+  const startAt = instantFrom(start);
+  if (typeof id !== "string" || !startAt || typeof reason !== "string") return fail("TRY_AGAIN");
+  const r = await rescheduleByBarber(appointmentsDeps(), await getActor(), id, startAt, reason.slice(0, 400), new Date());
   return r.ok ? done() : fail(r.error);
 }
 

@@ -193,14 +193,22 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
       await db.updateTable("app.appointments").set({ link_nonce: null, link_token_hash: null }).where("id", "=", id).execute();
     },
 
+    /**
+     * `linked`: el cliente se vinculó a una cuenta y Colo lo aprobó. Una vinculación pendiente (la cuenta se registró con
+     * su celular y Colo todavía no decidió) no invalida el enlace: el turno sigue siendo del cliente.
+     */
     async findByLinkHash(hash) {
       const r = await db
         .selectFrom("app.appointments as a")
         .innerJoin("app.customers as c", "c.id", "a.customer_id")
-        .select(["a.id", "c.linked_to"])
+        .select([
+          "a.id",
+          "c.linked_to",
+          sql<boolean>`exists (select 1 from app.customer_links l where l.manual_customer_id = c.id and l.unlinked_at is null and l.approved_at is null)`.as("pending"),
+        ])
         .where("a.link_token_hash", "=", Buffer.from(hash))
         .executeTakeFirst();
-      return r ? { id: r.id, linked: r.linked_to !== null } : null;
+      return r ? { id: r.id, linked: r.linked_to !== null && !r.pending } : null;
     },
 
     async countLinkFailures(ipHash, after) {
@@ -217,17 +225,16 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
       await db.insertInto("app.link_attempts").values({ ip_hash: ipHash, attempted_at: at }).execute();
     },
 
+    /** Solo si lo último que le pasó al turno es un movimiento de Colo (si el cliente lo cambió después, ya no vale). */
     async lastBarberMove(appointmentId) {
       const r = await db
         .selectFrom("app.appointment_events")
-        .select([sql<Date>`lower(from_period)`.as("from_start"), sql<Date>`lower(to_period)`.as("to_start"), "reason"])
+        .select([sql<Date>`lower(from_period)`.as("from_start"), sql<Date>`lower(to_period)`.as("to_start"), "actor", "kind", "reason"])
         .where("appointment_id", "=", appointmentId)
-        .where("actor", "=", "barber")
-        .where("kind", "=", "rescheduled")
         .orderBy("at", "desc")
         .orderBy("id", "desc")
         .executeTakeFirst();
-      return r ? { fromStart: new Date(r.from_start), toStart: new Date(r.to_start), reason: r.reason ?? "" } : null;
+      return r && r.actor === "barber" && r.kind === "rescheduled" ? { fromStart: new Date(r.from_start), toStart: new Date(r.to_start), reason: r.reason ?? "" } : null;
     },
 
     async lastBarberCancel(appointmentId) {
@@ -255,7 +262,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         .leftJoin("app.customers as h", (j) =>
           j.onRef("h.account_user_id", "=", "c.account_user_id").on("h.role", "=", "holder").on("c.role", "=", "dependent"),
         )
-        .select(["c.full_name", "c.phone_e164", "c.role", "h.full_name as holder_name", "h.phone_e164 as holder_phone"])
+        .select(["c.full_name", "c.phone_e164", "c.role", "c.linked_to", "h.full_name as holder_name", "h.phone_e164 as holder_phone"])
         .where("c.id", "=", customerId)
         .where("c.anonymized_at", "is", null)
         .executeTakeFirst();
@@ -266,6 +273,7 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
         phone: dependent ? r.holder_phone : r.phone_e164,
         hasAccount: r.role !== "guest",
         holderName: dependent ? r.holder_name : null,
+        linked: r.linked_to !== null,
       };
     },
 

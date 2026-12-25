@@ -69,7 +69,7 @@ describe("cancelar", () => {
 });
 
 describe("cambiar el horario", () => {
-  it.each([["16:00"], [1.5], [null], [undefined]])("un horario que no es un entero (%j) no se pide", async (bad) => {
+  it.each([["16:00"], [1.5], [null], [undefined], [NaN], [Infinity], [1e20]])("un horario que no es un entero (%j) no se pide", async (bad) => {
     expect(await rescheduleLinkAction(TOKEN, bad, false)).toEqual(INVALID);
     expect(uc.rescheduleByLink).not.toHaveBeenCalled();
   });

@@ -67,3 +67,13 @@ Dos reglas que surgieron al resolver 4 y 5, propuestas en la revisión y aprobad
     "Entendido". Colo: las cuentas que se vincularon solas y los turnos nuevos de cada día, con "Ver". No es un modal. Las
     pantallas que ya mostraban esos avisos (Inicio, Clientes, la agenda) los siguen mostrando. Lo demás que pueda llegar a
     avisar (confirmaciones, recordatorios, faltas) llega con las specs 006 a 008.
+17. **Vinculación automática pasa a necesitar la aprobación de Colo** (decisión de Gonzalo, 2026-12-25, a raíz de la revisión
+    de seguridad: el celular no se verifica y cualquiera con una cuenta podía quedarse con los turnos de otro cliente). La
+    cuenta igual guarda su celular (queda unida al cliente), pero la vinculación es **pendiente**: los turnos no se mueven y el
+    enlace sigue sirviendo. Colo **aprueba** (se mueve todo, como una vinculación a mano) o **rechaza** (a la cuenta se le saca el
+    celular, si todavía es ese, y el cliente queda como estaba). Reemplaza al RF-18 del 2026-12-01 y a su aviso "Desvincular": en
+    el aviso de una pendiente ya no hay "Desvincular" (casi nunca funcionaba: la cuenta tenía el mismo celular); se rechaza.
+    Vale también para los invitados que reservaron solos y se registran. Migración `20261225100000_link_approval.sql`.
+18. **A un cliente ya vinculado no se le cargan turnos nuevos** (hallazgo de la revisión): se rechaza como "cliente no encontrado".
+19. **Desvincular una vinculación ya aprobada por el sistema** sigue dando "primero la cuenta tiene que cambiar su celular" mientras
+    la cuenta use ese celular (RF-22b): el celular es único.

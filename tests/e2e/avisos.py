@@ -72,6 +72,18 @@ def wait_label(pg, text, timeout=15000):
     """Espera a que el contador de la campanita diga `text` (se arma después de mostrarse la pantalla)."""
     pg.locator(f"button[aria-haspopup=dialog][aria-label='{text}']:visible").wait_for(timeout=timeout)
 
+def clear_notices(pg):
+    """Otras pruebas dejan avisos de Colo sin descartar en esta cuenta: se descartan para partir de cero."""
+    pg.goto(B + "/turnos", wait_until="networkidle")
+    for _ in range(6):
+        for _ in range(40):
+            if "sin leer" in (bell(pg).get_attribute("aria-label") or ""): break
+            pg.wait_for_timeout(250)
+        if "sin leer" not in (bell(pg).get_attribute("aria-label") or ""): return
+        bell(pg).click(); panel(pg).wait_for()
+        panel(pg).locator("button:has-text('Entendido')").first.click(); pg.wait_for_timeout(600)
+        pg.keyboard.press("Escape")
+
 def no_overflow(pg): return pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 with sync_playwright() as p:
@@ -81,6 +93,7 @@ with sync_playwright() as p:
     # El cliente reserva; sin avisos todavía, su campanita está sin contador.
     cc, cl = login(b, "Cliente de prueba 1", "/turnos")
     complete_profile(cl)
+    clear_notices(cl)
     cancel_all(cl)
     hora = book(cl, day)
     cl.goto(B + "/turnos", wait_until="networkidle")
