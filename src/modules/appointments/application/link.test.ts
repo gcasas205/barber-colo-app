@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localDate } from "@/shared/kernel";
-import { cancelByLink, linkFreeStarts, openLink, rescheduleByLink } from "./link";
+import { cancelByLink, openLink, rescheduleByLink } from "./link";
 import { bookByBarber } from "./manual";
 import { at, colo, fakeLinks, memory, morning } from "./memory-deps";
 import { cancelByBarber, rescheduleByBarber } from "./use-cases";
@@ -146,16 +145,5 @@ describe("cambiar el horario desde el enlace (RF-12)", () => {
   it("con un enlace que no sirve, no", async () => {
     const { m } = await loaded();
     expect(await rescheduleByLink(m.deps, fakeLinks, { token: "x", ipHash: IP }, at("17:00"), false, at("09:00"))).toEqual(INVALID);
-  });
-
-  it("los horarios libres del día para cambiarlo: sin el suyo y con las reglas del cliente", async () => {
-    const { m, req } = await loaded();
-    const r = await linkFreeStarts(m.deps, fakeLinks, req, localDate("2026-11-25"), at("15:00"));
-    if (!r.ok) throw new Error();
-    const labels = r.value.map((s) => s.label);
-    expect(labels).not.toContain("16:00");
-    expect(labels).not.toContain("15:15"); // menos de 30 min
-    expect(labels).toContain("15:30");
-    expect(await linkFreeStarts(m.deps, fakeLinks, { token: "x", ipHash: IP }, localDate("2026-11-25"), at("15:00"))).toEqual(INVALID);
   });
 });

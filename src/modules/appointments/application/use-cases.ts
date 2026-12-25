@@ -295,6 +295,6 @@ export async function barberFreeStarts(
   return deps.transaction(async (tx) => {
     const a = await tx.get(id);
     if (!a || !isActive(a)) return err("NOT_FOUND" as const);
-    return ok(await freeStarts(tx, a, date, now, true));
+    return ok(await freeStarts(tx, a, date, now));
   });
 }

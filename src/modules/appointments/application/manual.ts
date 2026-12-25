@@ -119,6 +119,6 @@ export async function barberSlots(
   return deps.transaction(async (tx) => {
     const service = await tx.service(serviceId);
     if (!service?.active) return err("SERVICE_UNAVAILABLE" as const);
-    return ok(await slotStarts(tx, { minutes: service.durationMinutes, exclude: null }, date, now, true));
+    return ok(await slotStarts(tx, { minutes: service.durationMinutes, exclude: null }, date, now));
   });
 }

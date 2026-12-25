@@ -1,8 +1,9 @@
 """Pruebas de punta a punta de la spec 005 (turnos manuales). Uso: python3 -I tests/e2e/manuales.py [URL]
 Sin URL usa la app local en :3100 (con LINK_TOKEN_SECRET y LINK_HASH_PEPPER cargadas). Entra como "Colo (barbero)"
 a 360 px. Lo que crea lleva "(demo)" y los turnos quedan cancelados; el cliente cargado queda para `demo:purge`.
-Por ahora cubre T7 (cargar turno y enviar por WhatsApp); T9 suma la página del enlace y la vinculación."""
+Cubre T7 (cargar turno y enviar por WhatsApp) y T8 (la página pública del enlace); T9 suma la vinculación."""
 import os, random, sys
+from urllib.parse import parse_qs, urlparse
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
@@ -48,6 +49,26 @@ def choose_slot(pg, day, nth=0):
     s.locator("text=Paso 3 de 3").wait_for(timeout=8000)
     return label
 
+def link_of(href):
+    """El enlace del turno que lleva el texto del WhatsApp."""
+    text = parse_qs(urlparse(href).query)["text"][0]
+    return next(w for w in text.split() if "/t#" in w)
+
+def load_turno(pg, nombre, day, nth):
+    """Colo carga un turno a un cliente que ya existe (lo busca por nombre). Devuelve el enlace."""
+    open_sheet(pg)
+    s = sheet(pg)
+    s.locator("input[type=search]").fill(nombre)
+    s.locator("ul[aria-label='Clientes encontrados'] button").first.click()
+    s.locator("text=Paso 2 de 3").wait_for(timeout=8000)
+    choose_slot(pg, day, nth)
+    s.locator("button:has-text('Cargar turno')").click()
+    s.locator("text=Turno cargado").first.wait_for(timeout=15000)
+    link = link_of(s.locator("a:has-text('Enviar por WhatsApp')").get_attribute("href"))
+    s.locator("button:has-text('Listo')").click()
+    pg.locator("main:visible ul[aria-label='Turnos del día']").wait_for(timeout=10000)
+    return link
+
 def no_overflow(pg): return pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 with sync_playwright() as p:
@@ -92,6 +113,7 @@ with sync_playwright() as p:
     ok(href.startswith("https://wa.me/549") and "%2Ft%23" in href, "RF-8: WhatsApp con el celular del cliente y el enlace (token después de #)")
     ok("El mensaje lleva el enlace" in s.inner_text(), "RF-8: avisa que el mensaje lleva el enlace")
     ok(no_overflow(pg), "RNF: el final de la hoja no se desborda a 360 px")
+    link = link_of(href)
     pg.screenshot(path=f"{SHOTS}/manual-6-listo.png", full_page=True)
 
     # Al terminar, la agenda va al día del turno: "Cargado por Colo" y el botón para reenviar.
@@ -136,12 +158,78 @@ with sync_playwright() as p:
     s.locator("button[aria-label='Cerrar']").click()
     ok(pg.locator("dialog[open]").count() == 0, "la hoja se cierra con la X")
 
-    # Limpieza: Colo cancela el turno (con motivo, como siempre).
+    # ---- T8: la persona abre el enlace, sin cuenta, desde otro navegador (360 px) ----
+    TOKEN = link.split("#", 1)[1]
+    cx = b.new_context(viewport={"width": 360, "height": 800}); cp = cx.new_page()
+    requests = []
+    cp.on("request", lambda r: requests.append((r.url, r.headers.get("referer") or "")))
+    resp = cp.goto(link, wait_until="networkidle")
+    cp.locator("h1:has-text('Hola,')").wait_for(timeout=15000)
+    h = resp.headers
+    ok(h.get("referrer-policy") == "no-referrer", "RNF-1: la página del enlace no manda Referer (cabecera)")
+    ok(cp.locator("meta[name=referrer]").get_attribute("content") == "no-referrer", "RNF-1: ni por la etiqueta de la página")
+    ok("no-store" in h.get("cache-control", ""), "RNF-1: no se guarda en cachés")
+    ok(h.get("x-robots-tag") == "noindex, nofollow" and "noindex" in cp.locator("meta[name=robots]").get_attribute("content"), "RNF-1: no se indexa (cabecera y etiqueta)")
+    csp = h.get("content-security-policy", "")
+    script = next((d for d in csp.split("; ") if d.startswith("script-src")), "")
+    ok("'nonce-" in script and "unsafe-inline" not in script, "RNF-4 de la 002: la CSP con nonce también vale en el enlace")
+    ok(cx.cookies() == [], "RNF-1: abrir el enlace no crea ninguna sesión ni cookie")
+    texto = cp.inner_text("main")
+    nombre_pila = NOMBRE.split()[0]
+    ok(f"Hola, {nombre_pila}" in texto and "Corte" in texto and "Reservado" in texto and "$ 18.000" in texto, "RF-11: muestra el nombre de pila, el servicio, el precio y el estado")
+    ok(CELULAR.replace(" ", "")[-4:] not in texto.replace(" ", "").replace("-", ""), "RNF-2: no muestra el celular")
+    ok("Cambiar horario" in texto and "Cancelar turno" in texto and "Creá tu cuenta" in texto, "RF-12 y RF-17: ofrece cambiar, cancelar y crear la cuenta")
+    ok(no_overflow(cp), "RNF: la página no se desborda a 360 px")
+    cp.screenshot(path=f"{SHOTS}/enlace-1-turno.png", full_page=True)
+
+    cp.locator("button:has-text('Cambiar horario')").first.click()
+    cp.locator("h1:has-text('Elegí el horario nuevo')").wait_for(timeout=15000)
+    slots = cp.locator("button[aria-label$='elegir este horario']")
+    slots.first.wait_for(timeout=10000)
+    cp.screenshot(path=f"{SHOTS}/enlace-2-cambiar.png", full_page=True)
+    nuevo = slots.nth(3).get_attribute("aria-label").split(",")[0]
+    slots.nth(3).click()
+    cp.locator("div.sticky button:has-text('Cambiar horario')").click()
+    cp.locator("text=Cambiaste tu turno.").wait_for(timeout=15000)
+    ok(nuevo in cp.inner_text("main"), "RF-12: cambia el horario desde el enlace y el mismo enlace sigue sirviendo")
+    cp.screenshot(path=f"{SHOTS}/enlace-3-cambiado.png", full_page=True)
+    cp.reload(wait_until="networkidle"); cp.locator("h1:has-text('Hola,')").wait_for(timeout=15000)
+    ok(nuevo in cp.inner_text("main"), "RF-12: al recargar, el enlace muestra el horario nuevo")
+    ok(all(TOKEN not in url and TOKEN not in ref for url, ref in requests), "RNF-1 y RNF-2: el token no viaja en ninguna dirección ni Referer")
+
+    # Un enlace inventado y /t sin nada: la misma pantalla y ningún dato.
+    for destino, etiqueta in ((B + "/t#" + "a" * 43, "RF-14: un enlace inventado no es válido"), (B + "/t", "RF-14: /t sin enlace no es válido")):
+        x = cx.new_page(); x.goto(destino, wait_until="networkidle")
+        x.locator("h1:has-text('Este enlace ya no es válido')").wait_for(timeout=15000)
+        ok("Corte" not in x.inner_text("main") and "Hola," not in x.inner_text("main"), etiqueta + ", sin datos del turno")
+        if destino.endswith("a" * 43): x.screenshot(path=f"{SHOTS}/enlace-4-invalido.png", full_page=True)
+        x.close()
+
+    # Colo cancela con motivo: el enlace lo muestra (RF-16, cambio del 2026-12-02), sin poder cambiarlo.
+    pg.reload(wait_until="networkidle")
     card = pg.locator("main:visible ul[aria-label='Turnos del día']").locator(f"li:has-text('{NOMBRE}')")
     card.locator("button:has-text('Cancelar')").first.click()
     card.locator("input").fill("Prueba automática")
     card.locator("button:has-text('Cancelar el turno')").click()
     card.wait_for(state="detached", timeout=10000); ok(True, "limpieza: el turno de prueba quedó cancelado")
+    cp.reload(wait_until="networkidle")
+    cp.locator("h1:has-text('Colo canceló tu turno')").wait_for(timeout=15000)
+    ok("Prueba automática" in cp.inner_text("main") and "Cambiar horario" not in cp.inner_text("main"), "RF-16: si Colo cancela, el enlace dice el motivo y no deja cambiarlo")
+    cp.screenshot(path=f"{SHOTS}/enlace-5-colo-cancelo.png", full_page=True)
+
+    # Otro turno: ahora cancela la persona; el enlace deja de servir.
+    link2 = load_turno(pg, NOMBRE, target_day(3), 2)
+    c2 = cx.new_page(); c2.goto(link2, wait_until="networkidle")
+    c2.locator("h1:has-text('Hola,')").wait_for(timeout=15000)
+    c2.locator("button:has-text('Cancelar turno')").click()
+    c2.locator("text=¿Cancelás el turno?").wait_for(timeout=8000)
+    c2.screenshot(path=f"{SHOTS}/enlace-6-cancelar.png", full_page=True)
+    c2.locator("button:has-text('Sí, cancelar')").click()
+    c2.locator("h1:has-text('Cancelaste tu turno')").wait_for(timeout=15000); ok(True, "RF-12: cancela desde el enlace")
+    c2.screenshot(path=f"{SHOTS}/enlace-7-cancelaste.png", full_page=True)
+    c2.reload(wait_until="networkidle")
+    c2.locator("h1:has-text('Este enlace ya no es válido')").wait_for(timeout=15000); ok(True, "RF-14: después de cancelar, el enlace ya no sirve")
+    cx.close()
     b.close()
 
 print(f"\n{len(fails)} fallas" if fails else "\nTodo bien")

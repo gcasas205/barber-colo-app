@@ -50,8 +50,23 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
     - La dirección del enlace sale de `APP_URL` si está definida; si no, de la petición de Colo (autenticado).
       Hay que definir `APP_URL` en Vercel junto con las dos claves del enlace (T10).
     - Las claves del enlace se leen al armarlo: cargar el turno de un cliente con cuenta no las necesita.
-- [ ] **T8. [agente] Página `/t` del enlace.** RF-11 a RF-17, RNF-1, RNF-2
+- [x] **T8. [agente] Página `/t` del enlace.** RF-11 a RF-17, RNF-1, RNF-2
   - Hecho cuando: tests de componentes, cabeceras (`noindex`, `no-referrer`, CSP) y capturas.
+  - Nota (2026-12-25): `src/app/t/` (`page.tsx`, `LinkClient`, `TurnoCard`, `ChangeTime`, `LinkPieces`, `actions.ts`).
+    Cabeceras de `/t` en `src/shared/security/headers.ts` (que ahora arma las de `next.config.ts`): `Referrer-Policy:
+    no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, más las etiquetas `robots` y
+    `referrer` de la página. El proxy le pone la CSP con nonce pero no abre ni renueva sesión (`isLinkPath`).
+    Verificado en un navegador real a 360 px (`tests/e2e/manuales.py`, parte T8): cabeceras, CSP, sin cookies, el
+    token no viaja en ninguna dirección ni `Referer`, cambiar horario, cancelar (el enlace deja de servir), enlace
+    inventado y `/t` sin nada, y la cancelación de Colo con su motivo. Capturas revisadas.
+    **Decisiones mías, para revisar:**
+    - "Cambiar horario" usa el mismo selector que Reservar (como pide el plan). Por eso borré `linkFreeStarts`, que
+      escribí en la T5 para esto y quedó sin uso (también la rama "con las reglas del cliente" de `slotStarts`).
+    - La invitación a crear cuenta (RF-17) aparece siempre, también en "enlace no válido" y en "cancelaste".
+      Promete que "si usás este mismo celular, este turno pasa a tu cuenta" (es RF-18). Hoy "Crear mi cuenta" lleva
+      al ingreso (`/`), porque Google todavía no está (spec de publicación).
+    - Un token de más de 200 caracteres no se busca ni cuenta como intento (no puede ser un token).
+    - `/t` lleva el encabezado y el pie públicos (WhatsApp e Instagram de Colo), no la barra de la app.
 - [ ] **T9. [agente] Clientes: aviso, vincular y desvincular; e2e y validación.** RF-18 a RF-22b, criterios de finalización
   - Hecho cuando: `tests/e2e/manuales.py` y los e2e anteriores en verde en local; validación RF por RF.
 - [ ] **T10. [persona] Variables en Vercel, despliegue y e2e en producción.**

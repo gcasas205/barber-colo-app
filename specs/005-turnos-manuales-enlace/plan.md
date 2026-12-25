@@ -99,8 +99,10 @@ para los futuros activos.
   (caso 6); busca por hash; si no es válido registra el fallo y devuelve `INVALID` (misma respuesta para
   inventado, cancelado, pasado y vinculado: RF-14, caso 5). Si es válido devuelve solo nombre de pila,
   servicio, día, hora, precio, estado y el último aviso de Colo (RF-11, RF-16).
-- `cancelByLink` / `rescheduleByLink` / `linkFreeStarts`: validan el token igual y reusan el núcleo de
-  `cancelByCustomer` / `rescheduleByCustomer` (plazos de la 004, 2 reprogramaciones, mismo enlace: RF-12).
+- `cancelByLink` / `rescheduleByLink`: validan el token igual y reusan el núcleo de
+  `cancelByCustomer` / `rescheduleByCustomer` (plazos de la 004, 2 reprogramaciones, mismo enlace: RF-12). Los horarios para elegir salen de la foto de la
+  agenda (la misma de Reservar), que se pide solo con un enlace que sirve; no hay una lista de horarios por día
+  (cambio del 2026-12-25: se había pensado una, `linkFreeStarts`, y no hizo falta).
   El evento queda con `actor = 'customer'` y `actor_user_id = null`.
 
 **Arreglo de la 002, RF-17 (va antes de exponer clientes manuales)**

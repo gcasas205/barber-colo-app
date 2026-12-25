@@ -1,9 +1,8 @@
-import { err, ok, type LocalDate, type Result } from "@/shared/kernel";
+import { err, ok, type Result } from "@/shared/kernel";
 import { firstName, LINK_POLICY, linkIsValid } from "../domain/link";
 import { changeTiming, customerCanReschedule, type AppointmentStatus } from "../domain/policy";
 import { cancelCore, rescheduleCore, type ChangeError } from "./changes";
 import type { Appointment, AppointmentsDeps, AppointmentsTx, LinkIssuer } from "./ports";
-import { freeStarts } from "./slots";
 
 const MINUTE = 60_000;
 const INVALID = err("INVALID" as const);
@@ -129,20 +128,5 @@ export async function rescheduleByLink(
     if (!a) return INVALID;
     const moved = await rescheduleCore(tx, a, null, newStart, confirmLate, now);
     return moved.ok ? ok(await viewOf(tx, moved.value, now)) : moved;
-  });
-}
-
-/** Spec 005, RF-12: los horarios libres de un día para cambiar el turno (reglas del cliente, sin el suyo). */
-export async function linkFreeStarts(
-  deps: AppointmentsDeps,
-  links: LinkIssuer,
-  req: LinkRequest,
-  date: LocalDate,
-  now: Date,
-): Promise<Result<{ start: Date; label: string }[], "INVALID">> {
-  return deps.transaction(async (tx) => {
-    const a = await resolve(tx, links, req, now);
-    if (!a) return INVALID;
-    return ok(await freeStarts(tx, a, date, now, false));
   });
 }

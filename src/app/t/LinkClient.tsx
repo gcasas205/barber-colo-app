@@ -1,0 +1,105 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { ScheduleSnapshot } from "@/modules/schedule";
+import { BrandLoader } from "@/ui/brand/BrandLoader";
+import { cancelLinkAction, openLinkAction, rescheduleLinkAction, scheduleLinkAction } from "./actions";
+import { ChangeTime } from "./ChangeTime";
+import type { LinkTurno } from "./link-turno";
+import { AccountInvite, CancelledByColo, CancelledByYou, InvalidLink, LoadFailed } from "./LinkPieces";
+import { TurnoCard } from "./TurnoCard";
+
+type View =
+  | { kind: "loading" }
+  | { kind: "invalid" }
+  | { kind: "failed" }
+  | { kind: "turno"; turno: LinkTurno; flash: string | null }
+  | { kind: "cancelled"; turno: LinkTurno; late: boolean };
+
+/** Cambiar el horario: pidiendo la agenda, con la agenda, o sin poder pedirla. */
+type Change = null | "loading" | "failed" | ScheduleSnapshot;
+
+/** El token viaja después de `#`: el navegador no lo manda al servidor ni a ningún sitio (RNF-1, RNF-2). */
+const tokenFromAddress = () => (typeof window === "undefined" ? "" : window.location.hash.slice(1));
+
+async function open(token: string): Promise<View> {
+  if (!token) return { kind: "invalid" }; // /t sin nada después de #: ni se le pregunta al servidor
+  try {
+    const r = await openLinkAction(token);
+    return r.ok ? { kind: "turno", turno: r.turno, flash: null } : { kind: "invalid" };
+  } catch {
+    return { kind: "failed" };
+  }
+}
+
+/**
+ * Spec 005, T8 (RF-11 a RF-17): la página de quien abre el enlace de su turno, sin cuenta. Lee el token de la
+ * dirección, pide el turno al servidor y deja cambiar el horario o cancelar con las reglas de la 004.
+ */
+export function LinkClient({ whatsapp }: { whatsapp: string }) {
+  const [view, setView] = useState<View>({ kind: "loading" });
+  const [change, setChange] = useState<Change>(null);
+  const token = () => tokenFromAddress();
+
+  useEffect(() => {
+    let current = true;
+    void open(tokenFromAddress()).then((v) => current && setView(v));
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  const invalid = () => (setChange(null), setView({ kind: "invalid" }));
+
+  async function startChange() {
+    setChange("loading");
+    try {
+      const r = await scheduleLinkAction(token());
+      if (r.ok) setChange(r.snapshot);
+      else invalid();
+    } catch {
+      setChange("failed");
+    }
+  }
+
+  let body;
+  if (view.kind === "loading") body = <BrandLoader label="Buscando tu turno…" />;
+  else if (view.kind === "invalid") body = <InvalidLink whatsapp={whatsapp} />;
+  else if (view.kind === "failed") body = <LoadFailed onRetry={() => (setView({ kind: "loading" }), void open(token()).then(setView))} />;
+  else if (view.kind === "cancelled") body = <CancelledByYou turno={view.turno} late={view.late} whatsapp={whatsapp} />;
+  else if (view.turno.status === "cancelled") body = <CancelledByColo turno={view.turno} whatsapp={whatsapp} />;
+  else if (change === "loading") body = <BrandLoader label="Buscando horarios…" />;
+  else if (change === "failed") body = <LoadFailed onRetry={() => void startChange()} />;
+  else if (change) {
+    const turno = view.turno;
+    body = (
+      <ChangeTime
+        turno={turno}
+        snapshot={change}
+        reschedule={(start, late) => rescheduleLinkAction(token(), start, late)}
+        onDone={(t) => (setChange(null), setView({ kind: "turno", turno: t, flash: "Cambiaste tu turno." }))}
+        onBack={() => setChange(null)}
+        onInvalid={invalid}
+      />
+    );
+  } else {
+    const { turno, flash } = view;
+    body = (
+      <TurnoCard
+        turno={turno}
+        flash={flash}
+        cancel={(late) => cancelLinkAction(token(), late)}
+        onCancelled={(late) => setView({ kind: "cancelled", turno, late })}
+        onChange={() => void startChange()}
+        onInvalid={invalid}
+      />
+    );
+  }
+
+  return (
+    <>
+      {body}
+      {view.kind === "loading" ? null : <AccountInvite />}
+    </>
+  );
+}

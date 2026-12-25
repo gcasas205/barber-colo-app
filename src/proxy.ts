@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { sessionCsp } from "./shared/security/csp";
+import { isLinkPath } from "./shared/security/headers";
 
 /**
  * Pantallas con sesión (spec 002):
@@ -8,6 +9,7 @@ import { sessionCsp } from "./shared/security/csp";
  *    sus propios scripts; cualquier otro script, sin ese nonce, no corre.
  * 2. Refresca la sesión de Supabase (ADR-07).
  * Desde la spec 004 corre en todas las pantallas (la principal es el ingreso).
+ * Spec 005: la página del enlace del turno lleva la CSP pero no toca la sesión: quien la abre no la necesita.
  */
 export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -22,6 +24,7 @@ export async function proxy(request: NextRequest) {
     return res;
   };
   let response = next();
+  if (isLinkPath(request.nextUrl.pathname)) return response;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
