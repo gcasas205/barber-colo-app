@@ -114,6 +114,18 @@ export function createCustomersTx(db: Database): CustomersTx {
         .executeTakeFirstOrThrow();
       return r.id;
     },
+    async registerAccount(authUserId, { fullName, email }) {
+      // El índice único del titular decide la carrera: el que llega segundo no inserta y lee el del primero.
+      const created = await db
+        .insertInto("app.customers")
+        .values({ role: "holder", registered_by: "self", account_user_id: authUserId, full_name: fullName, email, is_demo: false })
+        .onConflict((oc) => oc.column("account_user_id").where("role", "=", "holder").doNothing())
+        .returningAll()
+        .executeTakeFirst();
+      if (created) return toRow(created);
+      const existing = await db.selectFrom("app.customers").selectAll().where("account_user_id", "=", authUserId).where("role", "=", "holder").executeTakeFirstOrThrow();
+      return toRow(existing);
+    },
     async listCustomers(limit, after) {
       let q = active()
         .select(["id", "role", "full_name", "phone_e164", "nickname", "is_demo", "created_at"])

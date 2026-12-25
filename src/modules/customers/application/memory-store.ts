@@ -4,7 +4,7 @@ import { PhoneConflictError } from "./ports";
 
 /** Implementación en memoria para los tests de los casos de uso. Imita las reglas de la base. */
 export function memoryStore() {
-  const customers = new Map<string, CustomerRow & { linkedTo: string | null; anonymized?: boolean; registeredBy?: "self" | "barber" }>();
+  const customers = new Map<string, CustomerRow & { linkedTo: string | null; anonymized?: boolean; registeredBy?: "self" | "barber"; email?: string | null }>();
   const devices = new Map<string, string>();
   const demo = new Map<string, { kind: DemoKind; customerId: string | null }>();
   const attempts: { ipHash: string; at: Date }[] = [];
@@ -49,6 +49,15 @@ export function memoryStore() {
       const id = nextId();
       customers.set(id, { id, role: "holder", accountUserId: authUserId, fullName, phone: null, birthday: null, nickname: null, isDemo: true, createdAt: new Date(clock++), linkedTo: null });
       return id;
+    },
+    registerAccount: async (authUserId, { fullName, email }) => {
+      // Como el índice único del titular: uno por cuenta (sin esperas: el test lo corre sin cola).
+      const existing = [...customers.values()].find((c) => c.role === "holder" && c.accountUserId === authUserId);
+      if (existing) return existing;
+      const id = nextId();
+      const created = { id, role: "holder" as const, accountUserId: authUserId, fullName, phone: null, birthday: null, nickname: null, isDemo: false, createdAt: new Date(clock++), linkedTo: null, email };
+      customers.set(id, created);
+      return created;
     },
     listCustomers: async (limit, after: ListCursor | null) =>
       active()

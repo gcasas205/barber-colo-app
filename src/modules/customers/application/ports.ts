@@ -69,6 +69,11 @@ export interface CustomersTx {
   findDemoAccount(authUserId: string): Promise<{ kind: DemoKind; customerId: string | null } | null>;
   saveDemoAccount(authUserId: string, kind: DemoKind, customerId: string | null): Promise<void>;
   createDemoHolder(authUserId: string, fullName: string): Promise<string>;
+  /**
+   * Spec 011, RF-3 y RF-13: el titular de una cuenta que entró con Google. Lo crea (sin celular, que no es de prueba, con su
+   * email) o, si la cuenta ya tiene uno, devuelve ese sin tocarlo. Seguro si dos pedidos llegan a la vez.
+   */
+  registerAccount(authUserId: string, input: { fullName: string; email: string }): Promise<CustomerRow>;
   listCustomers(limit: number, after: ListCursor | null): Promise<CustomerListRow[]>;
   /** Spec 005, RF-22b: las vinculaciones abiertas con estos titulares o con sus personas a cargo, por fecha. */
   linkedToHolders(holderIds: string[]): Promise<(LinkedCustomer & { holderId: string })[]>;
