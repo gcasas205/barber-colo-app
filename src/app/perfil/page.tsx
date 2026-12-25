@@ -15,6 +15,7 @@ import { Plate } from "@/ui/Plate";
 import { DemoBanner } from "../_sesion/DemoBanner";
 import { AppFrame } from "../_sesion/AppFrame";
 import { AvisosCard } from "../avisos/AvisosCard";
+import { GoogleButton } from "../ingresar/GoogleButton";
 import { SignOutForm } from "../_sesion/SignOutForm";
 import { Dependents, type DependentItem } from "./Dependents";
 import { ProfileForm } from "./ProfileForm";
@@ -80,7 +81,9 @@ async function Profile() {
           ) : (
             <p>Tu nombre y tu celular te los pedimos cuando reserves el primer turno.</p>
           )}
-          <p className="text-tinta-suave">Como invitado no acumulás visitas para los descuentos. Podés crear tu cuenta cuando quieras.</p>
+          <p className="text-tinta-suave">Como invitado no acumulás visitas para los descuentos. Podés crear tu cuenta con Google cuando quieras.</p>
+          {/* Spec 011, RF-11. Si el celular que cargó es el de este invitado, la cuenta lo une por teléfono (spec 002, RF-12). */}
+          <GoogleButton label="Crear cuenta con Google" />
         </Plate>
         {avisos}
         {salir}

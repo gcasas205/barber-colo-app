@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { getActor } from "@/server/auth/actor";
 import { authEnv } from "@/shared/config/env";
 import { SessionScreen } from "./_sesion/SessionScreen";
+import { GoogleButton, GoogleError, showsGoogleError } from "./ingresar/GoogleButton";
 import { GuestForm } from "./ingresar/GuestForm";
 import { LoginForm } from "./ingresar/LoginForm";
 import { PrefetchNext } from "./ingresar/PrefetchNext";
@@ -19,11 +20,12 @@ export const metadata: Metadata = {
   description: "Reservá tu turno con Colo: corte, completo y claritos.",
 };
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
   await connection();
   const actor = await getActor();
   if (actor.kind === "barber") redirect("/colo");
   if (actor.kind === "customer" || actor.kind === "guest") redirect("/turnos");
+  const { error } = await searchParams;
   return (
     <SessionScreen>
       <div className="flex flex-col gap-2">
@@ -31,6 +33,12 @@ export default async function Home() {
         <p className="text-tinta-suave">Ingresá con tu cuenta o entrá como invitado para ver los horarios libres.</p>
       </div>
       <PrefetchNext />
+      {showsGoogleError(error) ? <GoogleError /> : null}
+      {/* Spec 011, RF-1: primero Google (la forma de ingresar de los clientes); las cuentas de prueba, debajo. */}
+      <GoogleButton />
+      <p aria-hidden className="-my-2 text-center text-[15px] font-bold text-tinta-suave">
+        o con correo y contraseña
+      </p>
       <LoginForm showDemoUsers={authEnv().DEMO_ENABLED} />
       <section aria-labelledby="titulo-invitado" className="flex flex-col gap-4 border-t-2 border-linea pt-6">
         <h2 id="titulo-invitado" className="text-[20px] font-bold">
