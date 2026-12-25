@@ -2,11 +2,11 @@
 
 import { Link2, Link2Off } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
-import type { LinkedCustomer, LinkNotice } from "@/modules/customers";
+import type { LinkedCustomer, PendingLinking } from "@/modules/customers";
 import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
 import { FormAlert } from "../_sesion/FormBits";
-import { dismissLinkNoticeAction, linkCustomersAction, searchLinkTargetsAction, unlinkCustomerAction } from "./link-actions";
+import { approveLinkingAction, linkCustomersAction, rejectLinkingAction, searchLinkTargetsAction, unlinkCustomerAction } from "./link-actions";
 import { CustomerLine, SEARCH_DELAY_MS } from "./LoadTurno";
 import type { CustomerOption } from "./manual-types";
 
@@ -209,35 +209,115 @@ export function LinkedList({ linked }: { linked: LinkedCustomer[] }) {
   );
 }
 
-type NoticeView = Pick<LinkNotice, "id" | "manualId" | "manualName" | "targetName">;
+export type PendingView = Pick<PendingLinking, "id" | "manualId" | "manualName" | "targetName">;
 
-/** RF-18: el sistema vinculó solo a un cliente sin cuenta que creó su cuenta. */
-export function LinkNoticeView({ notice: n, pending, onDismiss }: { notice: NoticeView; pending: boolean; onDismiss: () => void }) {
+type DecideStep = "idle" | "approve" | "reject" | "pending";
+
+/**
+ * RF-18 (decisión del 2026-12-25): una cuenta se registró con el celular de un cliente que cargó Colo. El celular no se
+ * verifica, así que Colo decide si es la misma persona. Mientras no decida, nada cambia: el turno sigue como estaba.
+ */
+export function PendingLinkingView({
+  item: p,
+  step,
+  error,
+  onAsk,
+  onCancel,
+  onConfirm,
+}: {
+  item: PendingView;
+  step: DecideStep;
+  error: string | null;
+  onAsk: (to: "approve" | "reject") => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const choosing = step === "approve" || step === "reject";
   return (
-    <div className="flex flex-col gap-2 rounded-[var(--radius-chapa)] bg-chapa px-4 py-3 shadow-[inset_0_0_0_3px_var(--espera)]">
+    <div className="flex flex-col gap-3 rounded-[var(--radius-chapa)] bg-chapa px-4 py-3 shadow-[inset_0_0_0_3px_var(--esmalte-800)]">
       <p className="inline-flex items-start gap-2 text-[18px] font-bold">
         <Link2 aria-hidden size={20} strokeWidth={2.5} className="mt-1 shrink-0" />
-        {n.targetName} creó su cuenta y quedó vinculado
+        <span>
+          Una cuenta nueva ({p.targetName}) usa el celular de {p.manualName}
+        </span>
       </p>
-      <p className="text-[15px] text-tinta-suave">Lo tenías como {n.manualName}, sin cuenta: sus turnos pasaron a su cuenta.</p>
-      <div className="flex flex-wrap items-start gap-2">
-        <Button variant="esmalte" disabled={pending} onClick={onDismiss}>
-          Entendido
-        </Button>
-        <Unlink manualId={n.manualId} name={n.manualName} />
-      </div>
+      <p className="text-[15px] text-tinta-suave">
+        Lo cargaste vos, sin cuenta. ¿Es la misma persona? Hasta que decidas, su turno y su enlace siguen como estaban.
+      </p>
+      {step === "idle" ? (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="esmalte" onClick={() => onAsk("approve")}>
+            Sí, es la misma
+          </Button>
+          <Button variant="secundario" onClick={() => onAsk("reject")}>
+            No es la misma
+          </Button>
+        </div>
+      ) : (
+        <div className={BOX}>
+          <p>
+            {step === "reject" ? (
+              <>
+                A <strong>{p.targetName}</strong> se le saca ese celular (tiene que cargar el suyo) y <strong>{p.manualName}</strong> sigue como estaba, con su enlace.
+              </>
+            ) : (
+              <>
+                Los turnos de <strong>{p.manualName}</strong> pasan a la cuenta de <strong>{p.targetName}</strong> y el enlace que le mandaste deja de servir.
+              </>
+            )}
+          </p>
+          {error ? <FormAlert title="No se pudo">{error}</FormAlert> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="esmalte" disabled={!choosing} onClick={onConfirm}>
+              {step === "pending" ? "Guardando…" : step === "reject" ? "Sí, rechazar" : "Sí, aprobar"}
+            </Button>
+            <Button variant="texto" disabled={!choosing} onClick={onCancel}>
+              No
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-/** RF-18: los avisos sin ver, arriba de la lista. "Entendido" los cierra. */
-export function LinkNotices({ notices }: { notices: NoticeView[] }) {
-  const [pending, start] = useTransition();
-  if (notices.length === 0) return null;
+function PendingLinkingCard({ item, onDone }: { item: PendingView; onDone: () => void }) {
+  const [step, setStep] = useState<DecideStep>("idle");
+  const [choice, setChoice] = useState<"approve" | "reject">("approve");
+  const [error, setError] = useState<string | null>(null);
+  const [, start] = useTransition();
+  function confirm() {
+    setStep("pending");
+    setError(null);
+    start(async () => {
+      const act = choice === "approve" ? approveLinkingAction : rejectLinkingAction;
+      const r = await act(item.manualId).catch(() => ({ ok: false as const, error: "No pudimos guardar. Probá de nuevo." }));
+      if (r.ok) return onDone();
+      setStep(choice);
+      setError(r.error);
+    });
+  }
   return (
-    <section aria-label="Avisos" className="flex flex-col gap-3">
-      {notices.map((n) => (
-        <LinkNoticeView key={n.id} notice={n} pending={pending} onDismiss={() => start(() => dismissLinkNoticeAction(n.id))} />
+    <PendingLinkingView
+      item={item}
+      step={step}
+      error={error}
+      onAsk={(to) => (setChoice(to), setError(null), setStep(to))}
+      onCancel={() => (setStep("idle"), setError(null))}
+      onConfirm={confirm}
+    />
+  );
+}
+
+/** RF-18: las vinculaciones por aprobar, arriba de la lista. Se quedan hasta que Colo decide (no hasta que las mira). */
+export function PendingLinkings({ items }: { items: PendingView[] }) {
+  const [done, setDone] = useState<string[]>([]);
+  const visible = items.filter((i) => !done.includes(i.id));
+  if (visible.length === 0) return null;
+  return (
+    <section aria-label="Vinculaciones por aprobar" className="flex flex-col gap-3">
+      {visible.map((p) => (
+        <PendingLinkingCard key={p.id} item={p} onDone={() => setDone((d) => [...d, p.id])} />
       ))}
     </section>
   );

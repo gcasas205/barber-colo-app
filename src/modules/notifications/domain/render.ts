@@ -138,7 +138,11 @@ const RENDER: Record<NoticeKind, (c: Ctx, audience: NoticeAudience) => Text> = {
     title: c.d.forName ? `Colo le anotó un turno a ${first(c.d.forName)}` : "Colo te anotó un turno",
     body: `${need(c.kind, c.d, "serviceName")}, ${when(c, "start")}. Precio: ${formatPesos(need(c.kind, c.d, "priceCents"))}.`,
   }),
-  customer_linked: (c) => ({ title: "Cliente vinculado", body: `${person(c)} creó su cuenta y quedó vinculado.` }),
+  // 005, RF-18 (2026-12-25): el celular no se verifica, así que Colo decide si es la misma persona.
+  customer_linked: (c) => ({
+    title: "Una cuenta nueva necesita tu OK",
+    body: `${first(need(c.kind, c.d, "accountName"))} creó su cuenta con el celular de ${person(c)}. ¿Es la misma persona? Decilo en Clientes.`,
+  }),
   action_result: (c) => ({ title: "Listo", body: sentence(need(c.kind, c.d, "resultText")) }),
   test: () => ({ title: "Avisos activados", body: "Así te vamos a avisar de tus turnos." }),
   appointment_reminder: (c) => {

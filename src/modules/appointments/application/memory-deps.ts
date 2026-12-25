@@ -126,7 +126,7 @@ export function memory() {
           const c = state.customers.get(id);
           if (!c) return null;
           const holder = c.holderName ? [...state.customers.values()].find((h) => h.name === c.holderName && h.account === c.account) : null;
-          return { name: c.name, phone: holder ? holder.phone : c.phone, hasAccount: !c.isGuest, holderName: c.holderName };
+          return { name: c.name, phone: holder ? holder.phone : c.phone, hasAccount: !c.isGuest, holderName: c.holderName, linked: state.linked.has(id) };
         },
         setStatus: async (id, status) => void (state.appts.find((x) => x.id === id)!.status = status),
         addEvent: async (e) => void state.events.push({ ...e, id: String(state.events.length + 1) }),

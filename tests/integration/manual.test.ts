@@ -1,7 +1,7 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { barberStartsFor, book, bookByBarber, getDayAgenda, cancelByBarber, cancelByLink, openLink, rescheduleByBarber, rescheduleByLink, shareFor } from "@/modules/appointments";
-import { createManualCustomer, linkCustomers, listCustomers, listLinkNotices, saveProfile, searchCustomers, searchLinkTargets, unlinkCustomer } from "@/modules/customers";
+import { approveLinking, createManualCustomer, linkCustomers, listCustomers, listPendingLinkings, rejectLinking, saveProfile, searchCustomers, searchLinkTargets, unlinkCustomer } from "@/modules/customers";
 import { createCustomersStore } from "@/modules/customers/infrastructure/customers-store";
 import type { Actor } from "@/modules/identity";
 import { appointmentsDeps } from "@/server/appointments";
@@ -184,17 +184,67 @@ describe("vincular y desvincular contra la base (spec 005, T6)", () => {
     return { userId, customerId: rows[0].id as string };
   }
 
-  it("caso 7 (RF-18): una cuenta que carga el celular del cliente sin cuenta se vincula sola, con su turno, y Colo ve el aviso", async () => {
+  it("caso 7 (RF-18, 2026-12-25): una cuenta que carga el celular del cliente queda PENDIENTE: no se mueve nada y el enlace sigue sirviendo", async () => {
     const { manual, appointmentId } = await withAppointment("Juan Siete", 20);
+    const share = await shareFor(appointmentsDeps(db), colo, appointmentId, now, links);
+    const req = { token: share.ok ? share.value.text.split("/t#")[1]! : "", ipHash: `ip-${RUN}-20` };
     const cuenta = await account(20, "Juan Cuenta");
     const actor: Actor = { kind: "customer", userId: cuenta.userId, customerId: cuenta.customerId, profileComplete: false, demo: false };
     expect(await saveProfile({ store: createCustomersStore(db) }, actor, { name: "Juan Siete", phone: phone(20), birthday: null }, now)).toEqual({ ok: true, value: { merged: true } });
+    const { rows } = await admin.query("select customer_id, link_token_hash is not null as has_link from app.appointments where id = $1", [appointmentId]);
+    expect(rows[0]).toEqual({ customer_id: manual, has_link: true });
+    expect((await openLink(appointmentsDeps(db), links, req, at("09:00"))).ok).toBe(true); // el enlace del cliente sigue sirviendo
+    const pending = await listPendingLinkings({ store: createCustomersStore(db) }, colo);
+    expect(pending).toContainEqual(expect.objectContaining({ manualId: manual, manualName: "Juan Siete", targetName: "Juan Siete" }));
+    const link = await admin.query("select linked_by, approved_at, moved_appointment_ids from app.customer_links where manual_customer_id = $1", [manual]);
+    expect(link.rows).toEqual([{ linked_by: "system", approved_at: null, moved_appointment_ids: [] }]);
+  });
+
+  it("RF-18: Colo aprueba: el turno pasa a la cuenta, el enlace deja de servir, y se puede desvincular", async () => {
+    const { manual, appointmentId } = await withAppointment("Juan Aprueba", 25);
+    const share = await shareFor(appointmentsDeps(db), colo, appointmentId, now, links);
+    const req = { token: share.ok ? share.value.text.split("/t#")[1]! : "", ipHash: `ip-${RUN}-25` };
+    const cuenta = await account(25, "Juan Cuenta Aprueba");
+    const actor: Actor = { kind: "customer", userId: cuenta.userId, customerId: cuenta.customerId, profileComplete: false, demo: false };
+    const store = { store: createCustomersStore(db), newLink };
+    await saveProfile(store, actor, { name: "Juan Aprueba", phone: phone(25), birthday: null }, now);
+    expect(await unlinkCustomer(store, colo, manual, at("09:03"))).toEqual({ ok: false, error: "NOT_LINKED" }); // pendiente: se rechaza, no se desvincula
+    expect(await approveLinking(store, colo, manual, at("09:05"))).toEqual({ ok: true, value: undefined });
     const { rows } = await admin.query("select customer_id, link_token_hash from app.appointments where id = $1", [appointmentId]);
     expect(rows[0]).toEqual({ customer_id: cuenta.customerId, link_token_hash: null });
-    const notices = await listLinkNotices({ store: createCustomersStore(db) }, colo);
-    expect(notices).toContainEqual(expect.objectContaining({ manualId: manual, manualName: "Juan Siete", targetName: "Juan Siete" }));
-    const link = await admin.query("select linked_by, moved_appointment_ids from app.customer_links where manual_customer_id = $1", [manual]);
-    expect(link.rows).toEqual([{ linked_by: "system", moved_appointment_ids: [appointmentId] }]);
+    expect(await openLink(appointmentsDeps(db), links, req, at("09:06"))).toEqual({ ok: false, error: "INVALID" });
+    const link = await admin.query("select approved_at is not null as approved, moved_appointment_ids from app.customer_links where manual_customer_id = $1", [manual]);
+    expect(link.rows).toEqual([{ approved: true, moved_appointment_ids: [appointmentId] }]);
+    expect((await listPendingLinkings(store, colo)).some((p) => p.manualId === manual)).toBe(false);
+    expect(await approveLinking(store, colo, manual, at("09:07"))).toEqual({ ok: false, error: "NOT_PENDING" });
+  });
+
+  it("RF-18: Colo rechaza: a la cuenta se le saca el celular y el cliente sigue con su turno y su enlace", async () => {
+    const { manual, appointmentId } = await withAppointment("Juan Rechaza", 26);
+    const share = await shareFor(appointmentsDeps(db), colo, appointmentId, now, links);
+    const req = { token: share.ok ? share.value.text.split("/t#")[1]! : "", ipHash: `ip-${RUN}-26` };
+    const cuenta = await account(26, "Juan Cuenta Rechaza");
+    const actor: Actor = { kind: "customer", userId: cuenta.userId, customerId: cuenta.customerId, profileComplete: false, demo: false };
+    const store = { store: createCustomersStore(db), newLink };
+    await saveProfile(store, actor, { name: "Juan Rechaza", phone: phone(26), birthday: null }, now);
+    expect(await rejectLinking(store, colo, manual, at("09:05"))).toEqual({ ok: true, value: undefined });
+    const acc = await admin.query("select phone_e164 from app.customers where id = $1", [cuenta.customerId]);
+    expect(acc.rows[0].phone_e164).toBeNull();
+    const man = await admin.query("select linked_to from app.customers where id = $1", [manual]);
+    expect(man.rows[0].linked_to).toBeNull();
+    const { rows } = await admin.query("select customer_id from app.appointments where id = $1", [appointmentId]);
+    expect(rows[0].customer_id).toBe(manual);
+    expect((await openLink(appointmentsDeps(db), links, req, at("09:06"))).ok).toBe(true);
+    expect(await rejectLinking(store, colo, manual, at("09:07"))).toEqual({ ok: false, error: "NOT_PENDING" });
+  });
+
+  it("RF-18: a un cliente con vinculación pendiente no se le cargan turnos nuevos (se resuelve primero)", async () => {
+    const manual = await manualCustomer("Juan Pendiente", 27);
+    const cuenta = await account(27, "Juan Cuenta Pendiente");
+    const actor: Actor = { kind: "customer", userId: cuenta.userId, customerId: cuenta.customerId, profileComplete: false, demo: false };
+    await saveProfile({ store: createCustomersStore(db) }, actor, { name: "Juan Pendiente", phone: phone(27), birthday: null }, now);
+    const r = await bookByBarber(appointmentsDeps(db), colo, { customerId: manual, serviceId: await corte(), start: at("17:00") }, now, links);
+    expect(r).toEqual({ ok: false, error: "CUSTOMER_NOT_FOUND" });
   });
 
   it("casos 13 y 14: Colo vincula (el enlace deja de servir) y desvincula (enlace nuevo; el viejo no vuelve)", async () => {

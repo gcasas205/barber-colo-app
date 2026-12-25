@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Actor } from "@/modules/identity";
 import type { PhoneE164 } from "../domain/phone";
-import { dismissLinkNotice, linkCustomers, listLinkNotices, searchLinkTargets, unlinkCustomer } from "./linking";
+import { approveLinking, linkCustomers, listPendingLinkings, rejectLinking, searchLinkTargets, unlinkCustomer } from "./linking";
 import { createManualCustomer } from "./manual";
 import { memoryStore } from "./memory-store";
 import type { NewLink } from "./ports";
@@ -116,36 +116,104 @@ describe("desvincular (RF-22b)", () => {
   });
 });
 
-describe("al registrarse (RF-18, cambio del plan)", () => {
-  it("caso 7: una cuenta que carga el celular de un cliente sin cuenta se vincula sola, con sus turnos, y Colo ve el aviso", async () => {
-    const { m, deps, manual } = await seeded();
-    const nueva = await m.tx.createDemoHolder("u2", "Juan Cuenta");
-    const actor: Actor = { kind: "customer", userId: "u2", customerId: nueva, profileComplete: false, demo: true };
-    expect(await saveProfile(deps, actor, { name: "Juan", phone: "11 5555-1234", birthday: null }, NOW)).toEqual({ ok: true, value: { merged: true } });
-    expect(m.appts.get("jueves")).toMatchObject({ customerId: nueva, link: null });
-    expect(m.linkings).toEqual([expect.objectContaining({ manualId: manual, targetId: nueva, by: "system", at: NOW })]);
-    expect(await listLinkNotices(deps, colo)).toEqual([{ id: "l1", manualId: manual, manualName: "Juan", targetName: "Juan (demo)", linkedAt: NOW }]);
-    await dismissLinkNotice(deps, colo, "l1", LATER);
-    expect(await listLinkNotices(deps, colo)).toEqual([]);
+/** Una cuenta nueva que carga el celular de Juan (el cliente que cargó Colo): queda pendiente. */
+async function registered() {
+  const s = await seeded();
+  const nueva = await s.m.tx.createDemoHolder("u2", "Juan Cuenta");
+  const actor: Actor = { kind: "customer", userId: "u2", customerId: nueva, profileComplete: false, demo: true };
+  const saved = await saveProfile(s.deps, actor, { name: "Juan", phone: "11 5555-1234", birthday: null }, NOW);
+  return { ...s, nueva, actor, saved };
+}
+
+describe("al registrarse (RF-18, decisión del 2026-12-25): queda pendiente hasta que Colo apruebe", () => {
+  it("caso 7: la cuenta guarda su celular, pero no se mueve nada: el turno y su enlace siguen siendo del cliente", async () => {
+    const { m, manual, nueva, saved } = await registered();
+    expect(saved).toEqual({ ok: true, value: { merged: true } });
+    expect(m.customers.get(manual)!.linkedTo).toBe(nueva);
+    expect(m.appts.get("jueves")).toMatchObject({ customerId: manual, link: "viejo" });
+    expect(m.linkings).toEqual([expect.objectContaining({ manualId: manual, targetId: nueva, by: "system", at: NOW, movedAppointmentIds: [], approvedAt: null })]);
   });
 
-  it("T9 (límite del plan): si la cuenta usa el mismo celular, no se puede desvincular hasta que lo cambie", async () => {
-    const { m, deps, manual } = await seeded();
-    const nueva = await m.tx.createDemoHolder("u2", "Juan Cuenta");
-    const actor: Actor = { kind: "customer", userId: "u2", customerId: nueva, profileComplete: false, demo: true };
-    await saveProfile(deps, actor, { name: "Juan", phone: "11 5555-1234", birthday: null }, NOW);
-    expect(await unlinkCustomer(deps, colo, manual, LATER)).toEqual({ ok: false, error: "PHONE_TAKEN" });
+  it("Colo ve la cuenta que espera su decisión, y las vinculadas todavía no cuelgan del titular", async () => {
+    const { deps, manual, nueva, m } = await registered();
+    expect(await listPendingLinkings(deps, colo)).toEqual([{ id: "l1", manualId: manual, manualName: "Juan", targetId: nueva, targetName: "Juan (demo)", linkedAt: NOW }]);
+    expect(await m.tx.linkedToHolders([nueva])).toEqual([]);
+  });
+
+  it("solo Colo ve las pendientes", async () => {
+    const { deps, lucas } = await registered();
+    const cliente: Actor = { kind: "customer", userId: "u1", customerId: lucas, profileComplete: true, demo: true };
+    expect(await listPendingLinkings(deps, cliente)).toEqual([]);
+  });
+
+  it("aprobar: los turnos pasan a la cuenta, el enlace deja de servir y desde ahí se puede desvincular", async () => {
+    const { m, deps, manual, nueva } = await registered();
+    expect(await approveLinking(deps, colo, manual, LATER)).toEqual({ ok: true, value: undefined });
+    expect([...m.appts].filter(([, a]) => a.customerId === nueva).map(([id, a]) => [id, a.link])).toEqual([
+      ["jueves", null],
+      ["pasado", null],
+    ]);
+    expect(m.linkings[0]).toMatchObject({ approvedAt: LATER, movedAppointmentIds: ["jueves", "pasado"] });
+    expect(await listPendingLinkings(deps, colo)).toEqual([]);
+    expect(await m.tx.linkedToHolders([nueva])).toEqual([{ holderId: nueva, manualId: manual, name: "Juan", via: null }]);
+  });
+
+  it("rechazar: a la cuenta se le saca el celular y el cliente sigue como estaba, con su enlace", async () => {
+    const { m, deps, manual, nueva } = await registered();
+    expect(await rejectLinking(deps, colo, manual, LATER)).toEqual({ ok: true, value: undefined });
+    expect(m.customers.get(nueva)!.phone).toBeNull();
+    expect(m.customers.get(manual)!.linkedTo).toBeNull();
+    expect(m.appts.get("jueves")).toMatchObject({ customerId: manual, link: "viejo" });
+    expect(m.linkings[0]).toMatchObject({ closedAt: LATER });
+    expect(await listPendingLinkings(deps, colo)).toEqual([]);
+  });
+
+  it("rechazar no le saca el celular a la cuenta si ya lo había cambiado", async () => {
+    const { m, deps, manual, nueva, actor } = await registered();
+    await saveProfile(deps, { ...actor, profileComplete: true }, { name: "Juan", phone: "11 5555-0000", birthday: null }, NOW);
+    const otro = m.customers.get(nueva)!.phone;
+    expect(await rejectLinking(deps, colo, manual, LATER)).toEqual({ ok: true, value: undefined });
+    expect(m.customers.get(nueva)!.phone).toBe(otro);
+  });
+
+  it("rechazar con el celular ya tomado por otro cliente: no se puede (PHONE_TAKEN) y no cambia nada", async () => {
+    const { m, deps, manual, nueva, actor } = await registered();
+    await saveProfile(deps, { ...actor, profileComplete: true }, { name: "Juan", phone: "11 5555-0000", birthday: null }, NOW); // la cuenta suelta ese celular
+    await m.tx.createManualCustomer({ fullName: "Otro", phone: "+5491155551234" as PhoneE164, isDemo: false }); // y lo toma otro
+    expect(await rejectLinking(deps, colo, manual, LATER)).toEqual({ ok: false, error: "PHONE_TAKEN" });
+    expect(m.customers.get(manual)!.linkedTo).toBe(nueva);
+    expect(m.linkings[0]!.closedAt).toBeNull();
+  });
+
+  it("una pendiente no se desvincula (se rechaza); y una resuelta ya no se puede aprobar ni rechazar", async () => {
+    const { deps, manual } = await registered();
+    expect(await unlinkCustomer(deps, colo, manual, LATER)).toEqual({ ok: false, error: "NOT_LINKED" });
+    await approveLinking(deps, colo, manual, LATER);
+    expect(await approveLinking(deps, colo, manual, LATER)).toEqual({ ok: false, error: "NOT_PENDING" });
+    expect(await rejectLinking(deps, colo, manual, LATER)).toEqual({ ok: false, error: "NOT_PENDING" });
+  });
+
+  it("una vinculación que hace Colo a mano nace aprobada: no queda pendiente", async () => {
+    const { m, deps, manual, lucas } = await seeded();
+    await linkCustomers(deps, colo, manual, lucas, NOW);
+    expect(m.linkings[0]!.approvedAt).toEqual(NOW);
+    expect(await listPendingLinkings(deps, colo)).toEqual([]);
+  });
+
+  it("solo Colo aprueba o rechaza", async () => {
+    const { m, deps, manual, lucas } = await registered();
+    const cliente: Actor = { kind: "customer", userId: "u1", customerId: lucas, profileComplete: true, demo: true };
+    expect(await approveLinking(deps, cliente, manual, LATER)).toEqual({ ok: false, error: "NOT_ALLOWED" });
+    expect(await rejectLinking(deps, cliente, manual, LATER)).toEqual({ ok: false, error: "NOT_ALLOWED" });
+    expect(m.linkings[0]!.approvedAt).toBeNull();
+  });
+
+  it("después de aprobar, un cliente vinculado no se puede volver a rechazar y sí a desvincular (ya con el celular libre)", async () => {
+    const { deps, manual, actor } = await registered();
+    await approveLinking(deps, colo, manual, LATER);
+    expect(await unlinkCustomer(deps, colo, manual, LATER)).toEqual({ ok: false, error: "PHONE_TAKEN" }); // la cuenta aún tiene ese celular
     await saveProfile(deps, { ...actor, profileComplete: true }, { name: "Juan", phone: "11 5555-0000", birthday: null }, LATER);
     expect(await unlinkCustomer(deps, colo, manual, LATER)).toEqual({ ok: true, value: undefined });
-  });
-
-  it("los avisos son solo para Colo", async () => {
-    const { m, deps } = await seeded();
-    const cliente: Actor = { kind: "customer", userId: "u1", customerId: "x", profileComplete: true, demo: true };
-    m.linkings.push({ id: "l9", manualId: "a", targetId: "b", movedAppointmentIds: [], at: NOW, by: "system", closedAt: null, seenAt: null });
-    expect(await listLinkNotices(deps, cliente)).toEqual([]);
-    await dismissLinkNotice(deps, cliente, "l9", LATER);
-    expect(m.linkings[0]!.seenAt).toBeNull();
   });
 });
 

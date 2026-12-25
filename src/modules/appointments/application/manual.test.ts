@@ -31,6 +31,14 @@ describe("Colo carga un turno (spec 005, RF-1 a RF-7)", () => {
     expect(r.value.share).toEqual({ phone: "+5491138163491", text: expect.stringMatching(/^Hola Lucas! .*\nLo ves en la app\.$/) });
   });
 
+  it("RF-18b: a un cliente ya vinculado (o con la vinculación pendiente) no se le cargan turnos: no hay turno ni enlace", async () => {
+    const m = memory();
+    m.state.linked.add("c2");
+    expect(await load(m, "c2")).toEqual({ ok: false, error: "CUSTOMER_NOT_FOUND" });
+    expect(m.state.appts.filter((x) => x.customerId === "c2")).toEqual([]);
+    expect(m.state.links.size).toBe(0);
+  });
+
   it("RF-10: para una persona a cargo, se le escribe al titular nombrándola", async () => {
     const m = memory();
     const r = await load(m, "c3");

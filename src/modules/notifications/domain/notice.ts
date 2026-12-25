@@ -63,6 +63,8 @@ export type NoticeKind =
 export type NoticeData = {
   /** Nombre de la persona del turno (se usa solo el de pila). */
   personName?: string;
+  /** `customer_linked`: la cuenta que se registró con el celular de `personName` (solo el nombre de pila). */
+  accountName?: string;
   /** Titular que hizo el cambio por una persona a cargo (avisos a Colo, RF-32); null si es la misma persona. */
   holderName?: string | null;
   /** P-16: persona a cargo de quien es el turno. Lo completa la resolución del destinatario, no el que llama. */
