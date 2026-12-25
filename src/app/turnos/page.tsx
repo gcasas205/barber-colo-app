@@ -8,7 +8,8 @@ import { getActor } from "@/server/auth/actor";
 import { customersStore } from "@/server/customers";
 import { AppFrame } from "../_sesion/AppFrame";
 import { DemoBanner } from "../_sesion/DemoBanner";
-import { InicioClient, type Done, type NoticeView, type Person } from "./InicioClient";
+import { InicioClient, type Done, type Person } from "./InicioClient";
+import { noticeViewOf } from "./notice-view";
 import { displayName, toTurnoView, type TurnoView } from "./turno-view";
 
 /** Con sesión y CSP con nonce: ruta bloqueante, sin <Suspense> (RNF-4 de la 002). */
@@ -32,19 +33,7 @@ export default async function InicioPage({ searchParams }: PageProps<"/turnos">)
   ]);
 
   const turnos: TurnoView[] = mine.appointments.flatMap((a) => toTurnoView(a, a.isSelf) ?? []);
-  const n = mine.notice;
-  const notice: NoticeView | null = n
-    ? {
-        eventId: n.eventId,
-        kind: n.kind,
-        serviceName: n.serviceName,
-        fromStart: n.fromStart.getTime(),
-        toStart: n.toStart?.getTime() ?? null,
-        reason: n.reason,
-        customerName: displayName(n.customerName),
-        isSelf: n.isSelf,
-      }
-    : null;
+  const notice = mine.notice ? noticeViewOf(mine.notice) : null;
   const people: Person[] = [
     { customerId: actor.customerId ?? "", name: "Vos", isSelf: true },
     ...dependents.map((d) => ({ customerId: d.id, name: displayName(d.name), isSelf: false })),

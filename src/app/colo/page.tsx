@@ -31,6 +31,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/colo">) {
   return (
     <AppFrame area="colo" current="/colo" banner={actor.demo ? <DemoBanner /> : null}>
       <AgendaScreen
+        key={day}
         initial={data}
         today={today}
         renderedAt={now.getTime()}

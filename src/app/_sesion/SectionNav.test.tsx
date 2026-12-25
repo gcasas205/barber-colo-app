@@ -4,10 +4,17 @@ import { AppFrame } from "./AppFrame";
 import { SectionNav } from "./SectionNav";
 
 vi.mock("../_tema/ThemeControl", () => ({ ThemeControl: () => null }));
+vi.mock("./avisos-actions", () => ({ loadAvisosAction: vi.fn(), dismissAvisoAction: vi.fn() }));
 
 const current = (html: string) => [...html.matchAll(/aria-current="page"[^>]*>(?:<span[^>]*>)?(?:<svg[\s\S]*?<\/svg>)(?:<\/span>)?([^<]+)/g)].map((m) => m[1]);
 
 describe("secciones (spec 004c, RF-1 a RF-4)", () => {
+  it("el encabezado trae la campanita de avisos antes del tema (pedido del 2026-12-25)", () => {
+    const html = renderToStaticMarkup(<AppFrame area="cliente" current="/turnos">contenido</AppFrame>);
+    expect(html).toContain('aria-label="Avisos"');
+    expect(html.indexOf('aria-label="Avisos"')).toBeGreaterThan(html.indexOf("Inicio"));
+  });
+
   it("Colo: Agenda, Clientes y Ajustes; marcada la de la pantalla", () => {
     const html = renderToStaticMarkup(<SectionNav area="colo" current="/colo/clientes" variant="bar" />);
     expect(html).toContain('aria-label="Secciones"');

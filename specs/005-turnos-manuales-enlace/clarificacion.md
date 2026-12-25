@@ -62,3 +62,8 @@ Dos reglas que surgieron al resolver 4 y 5, propuestas en la revisión y aprobad
 15. **Franja "Modo de prueba" oculta** en todas las pantallas con sesión (decisión de Gonzalo). Deja sin efecto, por ahora,
     el RF-22b de la 002; se vuelve a mostrar con `SHOW_DEMO_BANNER = true` en `DemoBanner.tsx`. El texto de ayuda de los
     botones de prueba del formulario de ingreso se mantiene.
+16. **Campanita de avisos en el encabezado** (pedido de Gonzalo, 2026-12-25; no es parte de la 005 pero se hizo acá). Abre una
+    ventana flotante, sin ir a otra pantalla. Cliente: lo último que Colo hizo con sus turnos (cancelar o mover), con
+    "Entendido". Colo: las cuentas que se vincularon solas y los turnos nuevos de cada día, con "Ver". No es un modal. Las
+    pantallas que ya mostraban esos avisos (Inicio, Clientes, la agenda) los siguen mostrando. Lo demás que pueda llegar a
+    avisar (confirmaciones, recordatorios, faltas) llega con las specs 006 a 008.

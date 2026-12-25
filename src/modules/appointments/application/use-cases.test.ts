@@ -10,6 +10,7 @@ import {
   cancelByCustomer,
   dismissBarberNotice,
   getDayAgenda,
+  getNewByDay,
   markAgendaSeen,
   getMyAppointments,
   rescheduleByBarber,
@@ -530,5 +531,48 @@ describe("la agenda mira las marcas de 'visto' desde ayer (arreglo del CI del 20
     await booked(m, lucas, at("16:00", "2026-11-23"), "1", at("08:00", "2026-11-23"));
     await markAgendaSeen(m.deps, colo, localDate("2026-11-23"), at("09:00", "2026-11-23"));
     expect(await nuevo(m, "2026-11-23")).toEqual([true]);
+  });
+});
+
+describe("turnos nuevos de todos los días, para la campanita de Colo (spec 005, pedido del 2026-12-25)", () => {
+  const now = at("08:00");
+  const news = async (m: ReturnType<typeof memory>) => {
+    const r = await getNewByDay(m.deps, colo, now);
+    return r.ok ? r.value : null;
+  };
+
+  it("cuenta por día lo que el cliente reservó o movió y Colo todavía no vio; incluye el día de hoy", async () => {
+    const m = memory();
+    await booked(m, lucas, at("16:00"), "1", at("07:00"));
+    await booked(m, ana, at("17:00", "2026-11-27"), "1", at("07:05"));
+    expect(await news(m)).toEqual([
+      { date: localDate("2026-11-25"), count: 1 },
+      { date: localDate("2026-11-27"), count: 1 },
+    ]);
+  });
+
+  it("al ver un día, deja de contar", async () => {
+    const m = memory();
+    await booked(m, lucas, at("16:00"), "1", at("07:00"));
+    await markAgendaSeen(m.deps, colo, localDate("2026-11-25"), at("07:30"));
+    expect(await news(m)).toEqual([]);
+  });
+
+  it("lo cancelado no cuenta; lo que cargó Colo tampoco (no es un cambio del cliente)", async () => {
+    const m = memory();
+    const mine = await booked(m, lucas, at("16:00"), "1", at("07:00"));
+    await cancelByBarber(m.deps, colo, mine.appt.id, "Me enfermé", at("07:10"));
+    expect(await news(m)).toEqual([]);
+  });
+
+  it("mira desde hoy hasta 90 días y las marcas de 'visto' desde hoy", async () => {
+    const m = memory();
+    const { deps, asked } = recording(m.deps);
+    await getNewByDay(deps, colo, now);
+    expect(asked).toEqual([{ what: "agenda", start: at("00:00"), end: at("00:00", "2027-02-23") }]);
+  });
+
+  it("solo Colo", async () => {
+    expect(await getNewByDay(memory().deps, lucas, now)).toEqual({ ok: false, error: "NOT_ALLOWED" });
   });
 });

@@ -208,8 +208,28 @@ export async function getDayAgenda(
     const isNew = (i: AgendaItem) => isNewFor(i, seen);
     return ok({
       items: items.filter(isActive).map((i) => ({ ...i, isNew: isNew(i) })),
-      newElsewhere: countByDay(upcoming.filter((i) => localDateOf(i.start) !== date && isNew(i))),
+      newElsewhere: newByDay(upcoming, seen, date),
     });
+  });
+}
+
+/** Turnos nuevos por día, sin contar `except` (el día que Colo tiene en pantalla). */
+const newByDay = (items: AgendaItem[], seen: Map<LocalDate, Date>, except: LocalDate | null) =>
+  countByDay(items.filter((i) => localDateOf(i.start) !== except && isNewFor(i, seen)));
+
+/**
+ * Spec 005 (campanita, pedido del 2026-12-25): los turnos nuevos de todos los próximos días, también el de hoy.
+ * Se van al ver el día (`markAgendaSeen`), igual que el "Nuevo" de la agenda.
+ */
+export async function getNewByDay(deps: AppointmentsDeps, actor: Actor, now: Date): Promise<Result<NewElsewhere[], "NOT_ALLOWED">> {
+  if (actor.kind !== "barber") return NOT_ALLOWED;
+  return deps.transaction(async (tx) => {
+    const today = localDateOf(now);
+    const [upcoming, seen] = await Promise.all([
+      tx.agenda({ start: instantAt(today, 0), end: instantAt(addDays(today, AHEAD_DAYS), 0) }),
+      tx.agendaSeen(actor.userId, today), // solo importan los días desde hoy
+    ]);
+    return ok(newByDay(upcoming, seen, null));
   });
 }
 

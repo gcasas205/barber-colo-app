@@ -5,27 +5,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { APPOINTMENT_POLICY, changeTiming } from "@/modules/appointments";
-import { formatDayLong, formatDayShort, formatPesos, localDateOf, serverClock } from "@/shared/kernel";
+import { formatDayShort, formatPesos, localDateOf, serverClock } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
 import { cap, hour, of, TURNO_MESSAGES, turnosError, when } from "../_reservar/turno-text";
 import { FormAlert } from "../_sesion/FormBits";
 import { cancelAction, dismissNoticeAction, type TurnoResult } from "./actions";
+import { noticeText, type NoticeView } from "./notice-view";
 import type { TurnoView } from "./turno-view";
 
 const TICK_MS = 30_000;
 
-export type NoticeView = {
-  eventId: string;
-  kind: "cancelled" | "rescheduled";
-  serviceName: string;
-  fromStart: number;
-  toStart: number | null;
-  reason: string;
-  /** Spec 004b, RF-14: de quién era el turno. */
-  customerName: string;
-  isSelf: boolean;
-};
+export type { NoticeView };
 /** Las personas de la cuenta, para mostrar a quien no tiene turno (spec 004c, RF-7). */
 export type Person = { customerId: string; name: string; isSelf: boolean };
 /** Lo que se acaba de hacer en Reservar (RF-12, RF-13): Inicio arma el mensaje con sus propios datos. */
@@ -157,9 +148,7 @@ function BarberNotice({ notice }: { notice: NoticeView }) {
     <Plate className="flex flex-col items-start gap-3 p-5 shadow-[inset_0_0_0_2px_var(--alerta)]" role="alert">
       <p className="inline-flex items-start gap-2 text-[18px] font-bold">
         <Megaphone aria-hidden size={22} strokeWidth={2.5} className="mt-0.5 shrink-0 text-alerta" />
-        {notice.kind === "cancelled"
-          ? `Colo canceló ${of(notice)} de ${notice.serviceName} del ${formatDayLong(localDateOf(new Date(notice.fromStart)))} a las ${hour(notice.fromStart)}.`
-          : `Colo pasó ${of(notice)} de ${notice.serviceName} al ${formatDayLong(localDateOf(new Date(notice.toStart!)))} a las ${hour(notice.toStart!)}.`}
+        {noticeText(notice)}
       </p>
       <p>
         <span className="font-bold">Motivo:</span> {notice.reason}

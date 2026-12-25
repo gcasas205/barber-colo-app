@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/ui/brand/Badge";
 import { cx } from "@/ui/cx";
 import { ThemeControl } from "../_tema/ThemeControl";
+import { AvisosBell } from "./AvisosBell";
 import { SECTIONS, type Area, type SectionHref } from "./sections";
 import { SectionNav } from "./SectionNav";
 
@@ -51,6 +52,7 @@ export function AppFrame({
                 <Badge size={40} />
               </Link>
               <p className="letras-chapa min-w-0 flex-1 truncate text-[17px] lg:text-[20px]">{title}</p>
+              <AvisosBell />
               <ThemeControl />
             </div>
           </header>
