@@ -10,7 +10,6 @@ import { AppFrame } from "../_sesion/AppFrame";
 import { AvisosCard } from "../avisos/AvisosCard";
 import { agendaData } from "./agenda-data";
 import { AgendaScreen } from "./AgendaScreen";
-import { ColoSignOut } from "./ColoNav";
 
 /** Con sesión y CSP con nonce: ruta bloqueante, sin <Suspense> (RNF-4 de la 002). */
 export const instant = false;
@@ -44,7 +43,6 @@ export default async function AgendaPage({ searchParams }: PageProps<"/colo">) {
         services={services.map((s) => ({ id: s.id, name: s.name, durationMinutes: s.durationMinutes, priceCents: s.priceCents }))}
       />
       <AvisosCard publicKey={pushPublicKey()} audience="barber" dismissible />
-      <ColoSignOut />
     </AppFrame>
   );
 }

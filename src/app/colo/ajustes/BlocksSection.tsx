@@ -20,7 +20,9 @@ type Draft = { kind: "days" | "hours"; first: string; last: string; from: string
 
 /** RF-10 a RF-13: bloqueos vigentes y carga de uno nuevo, de días o de horas, con aviso opcional. */
 export function BlocksSection({ blocks, today }: { blocks: BlockItem[]; today: LocalDate }) {
-  const empty: Draft = { kind: "days", first: today, last: today, from: "10:00", to: "11:00", notice: "" };
+  // El borrador vacío se fija al mostrarse: si `today` cambia después (la pantalla quedó abierta pasada la medianoche),
+  // no por eso hay "cambios sin guardar".
+  const [empty] = useState<Draft>(() => ({ kind: "days", first: today, last: today, from: "10:00", to: "11:00", notice: "" }));
   const [draft, setDraft] = useState(empty);
   const [result, setResult] = useState<SaveResult | null>(null);
   const [pending, run] = useTransition();

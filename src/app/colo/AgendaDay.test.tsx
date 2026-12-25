@@ -97,6 +97,16 @@ describe("pestañas de la agenda (spec 008)", () => {
     expect(html).toContain("Juan");
   });
 
+  it("las tres pestañas entran en el ancho del celular: sin barra de desplazamiento y con 52 px o más de alto", () => {
+    const html = renderDay([turno({})], { upcoming: 1, attended: 0, cancelled_or_no_show: 2 });
+    const bar = html.match(/<div role="tablist"[^>]*class="([^"]*)"/)![1]!;
+    expect(bar).toContain("grid-cols-3");
+    expect(bar).not.toMatch(/overflow-x/);
+    const tab = html.match(/<button[^>]*role="tab"[^>]*class="([^"]*)"/)![1]!;
+    expect(tab).toContain("min-h-[64px]");
+    expect(tab).not.toContain("whitespace-nowrap"); // el texto largo ('Cancelados y faltas') baja de línea, no se corta
+  });
+
   it("caso 22: un día sin atendidos dice 'Atendidos 0' y, al abrirla, que todavía no hay", () => {
     const html = renderDay([turno({})], { upcoming: 1, attended: 0, cancelled_or_no_show: 0 }, "attended");
     expect(html).toContain("Todavía no hay turnos atendidos este día.");

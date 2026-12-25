@@ -122,7 +122,7 @@ export function AgendaDay({
           <TurnoItem t={now} day={day} onChanged={onChanged} isNow />
         </section>
       ) : null}
-      <div role="tablist" aria-label="Turnos del día por estado" className="flex gap-1 overflow-x-auto rounded-[var(--radius-control)] bg-chapa p-1 shadow-[inset_0_0_0_2px_var(--linea)]" onKeyDown={onKey}>
+      <div role="tablist" aria-label="Turnos del día por estado" className="grid grid-cols-3 gap-1 rounded-[var(--radius-control)] bg-chapa p-1 shadow-[inset_0_0_0_2px_var(--linea)]" onKeyDown={onKey}>
         {TABS.map((x) => (
           <button
             key={x.id}
@@ -135,7 +135,7 @@ export function AgendaDay({
             tabIndex={x.id === tab ? 0 : -1}
             onClick={() => setTab(x.id)}
             className={cx(
-              "inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[calc(var(--radius-control)-4px)] px-3 text-[16px] font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
+              "flex min-h-[64px] min-w-0 flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-control)-4px)] px-1 py-1.5 text-center text-[15px] font-bold leading-tight focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
               x.id === tab ? "bg-esmalte text-sobre-esmalte" : "text-tinta",
             )}
           >
