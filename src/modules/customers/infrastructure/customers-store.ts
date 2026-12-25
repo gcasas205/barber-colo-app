@@ -374,5 +374,5 @@ export function createCustomersTx(db: Database): CustomersTx {
 }
 
 export function createCustomersStore(db: Database): CustomersStore {
-  return { transaction: (fn) => db.transaction().execute((trx) => fn(createCustomersTx(trx))) };
+  return { transaction: (fn) => db.transaction().execute((trx) => fn(createCustomersTx(trx))), read: (fn) => fn(createCustomersTx(db)) };
 }

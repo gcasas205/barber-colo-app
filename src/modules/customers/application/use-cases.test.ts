@@ -212,7 +212,7 @@ describe("getOwnProfile", () => {
 });
 
 describe("bordes de perfil y contacto (ub-mode)", () => {
-  const failing = (error: Error): CustomersStore => ({ transaction: async () => Promise.reject(error) });
+  const failing = (error: Error): CustomersStore => ({ transaction: async () => Promise.reject(error), read: async () => Promise.reject(error) });
 
   it("si la base frena el teléfono en la carrera, se pide otro; cualquier otro error sigue de largo", async () => {
     const { actor } = await demoClient();

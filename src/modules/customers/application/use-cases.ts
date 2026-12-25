@@ -127,7 +127,7 @@ async function saveHolderContact(
   now: Date,
 ): Promise<Result<{ customerId: string }, "NOT_ALLOWED" | FormError>> {
   const id = actor.customerId;
-  const me = id ? await deps.store.transaction((tx) => tx.getCustomer(id)) : null;
+  const me = id ? await deps.store.read((tx) => tx.getCustomer(id)) : null;
   if (!id || !me) return err("NOT_ALLOWED");
   const saved = await saveProfile(deps, actor, { ...input, birthday: me.birthday }, now);
   return saved.ok ? ok({ customerId: id }) : saved;
@@ -184,7 +184,7 @@ export async function listCustomers(
   after: ListCursor | null,
 ): Promise<Result<{ items: CustomerListItem[]; next: ListCursor | null }, "NOT_ALLOWED">> {
   if (actor.kind !== "barber") return err("NOT_ALLOWED");
-  const { rows, linked } = await deps.store.transaction(async (tx) => {
+  const { rows, linked } = await deps.store.read(async (tx) => {
     const rows = await tx.listCustomers(CUSTOMERS_PAGE + 1, after);
     const holders = rows.slice(0, CUSTOMERS_PAGE).flatMap((r) => (r.role === "holder" ? [r.id] : []));
     return { rows, linked: holders.length ? await tx.linkedToHolders(holders) : [] };
@@ -224,7 +224,7 @@ export type OwnProfile = {
 export async function getOwnProfile(deps: { store: CustomersStore }, actor: Actor): Promise<OwnProfile | null> {
   if ((actor.kind !== "customer" && actor.kind !== "guest") || !actor.customerId) return null;
   const id = actor.customerId;
-  const c = await deps.store.transaction((tx) => tx.getCustomer(id));
+  const c = await deps.store.read((tx) => tx.getCustomer(id));
   if (!c) return null;
   return { kind: actor.kind, fullName: c.fullName, phone: c.phone, birthday: c.birthday, isDemo: c.isDemo };
 }

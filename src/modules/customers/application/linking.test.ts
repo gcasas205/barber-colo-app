@@ -140,6 +140,13 @@ describe("al registrarse (RF-18, decisión del 2026-12-25): queda pendiente hast
     expect(await m.tx.linkedToHolders([nueva])).toEqual([]);
   });
 
+  it("las pendientes y las búsquedas se leen sin abrir una transacción (van en cada pantalla de Clientes)", async () => {
+    const { m, deps, nueva } = await registered();
+    const readOnly = { ...deps, store: { ...m.store, transaction: () => Promise.reject(new Error("no debería abrir una transacción")) } };
+    expect((await listPendingLinkings(readOnly, colo)).map((p) => p.targetId)).toEqual([nueva]);
+    expect(await searchLinkTargets(readOnly, colo, "juan")).toBeInstanceOf(Array);
+  });
+
   it("solo Colo ve las pendientes", async () => {
     const { deps, lucas } = await registered();
     const cliente: Actor = { kind: "customer", userId: "u1", customerId: lucas, profileComplete: true, demo: true };

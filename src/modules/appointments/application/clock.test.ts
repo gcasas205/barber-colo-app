@@ -198,6 +198,12 @@ describe("runDailyJobs (RF-5, RF-24, RF-25)", () => {
 });
 
 describe("salud del reloj (RF-29)", () => {
+  it("tickHealth (va en cada agenda) lee sin abrir una transacción", async () => {
+    const m = memory();
+    const deps = { ...m.deps, transaction: () => Promise.reject(new Error("no debería abrir una transacción")) };
+    expect(await tickHealth(deps, colo, at("10:00"))).toEqual({ stale: true });
+  });
+
   it("touchTick guarda la corrida; tickHealth dice si está detenido (solo Colo)", async () => {
     const m = memory();
     expect(await tickHealth(m.deps, colo, at("10:00"))).toEqual({ stale: true });

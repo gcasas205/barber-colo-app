@@ -279,7 +279,8 @@ describe("personas a cargo (spec 004b, RF-8 a RF-16)", () => {
 
 /** Simula que otro pedido ganó la carrera en la base: reemplaza métodos de la transacción. */
 function raced(deps: AppointmentsDeps, over: Partial<Parameters<Parameters<AppointmentsDeps["transaction"]>[0]>[0]>): AppointmentsDeps {
-  return { transaction: (fn) => deps.transaction((tx) => fn({ ...tx, ...over })) };
+  const transaction: AppointmentsDeps["transaction"] = (fn) => deps.transaction((tx) => fn({ ...tx, ...over }));
+  return { transaction, read: transaction };
 }
 
 describe("casos de borde (ub-mode)", () => {
@@ -349,16 +350,15 @@ describe("casos de borde (ub-mode)", () => {
 /** Anota los rangos que se le piden a la base. */
 function recording(deps: AppointmentsDeps) {
   const asked: { what: string; start: Date; end: Date }[] = [];
-  const wrapped: AppointmentsDeps = {
-    transaction: (fn) =>
-      deps.transaction((tx) =>
-        fn({
-          ...tx,
-          slotContext: async (range, exclude) => (asked.push({ what: "slots", ...range }), tx.slotContext(range, exclude)),
-          agenda: async (range) => (asked.push({ what: "agenda", ...range }), tx.agenda(range)),
-        }),
-      ),
-  };
+  const transaction: AppointmentsDeps["transaction"] = (fn) =>
+    deps.transaction((tx) =>
+      fn({
+        ...tx,
+        slotContext: async (range, exclude) => (asked.push({ what: "slots", ...range }), tx.slotContext(range, exclude)),
+        agenda: async (range) => (asked.push({ what: "agenda", ...range }), tx.agenda(range)),
+      }),
+    );
+  const wrapped: AppointmentsDeps = { transaction, read: transaction };
   return { deps: wrapped, asked };
 }
 

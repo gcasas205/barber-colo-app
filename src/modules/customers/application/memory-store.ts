@@ -126,6 +126,6 @@ export function memoryStore() {
         }),
     anonymize: async (id) => void Object.assign(customers.get(id)!, { anonymized: true, fullName: "Cliente dado de baja", birthday: null, nickname: null }),
   };
-  const store: CustomersStore = { transaction: (fn) => fn(tx) };
+  const store: CustomersStore = { transaction: (fn) => fn(tx), read: (fn) => fn(tx) };
   return { store, customers, devices, demo, attempts, phoneChanges, tx, upcoming, appts, linkings };
 }
