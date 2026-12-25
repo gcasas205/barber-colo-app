@@ -41,6 +41,15 @@ describe("Button", () => {
     expect(html(<Button>a</Button>)).toContain("bg-chapa"); // secundario por defecto
     expect(html(<Button variant="esmalte">a</Button>)).toContain("bg-esmalte ");
     expect(html(<Button variant="texto">a</Button>)).toContain("underline");
+  });
+
+  it("todas las variantes miden 52 px o más de alto (DESIGN.md) y la de texto no tiene dos relleno distintos", () => {
+    for (const variant of ["principal", "esmalte", "secundario", "texto"] as const) {
+      const cls = html(<Button variant={variant}>a</Button>).match(/class="([^"]*)"/)![1]!;
+      expect(cls).toContain("min-h-[52px]");
+      expect(cls).not.toMatch(/min-h-\[(44|48)px\]/);
+      expect(cls.match(/(?:^| )px-\d/g)).toHaveLength(1); // un solo relleno horizontal: sin clases que se pisen
+    }
     expect(html(<Button className="w-full">a</Button>)).toContain("w-full");
   });
 });

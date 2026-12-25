@@ -23,5 +23,6 @@ export async function saveNicknameAction(_prev: NicknameState, form: FormData): 
 /** RF-19: la siguiente tanda de 50. */
 export async function loadMoreCustomers(after: ListCursor) {
   const result = await listCustomers({ store: customersStore() }, await getActor(), after);
-  return result.ok ? result.value : { items: [], next: null };
+  // Si no se pudo (sin permiso, o falló), `null`: la pantalla lo dice en vez de dar la lista por terminada.
+  return result.ok ? result.value : null;
 }

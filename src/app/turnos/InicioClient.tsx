@@ -281,7 +281,7 @@ function TurnoCard({
             <button
               type="button"
               onClick={() => (setError(null), setConfirming(true))}
-              className="min-h-[48px] px-1 font-bold underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
+              className="min-h-[52px] px-1 font-bold underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
             >
               Cancelar turno
             </button>

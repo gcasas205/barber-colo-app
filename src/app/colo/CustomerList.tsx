@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import type { CustomerListItem, ListCursor } from "@/modules/customers";
 import { Button } from "@/ui/Button";
+import { attempt, NO_CONNECTION } from "../_sesion/attempt";
+import { FormAlert } from "../_sesion/FormBits";
 import { loadMoreCustomers } from "./actions";
 import { CustomerCard } from "./CustomerCard";
 import { LinkedList, LinkPanel } from "./Linking";
@@ -13,6 +15,7 @@ export function CustomerList({ initial, next: initialNext }: { initial: Customer
   const [extra, setExtra] = useState<CustomerListItem[]>([]);
   const [next, setNext] = useState(initialNext);
   const [pending, start] = useTransition();
+  const [moreError, setMoreError] = useState<string | null>(null);
   const items = [...initial, ...extra];
 
   if (items.length === 0) {
@@ -31,13 +34,16 @@ export function CustomerList({ initial, next: initialNext }: { initial: Customer
           </li>
         ))}
       </ul>
+      {moreError ? <FormAlert title="No se pudieron traer más clientes">{moreError}</FormAlert> : null}
       {next ? (
         <Button
           variant="secundario"
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const page = await loadMoreCustomers(next);
+              setMoreError(null);
+              const page = await attempt(() => loadMoreCustomers(next));
+              if (!page) return setMoreError(NO_CONNECTION);
               setExtra((prev) => [...prev, ...page.items]);
               setNext(page.next);
             })

@@ -118,6 +118,13 @@ with sync_playwright() as p:
 
     # RF-1 a RF-5: Colo carga un turno a un cliente nuevo.
     panel = open_load(colo, day)
+    # Sin red: buscar no es "no encontramos a nadie" y la pantalla no se rompe.
+    ctxc.set_offline(True)
+    panel.locator("label:has-text('Buscar cliente') input").fill(NOMBRE)
+    panel.locator("text=No hay conexión").first.wait_for(timeout=10000)
+    ok("No encontramos a nadie" not in panel.inner_text(), "sin red: buscar avisa que no hay conexión (no dice 'no encontramos a nadie')")
+    ctxc.set_offline(False)
+    panel.locator("label:has-text('Buscar cliente') input").fill("")
     panel.locator("label:has-text('Buscar cliente') input").fill(NOMBRE)
     panel.locator("text=No encontramos a nadie con eso.").wait_for(timeout=10000)
     ok(True, "RF-2: busca por nombre (no existe todavía)")

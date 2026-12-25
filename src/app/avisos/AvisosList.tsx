@@ -92,7 +92,7 @@ export function AvisosError() {
     <Plate className="flex flex-col items-start gap-3 p-5" role="alert">
       <p className="font-bold">No pudimos cargar tus avisos.</p>
       <p className="text-tinta-suave">Puede ser la conexión. Probá de nuevo.</p>
-      <a href="/avisos" className="inline-flex min-h-[48px] items-center gap-2 font-bold underline decoration-2 underline-offset-4">
+      <a href="/avisos" className="inline-flex min-h-[52px] items-center gap-2 font-bold underline decoration-2 underline-offset-4">
         <RotateCw aria-hidden size={18} strokeWidth={2.5} /> Reintentar
       </a>
     </Plate>

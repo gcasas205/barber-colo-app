@@ -8,6 +8,7 @@ import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
 import { cx } from "@/ui/cx";
+import { attempt, NO_CONNECTION } from "../_sesion/attempt";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { TurnoItem, type AgendaTurno } from "./AgendaDay";
 import { createCustomerAction, customerWarningAction, loadStartsAction, loadTurnoAction, searchCustomersAction } from "./manual-actions";
@@ -24,12 +25,16 @@ export type LoadState = {
   query: string;
   /** null: todavía no se buscó. */
   results: CustomerOption[] | null;
+  /** Se cortó la red al buscar: no es lo mismo que "no encontramos a nadie". */
+  searchFailed?: boolean;
   newCustomer: NewCustomer | null;
   customer: CustomerOption | null;
   serviceId: string | null;
   day: LocalDate;
   starts: Start[] | null;
   loadingStarts: boolean;
+  /** Se cortó la red al pedir los horarios: se ofrece "Reintentar" (no es "no hay horarios"). */
+  startsFailed?: boolean;
   start: number | null;
   pending: boolean;
   error: string | null;
@@ -160,6 +165,8 @@ function CustomerStep({ state: s, on }: { state: LoadState; on: LoadHandlers }) 
             </li>
           ))}
         </ul>
+      ) : s.searchFailed ? (
+        <FormAlert title="No se pudo buscar">{NO_CONNECTION}</FormAlert>
       ) : s.results ? (
         <p className="text-tinta-suave">No encontramos a nadie con eso.</p>
       ) : null}
@@ -249,6 +256,13 @@ function SlotStep({ state: s, services, today, on }: { state: LoadState; service
             <p className="text-tinta-suave" aria-live="polite">
               Buscando horarios…
             </p>
+          ) : s.startsFailed ? (
+            <div className="flex flex-col items-start gap-2">
+              <FormAlert title="No se pudieron traer los horarios">{NO_CONNECTION}</FormAlert>
+              <Button variant="secundario" onClick={() => on.service(service.id)}>
+                Reintentar
+              </Button>
+            </div>
           ) : s.starts && s.starts.length === 0 ? (
             <p className="text-tinta-suave">Ese día no hay horarios libres para {service.name.toLowerCase()}.</p>
           ) : s.starts ? (
@@ -380,8 +394,8 @@ export function LoadTurno({
     if (query.length < 2) return;
     let live = true;
     const id = window.setTimeout(async () => {
-      const results = await searchCustomersAction(query);
-      if (live) set((cur) => (cur.query.trim() === query ? { ...cur, results } : cur));
+      const results = await attempt(() => searchCustomersAction(query));
+      if (live) set((cur) => (cur.query.trim() === query ? { ...cur, results, searchFailed: results === null } : cur));
     }, SEARCH_DELAY_MS);
     return () => {
       live = false;
@@ -390,9 +404,9 @@ export function LoadTurno({
   }, [query]);
 
   async function loadStarts(serviceId: string, d: LocalDate) {
-    patch({ serviceId, day: d, starts: null, start: null, loadingStarts: true, error: null });
-    const starts = await loadStartsAction(serviceId, d);
-    set((cur) => (cur.serviceId === serviceId && cur.day === d ? { ...cur, starts, loadingStarts: false } : cur));
+    patch({ serviceId, day: d, starts: null, start: null, loadingStarts: true, startsFailed: false, error: null });
+    const starts = await attempt(() => loadStartsAction(serviceId, d));
+    set((cur) => (cur.serviceId === serviceId && cur.day === d ? { ...cur, starts, loadingStarts: false, startsFailed: starts === null } : cur));
   }
 
   function pick(c: CustomerOption) {
@@ -400,7 +414,8 @@ export function LoadTurno({
     const first = s.serviceId ?? services[0]?.id;
     if (first) void loadStarts(first, s.day);
     // Spec 008, RF-21: la advertencia llega aparte (no frena el paso siguiente).
-    void customerWarningAction(c.id).then((warning) => set((cur) => (cur.customer?.id === c.id ? { ...cur, warning } : cur)));
+    // Si falla, no hay advertencia: no frena nada.
+    void attempt(() => customerWarningAction(c.id)).then((warning) => set((cur) => (cur.customer?.id === c.id ? { ...cur, warning: warning ?? null } : cur)));
   }
 
   const on: LoadHandlers = {
@@ -416,7 +431,8 @@ export function LoadTurno({
       const form = s.newCustomer;
       if (!form) return;
       patch({ pending: true, error: null });
-      const r = await createCustomerAction(form.name, form.phone);
+      const r = await attempt(() => createCustomerAction(form.name, form.phone));
+      if (!r) return patch({ pending: false, error: NO_CONNECTION });
       if (r.ok) return pick(r.customer);
       if ("existing" in r) return patch({ pending: false, newCustomer: { ...form, errors: {}, existing: r.existing } });
       if ("fields" in r) return patch({ pending: false, newCustomer: { ...form, errors: r.fields, existing: null } });
@@ -427,9 +443,12 @@ export function LoadTurno({
     day: (d) => (s.serviceId ? void loadStarts(s.serviceId, d) : patch({ day: d })),
     start: (ms) => patch({ start: ms, error: null }),
     confirm: async () => {
-      if (!s.customer || !s.serviceId || s.start === null) return;
+      const { customer, serviceId, start, day: chosenDay } = s;
+      if (!customer || !serviceId || start === null) return;
       patch({ pending: true, error: null });
-      const r = await loadTurnoAction(s.customer.id, s.serviceId, s.start);
+      const r = await attempt(() => loadTurnoAction(customer.id, serviceId, start));
+      // Si se cortó la red no se sabe si el turno se guardó: se le dice que lo mire en la agenda antes de repetir.
+      if (!r) return patch({ pending: false, error: `${NO_CONNECTION} No sabemos si el turno se cargó: mirá la agenda antes de volver a cargarlo.` });
       if (r.ok) {
         patch({ pending: false, done: { start: r.start, share: r.share } });
         return onLoaded(localDateOf(new Date(r.start)));
@@ -437,8 +456,8 @@ export function LoadTurno({
       if ("upcoming" in r) return patch({ pending: false, upcoming: r.upcoming });
       patch({ pending: false, error: r.error });
       // El horario pudo haberse ocupado: se vuelven a pedir los libres (sin borrar el aviso).
-      const starts = await loadStartsAction(s.serviceId, s.day);
-      set((cur) => ({ ...cur, starts, start: starts.some((x) => x.start === cur.start) ? cur.start : null }));
+      const starts = await attempt(() => loadStartsAction(serviceId, chosenDay));
+      if (starts) set((cur) => ({ ...cur, starts, start: starts.some((x) => x.start === cur.start) ? cur.start : null }));
     },
     close: onClose,
     upcomingChanged: () => {

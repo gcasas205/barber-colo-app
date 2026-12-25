@@ -107,6 +107,17 @@ describe("Cargar turno: servicio y horario (RF-1)", () => {
     expect(render({ customer: juan, serviceId: "1", starts: null, loadingStarts: true })).toContain("Buscando horarios…");
   });
 
+  it("si se cortó la red al buscar, lo dice (no 'No encontramos a nadie'); si se cortó al pedir horarios, ofrece Reintentar (no 'no hay horarios')", () => {
+    const search = render({ query: "juan", results: null, searchFailed: true });
+    expect(search).toContain("No hay conexión");
+    expect(search).not.toContain("No encontramos a nadie");
+    const starts = render({ customer: juan, serviceId: "1", starts: null, startsFailed: true });
+    expect(starts).toContain("No se pudieron traer los horarios");
+    expect(starts).toContain("No hay conexión");
+    expect(starts).toContain("Reintentar");
+    expect(starts).not.toContain("no hay horarios libres");
+  });
+
   it("el día arranca en el de la agenda y no deja elegir días pasados", () => {
     const html = render({ customer: juan, serviceId: "1" });
     expect(html).toMatch(/type="date"[^>]*min="2026-12-03"|min="2026-12-03"[^>]*type="date"/);
