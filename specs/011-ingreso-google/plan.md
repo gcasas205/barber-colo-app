@@ -158,3 +158,30 @@ El ingreso con las cuentas de prueba no se toca, así que la demo actual sigue i
 | Configuración (T6 a T8) | RF-2, 7, 8, 15 |
 | Prueba en producción (T9) | RF-2, 3, 7, RNF-3 |
 | Prueba de cabeceras y CSP | RNF-5 |
+
+## 9. Hallazgos de la implementación (2026-12-25)
+
+1. **RF-16 no se cumple del todo, y no se puede sin pagar un viaje.** Si el proveedor Google está **desactivado en
+   Supabase**, `/auth/google` igual redirige (la dirección se arma sin llamar a Supabase) y Supabase contesta un
+   **400 con JSON** que la persona vería crudo. Lo comprobé en la base local (Google desactivado). En producción solo
+   pasa si se mergea antes de T9 o si el proveedor se desactiva después. Salidas: (a) aceptarlo y respetar el orden
+   (merge después de T9, ya dicho); (b) un chequeo previo desde el servidor, que suma un viaje a Supabase y gasta
+   parte del 1,5 s de RNF-3. **Recomiendo (a)** y acotar el RF-16 a "si la app no puede armar el pedido"; es un
+   cambio de la spec, **pendiente de OK de Gonzalo**.
+2. **"Email verificado" ahora sale de la identidad de Google, no de `user_metadata`.** Supuesto mío, **a verificar
+   en la documentación de Supabase**: cada usuario puede editar su `user_metadata` con su propia sesión (la clave
+   publicable es pública), así que no sirve como prueba. La vuelta de Google (T5) lee `identities[].identity_data`.
+   Si la respuesta de Supabase no trajera `identities`, **nadie entraría** (falla cerrado): es lo primero que mira
+   T11.
+3. **Riesgo que sigue abierto (riesgo 5).** `resolveActor` (spec 002, ya en producción) decide si una sesión es de
+   barbero con `user_metadata.email_verified` del token en **cada pedido**, y esa parte no se tocó. Alguien con una
+   cuenta de Google cuyo email sea el de Colo **sin verificar** podría editar ese dato y pasar por barbero. Solo es
+   posible si el email de Colo **no es de Gmail** (nadie puede crear otra cuenta de Google con un `@gmail.com` ajeno).
+   Mitigación hoy: **`BARBER_EMAIL` tiene que ser una cuenta `@gmail.com`** (instructivo de T10). Cierre de verdad
+   (propuesta, no hecha): que `resolveActor` exija además `provider = google` con la identidad verificada del
+   servidor, o una marca en la base puesta por la vuelta. Decisión de Gonzalo.
+4. **Logo y estilo del botón de Google: a verificar.** La guía oficial no se leyó entera; la «G» es de memoria. Se
+   compara con la guía vigente antes de abrir la app a clientes.
+5. **`BARBER_EMAIL` en blanco** ya no tira abajo `authEnv()` (antes lo hacía): cuenta como sin configurar.
+6. **Cuentas de Google sin cliente.** Colo entra sin fila de cliente; si alguna vez entra como cliente (otro
+   Gmail), esa cuenta sí queda como cliente real.
