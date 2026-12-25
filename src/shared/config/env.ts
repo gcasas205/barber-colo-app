@@ -38,7 +38,8 @@ const authSchema = z.object({
   /** "true" mientras duren los usuarios de prueba (D-11): los apaga Gonzalo al publicar. */
   DEMO_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   /** Email de la cuenta de Google de Colo (spec de publicación). */
-  BARBER_EMAIL: z.email().optional(),
+  /** Vacío o con espacios cuenta como "sin configurar" (RF-8): una variable cargada en blanco no tira abajo la app. */
+  BARBER_EMAIL: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : typeof v === "string" ? v.trim() : v), z.email().optional()),
   /** Para guardar la IP de los intentos como hash (RF-18b). */
   IP_HASH_PEPPER: z.string().min(32).optional(),
 });

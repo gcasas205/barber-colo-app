@@ -99,6 +99,16 @@ export type GoogleUser = {
 const obj = (x: unknown): Record<string, unknown> | null => (typeof x === "object" && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
 const text = (x: unknown): string | null => (typeof x === "string" && x.trim() !== "" ? x.trim() : null);
 
+/**
+ * RF-5, RF-7b: "verificado" sale de la identidad de Google (`identity_data`), que escribe Supabase con lo que dijo
+ * Google y la persona no puede editar. **No** de `user_metadata`: cada usuario puede cambiarlo con su propia sesión
+ * (la clave publicable es pública), y alguien podría declararse "verificado". Sin identidades, falla cerrado.
+ */
+function googleSaysVerified(identities: unknown): boolean {
+  if (!Array.isArray(identities)) return false;
+  return identities.some((i) => obj(i)?.provider === GOOGLE_PROVIDER && obj(obj(i)?.identity_data)?.email_verified === true);
+}
+
 /** Lee el usuario de Supabase con tolerancia: campos que faltan o de otro tipo no tiran la ruta. null si no es una cuenta de Google. */
 export function readGoogleUser(user: unknown): GoogleUser | null {
   const u = obj(user);
@@ -109,7 +119,7 @@ export function readGoogleUser(user: unknown): GoogleUser | null {
   return {
     userId,
     email: text(u.email),
-    emailVerified: meta?.email_verified === true,
+    emailVerified: googleSaysVerified(u.identities),
     name: text(meta?.full_name) ?? text(meta?.name),
   };
 }

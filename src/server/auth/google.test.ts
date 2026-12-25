@@ -111,6 +111,8 @@ describe("readGoogleUser: los datos de la sesión que informa Supabase (RF-5, RF
     email: "Colo@Gmail.com",
     app_metadata: { provider: "google", providers: ["google"] },
     user_metadata: { email_verified: true, full_name: "Colo Barbero", name: "Otro Nombre" },
+    // Lo que Google dijo de verdad: la persona no puede editarlo (a diferencia de `user_metadata`).
+    identities: [{ provider: "google", identity_data: { email_verified: true } }],
     ...over,
   });
 
@@ -132,11 +134,24 @@ describe("readGoogleUser: los datos de la sesión que informa Supabase (RF-5, RF
     expect(r).toMatchObject({ email: "colo@gmail.com", name: "Colo" });
   });
 
-  it("verificado solo con true exacto (no con 'true', 1 ni ausente)", () => {
+  it("verificado solo con true exacto en la identidad de Google (no con 'true', 1 ni ausente)", () => {
     for (const v of ["true", 1, null, undefined]) {
-      expect(readGoogleUser(user({ user_metadata: { email_verified: v, full_name: "A" } }))?.emailVerified, String(v)).toBe(false);
+      const identities = [{ provider: "google", identity_data: { email_verified: v } }];
+      expect(readGoogleUser(user({ identities }))?.emailVerified, String(v)).toBe(false);
     }
-    expect(readGoogleUser(user({ user_metadata: {} }))?.emailVerified).toBe(false);
+    expect(readGoogleUser(user({ identities: [{ provider: "google", identity_data: {} }] }))?.emailVerified).toBe(false);
+  });
+
+  it("no se fía de user_metadata: la persona puede editarlo con su propia sesión", () => {
+    const identities = [{ provider: "google", identity_data: { email_verified: false } }];
+    expect(readGoogleUser(user({ identities, user_metadata: { email_verified: true, full_name: "A" } }))?.emailVerified).toBe(false);
+  });
+
+  it("sin identidades, o sin la de Google, no está verificado (falla cerrado)", () => {
+    expect(readGoogleUser(user({ identities: undefined }))?.emailVerified).toBe(false);
+    expect(readGoogleUser(user({ identities: [] }))?.emailVerified).toBe(false);
+    expect(readGoogleUser(user({ identities: "x" }))?.emailVerified).toBe(false);
+    expect(readGoogleUser(user({ identities: [{ provider: "email", identity_data: { email_verified: true } }] }))?.emailVerified).toBe(false);
   });
 
   it("sin email o con un email que no es texto, el email es null", () => {
@@ -146,8 +161,8 @@ describe("readGoogleUser: los datos de la sesión que informa Supabase (RF-5, RF
   });
 
   it("tolera campos que faltan o de otro tipo, sin lanzar", () => {
-    expect(readGoogleUser(user({ user_metadata: null }))).toMatchObject({ emailVerified: false, name: null });
-    expect(readGoogleUser(user({ user_metadata: "x" }))).toMatchObject({ emailVerified: false, name: null });
+    expect(readGoogleUser(user({ user_metadata: null }))).toMatchObject({ emailVerified: true, name: null });
+    expect(readGoogleUser(user({ user_metadata: "x" }))).toMatchObject({ emailVerified: true, name: null });
     expect(readGoogleUser(user({ user_metadata: { email_verified: true, full_name: 42, name: {} } }))?.name).toBeNull();
   });
 
