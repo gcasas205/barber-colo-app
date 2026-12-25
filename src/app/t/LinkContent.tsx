@@ -231,7 +231,7 @@ function TurnoActions({ turno, onChange, onCancel }: { turno: LinkTurno; onChang
       <button
         type="button"
         onClick={onCancel}
-        className="min-h-[48px] px-1 font-bold underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
+        className="min-h-[52px] px-1 font-bold underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
       >
         Cancelar turno
       </button>
@@ -319,7 +319,7 @@ function Reschedule({ turno, snapshot, api, onClose }: { turno: LinkTurno; snaps
         <h1 className="text-[28px] font-bold leading-tight">Elegí el horario nuevo</h1>
         <p className="text-tinta-suave">
           Hoy: {when(turno.start).toLowerCase()}.{" "}
-          <button type="button" onClick={onClose} className="min-h-[44px] font-bold text-tinta underline decoration-2 underline-offset-4">
+          <button type="button" onClick={onClose} className="min-h-[52px] font-bold text-tinta underline decoration-2 underline-offset-4">
             Dejarlo como está
           </button>
         </p>

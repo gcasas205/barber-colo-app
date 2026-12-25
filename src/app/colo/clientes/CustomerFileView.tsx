@@ -10,6 +10,7 @@ import { Field, TextInput } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
 import { StatusMark } from "@/ui/StatusMark";
 import { whatsappHref } from "../../_reservar/whatsapp";
+import { attempt, NO_CONNECTION } from "../../_sesion/attempt";
 import { FormAlert } from "../../_sesion/FormBits";
 import { blockAction, unblockAction, type FileResult } from "./file-actions";
 import type { FileView } from "./file-view";
@@ -54,7 +55,8 @@ export function CustomerFileView({ file: initial }: { file: FileView }) {
   const act = (fn: () => Promise<FileResult>) =>
     run(async () => {
       setError(null);
-      const r = await fn();
+      const r = await attempt(fn);
+      if (!r) return setError(NO_CONNECTION);
       if (!r.ok) return setError(r.error);
       if (r.file) setFile(r.file);
       setAsking(false);
@@ -71,7 +73,7 @@ export function CustomerFileView({ file: initial }: { file: FileView }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href="/colo/clientes" className="inline-flex min-h-[44px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4">
+      <Link href="/colo/clientes" className="inline-flex min-h-[52px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4">
         <ArrowLeft aria-hidden size={18} strokeWidth={2.5} /> Clientes
       </Link>
       <div className="flex flex-col gap-1">
@@ -90,7 +92,7 @@ export function CustomerFileView({ file: initial }: { file: FileView }) {
             href={whatsappHref(file.phone)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4"
+            className="inline-flex min-h-[52px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4"
           >
             <MessageCircle aria-hidden size={18} strokeWidth={2.5} /> {formatArPhone(file.phone)}
           </a>
@@ -136,7 +138,7 @@ export function CustomerFileView({ file: initial }: { file: FileView }) {
           <div className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-chapa p-4 shadow-[inset_0_0_0_2px_var(--linea)]">
             <p className="font-bold">No va a poder reservar desde la app (ni sus personas a cargo). Sus turnos ya reservados siguen.</p>
             <Field label="Nota (opcional)" hint="Solo la ves vos.">
-              <TextInput value={note} maxLength={220} onChange={(ev) => setNote(ev.target.value)} />
+              <TextInput value={note} maxLength={200} onChange={(ev) => setNote(ev.target.value)} />
             </Field>
             <div className="flex flex-wrap gap-2">
               <Button variant="esmalte" disabled={pending} onClick={() => act(() => blockAction(file.id, note))}>
