@@ -87,7 +87,7 @@ export async function unlinkCustomer(
 /** Spec 005, RF-18 (cambio del 2026-12-25): las cuentas que se registraron con el celular de un cliente y esperan a Colo. */
 export async function listPendingLinkings(deps: Deps, actor: Actor): Promise<PendingLinking[]> {
   if (actor.kind !== "barber") return [];
-  return deps.store.transaction((tx) => tx.pendingLinkings());
+  return deps.store.read((tx) => tx.pendingLinkings());
 }
 
 /** La vinculación pendiente de `manualId`, con las dos filas bloqueadas; null si no hay o ya se resolvió. */
@@ -143,5 +143,5 @@ export async function searchLinkTargets(deps: Deps, actor: Actor, raw: string): 
   if (actor.kind !== "barber") return [];
   const query = searchQuery(raw);
   if (!query) return [];
-  return deps.store.transaction((tx) => tx.searchCustomers({ ...query, accountsOnly: true }, 10));
+  return deps.store.read((tx) => tx.searchCustomers({ ...query, accountsOnly: true }, 10));
 }

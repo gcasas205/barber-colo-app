@@ -127,6 +127,8 @@ export interface CustomersTx {
 
 export interface CustomersStore {
   transaction<T>(fn: (tx: CustomersTx) => Promise<T>): Promise<T>;
+  /** Solo lecturas, sin transacción (dos idas y vueltas menos a la base). No para escribir ni para bloquear filas. */
+  read<T>(fn: (tx: CustomersTx) => Promise<T>): Promise<T>;
 }
 
 /** Error de la base por teléfono duplicado (dos personas cargaron el mismo número a la vez). */

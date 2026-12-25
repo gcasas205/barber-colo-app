@@ -16,6 +16,8 @@ import { deliverSoon, noticeForLinking, notifierFor } from "./notifications";
  */
 export function customersStore(db: Database = database()): CustomersStore {
   return {
+    // Solo lecturas: sin transacción y sin los avisos que acompañan a las escrituras.
+    read: (fn) => fn(createCustomersTx(db)),
     transaction: async (fn) => {
       let queued = false;
       const out = await db.transaction().execute((trx) => {

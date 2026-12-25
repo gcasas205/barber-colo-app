@@ -272,4 +272,8 @@ export type HistoryEvent = {
 /** Avisos de día fijo (RF-5, RF-24). */
 export type DailyJob = "daily_summary" | "unreachable_tomorrow";
 
-export type AppointmentsDeps = { transaction<T>(fn: (tx: AppointmentsTx) => Promise<T>): Promise<T> };
+export type AppointmentsDeps = {
+  transaction<T>(fn: (tx: AppointmentsTx) => Promise<T>): Promise<T>;
+  /** Una sola lectura, sin transacción (dos idas y vueltas menos a la base). No para escribir ni para bloquear filas. */
+  read<T>(fn: (tx: AppointmentsTx) => Promise<T>): Promise<T>;
+};

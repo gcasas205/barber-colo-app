@@ -18,7 +18,7 @@ export async function touchTick(deps: AppointmentsDeps, now: Date): Promise<void
 /** RF-29: para la agenda de Colo. A otros no se les dice nada. */
 export async function tickHealth(deps: AppointmentsDeps, actor: Actor, now: Date): Promise<{ stale: boolean }> {
   if (actor.kind !== "barber") return { stale: false };
-  return { stale: tickIsStale(await deps.transaction((tx) => tx.lastTickAt()), now) };
+  return { stale: tickIsStale(await deps.read((tx) => tx.lastTickAt()), now) };
 }
 
 /** RF-2: el recordatorio del día anterior (sin pedir confirmación). */

@@ -5,7 +5,7 @@ import type { Interval, WeeklyRange } from "@/modules/schedule";
 import { localDateOf } from "@/shared/kernel";
 import { isMarkable } from "../domain/attendance";
 import { DEADLINE_STATUSES, isActiveStatus } from "../domain/policy";
-import { FRESH_MARKS, type AgendaItem, type Appointment, type AppointmentEvent, type AppointmentsDeps, type BarberNotice, type LinkIssuer, type ServiceInfo } from "./ports";
+import { FRESH_MARKS, type AgendaItem, type Appointment, type AppointmentEvent, type AppointmentsDeps, type AppointmentsTx, type BarberNotice, type LinkIssuer, type ServiceInfo } from "./ports";
 
 /** Lo que Colo hizo y el cliente ve en su pantalla (RF-20 de la 004, RF-18 de la 007). */
 const NOTICE_KINDS = new Set<AppointmentEvent["kind"]>(["cancelled", "rescheduled", "released"]);
@@ -72,9 +72,7 @@ export function memory() {
     return true;
   };
   const bookedBy = (id: string) => state.events.find((e) => e.appointmentId === id && e.kind === "booked" && e.actor === "customer")?.actorUserId ?? null;
-  const deps: AppointmentsDeps = {
-    transaction: (fn) =>
-      fn({
+  const tx: AppointmentsTx = {
         lockScheduleShared: async () => {},
         lockCustomer: async (id) => state.customers.has(id),
         slotContext: async (range, exclude) => ({
@@ -246,8 +244,8 @@ export function memory() {
           state.notices.push({ ...input, at: when });
           return "queued";
         },
-      }),
   };
+  const deps: AppointmentsDeps = { transaction: (fn) => fn(tx), read: (fn) => fn(tx) };
   return { state, deps };
 }
 

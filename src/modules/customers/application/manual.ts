@@ -33,7 +33,7 @@ export async function searchCustomers(deps: Deps, actor: Actor, raw: string): Pr
   if (actor.kind !== "barber") return [];
   const query = searchQuery(raw);
   if (!query) return [];
-  return deps.store.transaction((tx) => tx.searchCustomers(query, SEARCH_LIMIT));
+  return deps.store.read((tx) => tx.searchCustomers(query, SEARCH_LIMIT));
 }
 
 const matchOf = (c: CustomerRow): CustomerMatch => ({ id: c.id, kind: c.role, name: c.fullName, nickname: c.nickname, phone: c.phone, holderName: null });

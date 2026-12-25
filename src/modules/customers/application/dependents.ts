@@ -21,7 +21,7 @@ async function ownDependent(tx: CustomersTx, account: string, id: string) {
 export async function listDependents(deps: Deps, actor: Actor): Promise<DependentView[]> {
   const account = accountOf(actor);
   if (!account) return [];
-  return deps.store.transaction(async (tx) => (await tx.listDependents(account)).map(view));
+  return deps.store.read(async (tx) => (await tx.listDependents(account)).map(view));
 }
 
 /** RF-2, RF-3, RNF-1: se bloquea la fila del titular, así dos pedidos a la vez no pasan de 5. */
