@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { LinkContent, type LinkApi, type LinkState } from "./LinkContent";
+import { SHOW_ACCOUNT_INVITE } from "../_sesion/flags";
 import type { LinkTurno } from "./link-view";
 
 const at = (hhmm: string, day = "17") => new Date(`2026-12-${day}T${hhmm}:00-03:00`).getTime();
@@ -104,13 +105,18 @@ describe("página del enlace (spec 005)", () => {
     expect(html).toMatch(/<button[^>]*>Probar de nuevo<\/button>/);
   });
 
-  it("RF-17 (oculta el 2026-12-25, hasta que esté el ingreso con Google): ninguna pantalla invita a crear cuenta", () => {
+  it("RF-17 (spec 005) y RF-11 (spec 011): todas las pantallas invitan a crear la cuenta con Google, sin pasar por el ingreso de prueba", () => {
     const states: LinkState[] = [{ kind: "loading" }, { kind: "invalid" }, { kind: "error" }, { kind: "cancelled", late: false }, open()];
     for (const s of states) {
       const html = render(s);
-      expect(html).not.toContain("Creá tu cuenta");
+      expect(text(html)).toContain("Creá tu cuenta con Google");
+      expect(html).toMatch(/<a [^>]*href="\/auth\/google"[^>]*>\s*Creá tu cuenta con Google/);
       expect(html).not.toContain('href="/"');
     }
+  });
+
+  it("la invitación vuelve a estar a la vista (SHOW_ACCOUNT_INVITE, decisión del 2026-12-25): ya está el ingreso con Google", () => {
+    expect(SHOW_ACCOUNT_INVITE).toBe(true);
   });
 
   it("ninguna pantalla usa el botón rojo para algo que no sea la acción principal (DESIGN.md)", () => {
