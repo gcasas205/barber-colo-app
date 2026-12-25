@@ -120,12 +120,9 @@ export async function getMyAppointments(
   if (!who) return { appointments: [], notice: null };
   return deps.transaction(async (tx) => {
     const ids = await membersOf(tx, who);
-    const [list, notice] = await Promise.all([Promise.all(ids.map((id) => tx.upcomingFor(id, now, who.device))), tx.unseenBarberNotice(ids, who.device)]);
+    const [list, notice] = await Promise.all([tx.upcomingAll(ids, now, who.device), tx.unseenBarberNotice(ids, who.device)]);
     return {
-      appointments: list
-        .filter((a): a is Appointment => !!a)
-        .map((a) => ({ ...a, isSelf: a.customerId === who.customerId }))
-        .sort((a, b) => a.start.getTime() - b.start.getTime()),
+      appointments: list.map((a) => ({ ...a, isSelf: a.customerId === who.customerId })).sort((a, b) => a.start.getTime() - b.start.getTime()),
       notice: notice ? { ...notice, isSelf: notice.customerId === who.customerId } : null,
     };
   });

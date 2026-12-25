@@ -1,6 +1,6 @@
 # Tareas — Spec 005: Turnos manuales, enlace secreto y vinculación
 
-Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
+Estado: T1 a T9 hechas (en local); falta T10 · Plan: [`plan.md`](plan.md)
 
 - [x] **T1. [agente] Enlace y texto de WhatsApp (funciones puras).** RF-8, RF-10, RF-14, RNF-1
   - Hecho cuando: tests de `link-token`, `linkIsValid` (casos 3, 5, 15 en las tres zonas) y `whatsappText`.
@@ -67,8 +67,22 @@ Estado: aprobado (2026-12-01, "ok") · Plan: [`plan.md`](plan.md)
       al ingreso (`/`), porque Google todavía no está (spec de publicación).
     - Un token de más de 200 caracteres no se busca ni cuenta como intento (no puede ser un token).
     - `/t` lleva el encabezado y el pie públicos (WhatsApp e Instagram de Colo), no la barra de la app.
-- [ ] **T9. [agente] Clientes: aviso, vincular y desvincular; e2e y validación.** RF-18 a RF-22b, criterios de finalización
+- [x] **T9. [agente] Clientes: aviso, vincular y desvincular; e2e y validación.** RF-18 a RF-22b, criterios de finalización
   - Hecho cuando: `tests/e2e/manuales.py` y los e2e anteriores en verde en local; validación RF por RF.
+  - Nota (2026-12-25): `/colo/clientes` con avisos de cuentas vinculadas solas (`AvisosVinculacion`), "Vincular con…" en
+    los clientes sin cuenta y "Vinculados" con "Desvincular" en cada cuenta (`Vinculos.tsx`); `listLinkedManuals`.
+    Validación en `validacion.md`. e2e en verde: `manuales.py` 63, `login.py` 16, `turnos.py` 24, `a_cargo.py` 19, `ajustes.py`
+    26, `pestanas.py` 18, `csp.py` 4. **No** pasan por razones ajenas: `booking.py` (depende de la hora del día) y
+    `agenda_fresca.py` (necesita `psql`).
+    **Decisiones y hallazgos, para revisar:**
+    - "Desvincular" vive en la tarjeta de la **cuenta** (sección "Vinculados") y en el aviso, no en la del cliente
+      vinculado: un cliente vinculado deja de estar en la lista, así que el plan ("en uno vinculado, Desvincular") no tenía
+      dónde mostrarse.
+    - Los avisos se dan por vistos al mostrarse (como el "Nuevo" de la agenda); después, "Desvincular" sigue en la tarjeta.
+    - Hallazgo: **RF-22 no se cumplía** (la cuenta veía un solo turno por persona). Corregido: `getMyAppointments` trae todos
+      y Inicio muestra "Tu otro turno".
+    - Hallazgo: regresión en Clientes (el sobrenombre no se actualizaba), atrapada por `login.py` y corregida.
+    - Desvincular a quien se vinculó solo al registrarse da `PHONE_TAKEN` mientras la cuenta tenga ese celular (RF-22b).
 - [ ] **T10. [persona] Variables en Vercel, despliegue y e2e en producción.**
   - Hecho cuando: `LINK_TOKEN_SECRET` y `LINK_HASH_PEPPER` cargadas en Production, Gonzalo aprueba el
     deploy y `manuales.py` pasa en producción.

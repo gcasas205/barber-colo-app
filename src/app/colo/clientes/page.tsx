@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { listCustomers } from "@/modules/customers";
 import { getActor } from "@/server/auth/actor";
-import { customersStore } from "@/server/customers";
 import { DemoBanner } from "../../_sesion/DemoBanner";
 import { NoAccess } from "../../_sesion/NoAccess";
 import { AppFrame } from "../../_sesion/AppFrame";
 import { ColoSignOut } from "../ColoNav";
+import { clientesPage, noticesView } from "../clientes-data";
 import { CustomerList } from "../CustomerList";
 
 /** Con sesión y CSP con nonce: ruta bloqueante (RNF-4 de la 002). */
@@ -19,15 +18,14 @@ export default async function ClientesPage() {
   await connection();
   const actor = await getActor();
   if (actor.kind !== "barber") return <NoAccess actor={actor} />;
-  const list = await listCustomers({ store: customersStore() }, actor, null);
-  const { items, next } = list.ok ? list.value : { items: [], next: null };
+  const [initial, notices] = await Promise.all([clientesPage(actor, null), noticesView(actor)]);
   return (
     <AppFrame area="colo" current="/colo/clientes" banner={actor.demo ? <DemoBanner /> : null}>
       <div className="flex flex-col gap-1">
         <h1 className="text-[28px] font-bold leading-tight">Clientes</h1>
         <p className="text-tinta-suave">Del más nuevo al más antiguo.</p>
       </div>
-      <CustomerList initial={items} next={next} />
+      <CustomerList initial={initial} notices={notices} />
       <ColoSignOut />
     </AppFrame>
   );

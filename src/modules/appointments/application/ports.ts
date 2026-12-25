@@ -93,6 +93,11 @@ export interface AppointmentsTx {
    * de invitado (002 RF-17).
    */
   upcomingFor(customerId: string, now: Date, bookedBy?: string | null): Promise<Appointment | null>;
+  /**
+   * Todos los turnos activos que todavía no terminaron de estos clientes, por fecha (spec 005, RF-22: al vincular,
+   * una persona puede quedar con más de uno). Con `bookedBy`, solo los que sacó esa sesión de invitado.
+   */
+  upcomingAll(customerIds: string[], now: Date, bookedBy?: string | null): Promise<Appointment[]>;
   /** La sesión del cliente que sacó el turno (evento `booked` del cliente), o null si lo cargó Colo. */
   bookedBy(appointmentId: string): Promise<string | null>;
   /** Con la fila bloqueada. */

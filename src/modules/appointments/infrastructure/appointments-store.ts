@@ -127,6 +127,19 @@ export function createAppointmentsStore(db: Database): Omit<AppointmentsTx, "loc
       return row ? toAppointment(row as Row) : null;
     },
 
+    async upcomingAll(customerIds, now, bookedBy) {
+      const ids = customerIds.filter(isUuid);
+      if (ids.length === 0 || (bookedBy && !isUuid(bookedBy))) return [];
+      let q = base().where("a.customer_id", "in", ids);
+      if (bookedBy) q = q.where(bookedByIs(bookedBy));
+      const rows = await q
+        .where("a.status", "in", ACTIVE)
+        .where(sql<boolean>`upper(a.period) > ${now}`)
+        .orderBy(sql`lower(a.period)`)
+        .execute();
+      return rows.map((r) => toAppointment(r as Row));
+    },
+
     async bookedBy(appointmentId) {
       if (!isUuid(appointmentId)) return null;
       const row = await db

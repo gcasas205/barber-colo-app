@@ -448,3 +448,87 @@ describe("002 RF-17 (arreglo en la 005, T3): un invitado solo ve y maneja los tu
     expect((await getMyAppointments(m.deps, lucas, morning)).appointments.map((a) => a.id)).toEqual(["a9"]);
   });
 });
+
+describe("dos turnos futuros de la misma persona (spec 005, RF-22)", () => {
+  // Pasa al vincular a un cliente sin cuenta que tenía un turno con una cuenta que ya tenía otro.
+  const withTwo = async () => {
+    const m = memory();
+    const first = await booked(m, lucas, at("16:00"));
+    const moved = { ...first.appt, id: "moved", start: at("10:00", "2026-11-27"), end: at("10:30", "2026-11-27") };
+    m.state.appts.push(moved);
+    return { m, first: first.appt, moved };
+  };
+
+  it("el titular ve los dos, en orden, y los dos son suyos", async () => {
+    const { m, first, moved } = await withTwo();
+    const r = await getMyAppointments(m.deps, lucas, morning);
+    expect(r.appointments.map((a) => [a.id, a.isSelf])).toEqual([
+      [first.id, true],
+      [moved.id, true],
+    ]);
+  });
+
+  it("puede cancelar el segundo", async () => {
+    const { m, moved } = await withTwo();
+    expect((await cancelByCustomer(m.deps, lucas, moved.id, false, morning)).ok).toBe(true);
+    expect((await getMyAppointments(m.deps, lucas, morning)).appointments).toHaveLength(1);
+  });
+
+  it("no puede reservar otro mientras tenga alguno (sigue el límite de la 004)", async () => {
+    const { m } = await withTwo();
+    expect(await book(m.deps, lucas, { serviceId: "1", start: at("17:00") }, morning)).toMatchObject({ ok: false, error: { hasUpcoming: expect.anything() } });
+  });
+
+  it("un invitado solo ve los que sacó desde su dispositivo (002 RF-17), aunque haya otros", async () => {
+    const m = memory();
+    const mine = await booked(m, ana, at("16:00"));
+    m.state.appts.push({ ...mine.appt, id: "de-colo", start: at("10:00", "2026-11-27"), end: at("10:30", "2026-11-27") }); // sin evento "booked" del dispositivo
+    expect((await getMyAppointments(m.deps, ana, morning)).appointments.map((a) => a.id)).toEqual([mine.appt.id]);
+  });
+});
+
+describe("sobre qué turnos puede actuar un cliente (cancelar o cambiar)", () => {
+  it("un turno que no existe: no se encuentra", async () => {
+    const m = memory();
+    expect(await cancelByCustomer(m.deps, lucas, "no-existe", true, morning)).toEqual({ ok: false, error: "NOT_FOUND" });
+    expect(await rescheduleByCustomer(m.deps, lucas, "no-existe", at("17:00"), true, morning)).toEqual({ ok: false, error: "NOT_FOUND" });
+  });
+
+  it("un turno propio que ya se canceló: tampoco, y no se vuelve a cancelar ni a mover", async () => {
+    const { deps, appt, state } = await booked();
+    expect((await cancelByCustomer(deps, lucas, appt.id, false, morning)).ok).toBe(true);
+    const events = state.events.length;
+    expect(await cancelByCustomer(deps, lucas, appt.id, true, morning)).toEqual({ ok: false, error: "NOT_FOUND" });
+    expect(await rescheduleByCustomer(deps, lucas, appt.id, at("17:00"), true, morning)).toEqual({ ok: false, error: "NOT_FOUND" });
+    expect(state.events).toHaveLength(events);
+  });
+
+  it("un turno de otra cuenta: no se encuentra, aunque esté activo", async () => {
+    const { deps, appt, state } = await booked(memory(), ana);
+    expect(await cancelByCustomer(deps, lucas, appt.id, true, morning)).toEqual({ ok: false, error: "NOT_FOUND" });
+    expect(state.appts.find((a) => a.id === appt.id)!.status).toBe("reserved");
+  });
+});
+
+describe("la agenda mira las marcas de 'visto' desde ayer (arreglo del CI del 2026-12-02)", () => {
+  const today = at("12:00", "2026-11-25");
+  const nuevo = async (m: ReturnType<typeof memory>, day: string) => {
+    const r = await getDayAgenda(m.deps, colo, localDate(day), today);
+    return r.ok ? r.value.items.map((i) => i.isNew) : null;
+  };
+
+  it("lo que Colo vio ayer cuenta (puede estar mirando la agenda de ayer)", async () => {
+    const m = memory();
+    await booked(m, lucas, at("16:00", "2026-11-24"), "1", at("08:00", "2026-11-24"));
+    expect(await nuevo(m, "2026-11-24")).toEqual([true]);
+    await markAgendaSeen(m.deps, colo, localDate("2026-11-24"), at("09:00", "2026-11-24"));
+    expect(await nuevo(m, "2026-11-24")).toEqual([false]);
+  });
+
+  it("lo que vio hace dos días ya no se tiene en cuenta", async () => {
+    const m = memory();
+    await booked(m, lucas, at("16:00", "2026-11-23"), "1", at("08:00", "2026-11-23"));
+    await markAgendaSeen(m.deps, colo, localDate("2026-11-23"), at("09:00", "2026-11-23"));
+    expect(await nuevo(m, "2026-11-23")).toEqual([true]);
+  });
+});

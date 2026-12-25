@@ -1,7 +1,7 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { book, bookByBarber, cancelByBarber, cancelByLink, openLink, rescheduleByBarber, rescheduleByLink, shareFor } from "@/modules/appointments";
-import { createManualCustomer, linkCustomers, listLinkNotices, saveProfile, searchCustomers, unlinkCustomer } from "@/modules/customers";
+import { book, bookByBarber, cancelByBarber, cancelByLink, getMyAppointments, openLink, rescheduleByBarber, rescheduleByLink, shareFor } from "@/modules/appointments";
+import { createManualCustomer, linkCustomers, listLinkedManuals, listLinkNotices, saveProfile, searchCustomers, unlinkCustomer } from "@/modules/customers";
 import { createCustomersStore } from "@/modules/customers/infrastructure/customers-store";
 import type { Actor } from "@/modules/identity";
 import { appointmentsDeps } from "@/server/appointments";
@@ -206,6 +206,35 @@ describe("vincular y desvincular contra la base (spec 005, T6)", () => {
     const again = await shareFor(appointmentsDeps(db), colo, appointmentId, at("09:06"), links);
     const newReq = { token: again.ok ? again.value.text.split("/t#")[1]! : "", ipHash: `ip-${RUN}-21b` };
     expect((await openLink(appointmentsDeps(db), links, newReq, at("09:07"))).ok).toBe(true);
+  });
+
+  it("RF-22b: lo vinculado a una persona a cargo se ve en la cuenta del titular, y al desvincular desaparece", async () => {
+    const cuenta = await account(24, "Titular Veinticuatro");
+    const { rows } = await admin.query("insert into app.customers (role, account_user_id, full_name) values ('dependent', $1, 'Tomi Veinticuatro') returning id", [cuenta.userId]);
+    const [a, b] = [await manualCustomer("Manual A", 25), await manualCustomer("Manual B", 26)];
+    const store = { store: createCustomersStore(db), newLink };
+    expect((await linkCustomers(store, colo, a, cuenta.customerId, now)).ok).toBe(true);
+    expect((await linkCustomers(store, colo, b, rows[0].id, at("09:30"))).ok).toBe(true);
+    const listed = await listLinkedManuals(store, colo, [cuenta.customerId]);
+    expect(listed[cuenta.customerId]).toEqual([
+      { manualId: b, manualName: expect.stringContaining("Manual B"), targetName: "Tomi Veinticuatro", by: "barber", linkedAt: expect.any(Date) },
+      { manualId: a, manualName: expect.stringContaining("Manual A"), targetName: "Titular Veinticuatro", by: "barber", linkedAt: expect.any(Date) },
+    ]);
+    expect(await listLinkedManuals(store, colo, [(await account(27, "Otra")).customerId])).toEqual({});
+    expect((await unlinkCustomer(store, colo, b, at("09:40"))).ok).toBe(true);
+    expect((await listLinkedManuals(store, colo, [cuenta.customerId]))[cuenta.customerId]?.map((l) => l.manualId)).toEqual([a]);
+  });
+
+  it("RF-22: al vincular a un cliente con turno a una cuenta que ya tiene otro, la cuenta ve los dos", async () => {
+    const cuenta = await account(28, "Titular Veintiocho");
+    const own = await bookByBarber(appointmentsDeps(db), colo, { customerId: cuenta.customerId, serviceId: await corte(), start: at("11:00") }, now, links);
+    const { manual, appointmentId } = await withAppointment("Juan Veintiocho", 29);
+    if (!own.ok) throw new Error(JSON.stringify(own.error));
+    expect((await linkCustomers({ store: createCustomersStore(db) }, colo, manual, cuenta.customerId, now)).ok).toBe(true);
+    const titular: Actor = { kind: "customer", userId: cuenta.userId, customerId: cuenta.customerId, profileComplete: true, demo: false };
+    const mine = await getMyAppointments(appointmentsDeps(db), titular, now);
+    expect(mine.appointments.map((a) => a.id).sort()).toEqual([own.value.appointment.id, appointmentId].sort());
+    expect((await book(appointmentsDeps(db), titular, { serviceId: await corte(), start: at("18:00") }, now)).ok).toBe(false); // no puede reservar otro
   });
 
   it("RNF-3: el mismo cliente vinculado a dos cuentas a la vez: queda una sola vinculación", async () => {

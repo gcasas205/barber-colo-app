@@ -53,6 +53,7 @@ export function memory() {
         service: async (id) => services.find((s) => s.id === id) ?? null,
         upcomingFor: async (c, now, by) =>
           state.appts.find((a) => a.customerId === c && active(a) && a.end > now && (!by || bookedBy(a.id) === by)) ?? null,
+        upcomingAll: async (ids, now, by) => state.appts.filter((a) => ids.includes(a.customerId) && active(a) && a.end > now && (!by || bookedBy(a.id) === by)),
         bookedBy: async (id) => bookedBy(id),
         get: async (id) => {
           const a = state.appts.find((x) => x.id === id);
@@ -118,7 +119,7 @@ export function memory() {
               const holderPhone = holderName ? [...state.customers.values()].find((c) => c.name === holderName)?.phone ?? null : null;
               return { ...a, customer: { name, nickname, phone: phone ?? holderPhone, isGuest, holderName }, lastCustomerChangeAt: last?.at ?? null, origin: state.origin.get(a.id) ?? "customer" };
             }),
-        agendaSeen: async (u) => new Map(state.seen.get(u) ?? []) as never,
+        agendaSeen: async (u, since) => new Map([...(state.seen.get(u) ?? [])].filter(([day]) => day >= since)) as never,
         setAgendaSeen: async (u, day, when) => void state.seen.set(u, new Map(state.seen.get(u) ?? []).set(day, when)),
       }),
   };

@@ -260,14 +260,34 @@ function tx(db: Database): CustomersTx {
         .selectFrom("app.customer_links as l")
         .innerJoin("app.customers as m", "m.id", "l.manual_customer_id")
         .innerJoin("app.customers as t", "t.id", "l.target_customer_id")
-        .select(["l.id", "m.full_name as manual_name", "t.full_name as target_name", "l.linked_at"])
+        .select(["l.id", "l.manual_customer_id", "m.full_name as manual_name", "t.full_name as target_name", "l.linked_at"])
         .where("l.linked_by", "=", "system")
         .where("l.unlinked_at", "is", null)
         .where("l.seen_by_barber_at", "is", null)
         .orderBy("l.linked_at", "desc")
         .orderBy("l.id", "desc")
         .execute();
-      return rows.map((r) => ({ id: String(r.id), manualName: r.manual_name, targetName: r.target_name, linkedAt: new Date(r.linked_at) }));
+      return rows.map((r) => ({ id: String(r.id), manualId: r.manual_customer_id, manualName: r.manual_name, targetName: r.target_name, linkedAt: new Date(r.linked_at) }));
+    },
+    async openLinkingsOfHolders(holderIds) {
+      const ids = holderIds.filter((id) => UUID.test(id));
+      if (ids.length === 0) return [];
+      const rows = await db
+        .selectFrom("app.customer_links as l")
+        .innerJoin("app.customers as m", "m.id", "l.manual_customer_id")
+        .innerJoin("app.customers as t", "t.id", "l.target_customer_id")
+        // El titular de la cuenta del destino: el mismo, o el de la persona a cargo.
+        .innerJoin("app.customers as h", (j) => j.onRef("h.account_user_id", "=", "t.account_user_id").on("h.role", "=", "holder"))
+        .select(["h.id as holder_id", "l.manual_customer_id", "m.full_name as manual_name", "t.full_name as target_name", "l.linked_by", "l.linked_at"])
+        .where("l.unlinked_at", "is", null)
+        .where("h.id", "in", ids)
+        .orderBy("l.linked_at", "desc")
+        .orderBy("l.id", "desc")
+        .execute();
+      return rows.map((r) => ({
+        holderId: r.holder_id,
+        linked: { manualId: r.manual_customer_id, manualName: r.manual_name, targetName: r.target_name, by: r.linked_by, linkedAt: new Date(r.linked_at) },
+      }));
     },
     async markLinkNoticeSeen(id, at) {
       if (!/^\d+$/.test(id)) return;

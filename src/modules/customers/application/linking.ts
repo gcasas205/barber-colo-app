@@ -1,6 +1,6 @@
 import type { Actor } from "@/modules/identity";
 import { err, ok, type Result } from "@/shared/kernel";
-import { PhoneConflictError, type CustomerRow, type CustomersStore, type CustomersTx, type LinkNotice, type NewLink } from "./ports";
+import { PhoneConflictError, type CustomerRow, type CustomersStore, type CustomersTx, type LinkedManual, type LinkNotice, type NewLink } from "./ports";
 
 type Deps = { store: CustomersStore };
 /** `lockCustomers` solo devuelve clientes no dados de baja; además, no vinculados. */
@@ -87,4 +87,16 @@ export async function listLinkNotices(deps: Deps, actor: Actor): Promise<LinkNot
 export async function dismissLinkNotice(deps: Deps, actor: Actor, id: string, now: Date): Promise<void> {
   if (actor.kind !== "barber") return;
   await deps.store.transaction((tx) => tx.markLinkNoticeSeen(id, now));
+}
+
+/**
+ * Spec 005, RF-22b: lo que está vinculado a cada cuenta de la lista de Clientes. Un cliente vinculado deja de
+ * ser un cliente de la lista, así que "Desvincular" vive en la tarjeta de la cuenta. Solo Colo.
+ */
+export async function listLinkedManuals(deps: Deps, actor: Actor, holderIds: string[]): Promise<Record<string, LinkedManual[]>> {
+  if (actor.kind !== "barber" || holderIds.length === 0) return {};
+  const rows = await deps.store.transaction((tx) => tx.openLinkingsOfHolders(holderIds));
+  const byHolder: Record<string, LinkedManual[]> = {};
+  for (const { holderId, linked } of rows) (byHolder[holderId] ??= []).push(linked);
+  return byHolder;
 }

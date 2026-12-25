@@ -1,8 +1,9 @@
 """Pruebas de punta a punta de la spec 005 (turnos manuales). Uso: python3 -I tests/e2e/manuales.py [URL]
 Sin URL usa la app local en :3100 (con LINK_TOKEN_SECRET y LINK_HASH_PEPPER cargadas). Entra como "Colo (barbero)"
 a 360 px. Lo que crea lleva "(demo)" y los turnos quedan cancelados; el cliente cargado queda para `demo:purge`.
-Cubre T7 (cargar turno y enviar por WhatsApp) y T8 (la página pública del enlace); T9 suma la vinculación."""
-import os, random, sys
+Cubre T7 (cargar turno y enviar por WhatsApp), T8 (la página pública del enlace) y T9 (vincular y desvincular).
+La vinculación usa "Cliente de prueba 1" y "Cliente de prueba 2" (este último cambia su celular y lo restituye)."""
+import os, random, re, sys
 from urllib.parse import parse_qs, urlparse
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -54,8 +55,8 @@ def link_of(href):
     text = parse_qs(urlparse(href).query)["text"][0]
     return next(w for w in text.split() if "/t#" in w)
 
-def load_turno(pg, nombre, day, nth):
-    """Colo carga un turno a un cliente que ya existe (lo busca por nombre). Devuelve el enlace."""
+def load_turno(pg, nombre, day, nth, con_enlace=True):
+    """Colo carga un turno a un cliente que ya existe (lo busca por nombre). Devuelve el enlace (None si tiene cuenta)."""
     open_sheet(pg)
     s = sheet(pg)
     s.locator("input[type=search]").fill(nombre)
@@ -64,10 +65,60 @@ def load_turno(pg, nombre, day, nth):
     choose_slot(pg, day, nth)
     s.locator("button:has-text('Cargar turno')").click()
     s.locator("text=Turno cargado").first.wait_for(timeout=15000)
+    link = link_of(s.locator("a:has-text('Enviar por WhatsApp')").get_attribute("href")) if con_enlace else None
+    s.locator("button:has-text('Listo')").click()
+    pg.locator("main:visible ul[aria-label='Turnos del día']").wait_for(timeout=10000)
+    return link
+
+def new_customer_turno(pg, nombre, celular, day, nth):
+    """Colo carga un cliente nuevo con un turno. Devuelve el enlace."""
+    open_sheet(pg)
+    s = sheet(pg)
+    s.locator("button:has-text('Cliente nuevo')").click()
+    form = s.locator("form")
+    form.locator("label:has-text('Nombre') input").fill(nombre)
+    form.locator("label:has-text('Celular') input").fill(celular)
+    form.locator("button:has-text('Seguir')").click()
+    s.locator("text=Paso 2 de 3").wait_for(timeout=10000)
+    choose_slot(pg, day, nth)
+    s.locator("button:has-text('Cargar turno')").click()
+    s.locator("text=Turno cargado").first.wait_for(timeout=15000)
     link = link_of(s.locator("a:has-text('Enviar por WhatsApp')").get_attribute("href"))
     s.locator("button:has-text('Listo')").click()
     pg.locator("main:visible ul[aria-label='Turnos del día']").wait_for(timeout=10000)
     return link
+
+def rand_phone(): return "11 5" + "".join(str(random.randint(0, 9)) for _ in range(3)) + "-" + "".join(str(random.randint(0, 9)) for _ in range(4))
+
+def clientes(pg):
+    pg.goto(B + "/colo/clientes", wait_until="networkidle")
+    pg.locator("main:visible h1:text-is('Clientes')").wait_for(timeout=10000)
+
+def client_card(pg, name): return pg.locator(f"main:visible article:has(h3:has-text('{name}'))")
+
+def login_client(b, account):
+    c = b.new_context(viewport={"width": 360, "height": 800}); q = c.new_page()
+    q.goto(B + "/", wait_until="networkidle")
+    q.click(f"button:has-text('{account}')"); q.click("button[type=submit]:has-text('Ingresar')")
+    q.wait_for_url("**/turnos*", timeout=15000); q.wait_for_load_state("networkidle")
+    return c, q
+
+def profile_name(b, account):
+    """El nombre que tiene hoy la cuenta de prueba (otra prueba puede haberlo cambiado)."""
+    c, q = login_client(b, account)
+    q.goto(B + "/perfil", wait_until="networkidle")
+    name = q.locator("main:visible input[name=name]").input_value().strip()
+    c.close()
+    return name
+
+def link_is(b, link, valid):
+    """Abre el enlace en una página nueva (sin cuenta) y dice si sirve."""
+    c = b.new_context(viewport={"width": 360, "height": 800}); x = c.new_page()
+    x.goto(link, wait_until="networkidle")
+    x.locator("h1:has-text('Hola,'), h1:has-text('Este enlace ya no es válido'), h1:has-text('Colo canceló')").first.wait_for(timeout=15000)
+    works = x.locator("h1:has-text('Hola,')").count() == 1
+    c.close()
+    return works == valid
 
 def no_overflow(pg): return pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
@@ -230,6 +281,106 @@ with sync_playwright() as p:
     c2.reload(wait_until="networkidle")
     c2.locator("h1:has-text('Este enlace ya no es válido')").wait_for(timeout=15000); ok(True, "RF-14: después de cancelar, el enlace ya no sirve")
     cx.close()
+    # ---- T9: vincular y desvincular (Colo) ----
+    # Las cuentas de prueba se crean la primera vez que alguien entra con ellas: se asegura que existan.
+    H1, H2 = profile_name(b, "Cliente de prueba 1"), profile_name(b, "Cliente de prueba 2")
+    # WhatsApp no hace falta de verdad: se contesta cualquier pedido a wa.me para leer el texto del mensaje.
+    ctx.route(re.compile(r"https://(wa\.me|api\.whatsapp\.com)/.*"), lambda r: r.fulfill(status=200, body="ok"))
+    VINC = f"Vinc Manual {random.randint(100, 999)}"; VINC_TEL = rand_phone()
+    pg.goto(B + "/colo?dia=" + target_day(4).isoformat(), wait_until="networkidle")
+    vlink = new_customer_turno(pg, VINC, VINC_TEL, target_day(4), 0)
+    ok(link_is(b, vlink, True), "RF-11: antes de vincular, el enlace sirve")
+    load_turno(pg, H1, target_day(6), 1, con_enlace=False)  # la cuenta ya tiene un turno propio: al vincular van a ser dos
+    clientes(pg)
+    c = client_card(pg, VINC)
+    ok(c.count() == 1 and c.locator("button:has-text('Vincular con…')").count() == 1, "RF-19: el cliente sin cuenta ofrece 'Vincular con…'")
+    c.locator("button:has-text('Vincular con…')").click()
+    g = c.locator("[role=group]")
+    g.locator("input[type=search]").fill(H1)
+    res = g.locator("ul[aria-label='Clientes encontrados'] button").first
+    res.wait_for(timeout=10000)
+    ok("Con cuenta" in res.inner_text() and H1 in res.inner_text(), "RF-19: busca titulares y personas a cargo, con el tipo en palabras")
+    res.click()
+    g.locator("text=Vas a unir a").wait_for(timeout=8000)
+    ok(VINC in g.inner_text() and "deja de servir" in g.inner_text(), "RF-19: antes de vincular explica qué va a pasar")
+    c.screenshot(path=f"{SHOTS}/vinc-1-confirmar.png")
+    g.locator("button:has-text('Vincular')").first.click()
+    c.wait_for(state="detached", timeout=15000); ok(True, "RF-20: vinculado, el cliente sale de la lista")
+    ok(link_is(b, vlink, False), "RF-22 (clarificación 4): al vincular, el enlace del turno deja de servir")
+    holder = client_card(pg, H1)
+    ok(VINC in holder.locator("section[aria-label='Vinculados a esta cuenta']").inner_text(), "RF-22b: la cuenta muestra al cliente en 'Vinculados'")
+    holder.screenshot(path=f"{SHOTS}/vinc-2-vinculados.png")
+
+    c1, q1 = login_client(b, "Cliente de prueba 1")
+    q1.goto(B + "/turnos", wait_until="networkidle")
+    arts = q1.locator("main:visible article")
+    ok(arts.count() == 2 and arts.nth(0).get_attribute("aria-label") == "Tu próximo turno" and arts.nth(1).get_attribute("aria-label") == "Tu otro turno", "RF-22: la cuenta ve los dos turnos, con 'Tu otro turno' para el segundo")
+    ok(q1.locator("main:visible a:has-text('Reservar turno')").count() == 0, "RF-22: mientras tenga turnos, no se le ofrece reservar otro")
+    q1.screenshot(path=f"{SHOTS}/vinc-6-dos-turnos.png", full_page=True)
+    c1.close()
+
+    # Desvincular: vuelve a ser un cliente sin cuenta con su turno y un enlace nuevo (el viejo no vuelve).
+    fila = holder.locator(f"section[aria-label='Vinculados a esta cuenta'] li:has-text('{VINC}')")
+    fila.locator("button:has-text('Desvincular')").click()
+    fila.locator("text=¿Desvincular a").wait_for(timeout=8000)
+    holder.screenshot(path=f"{SHOTS}/vinc-3-desvincular.png")
+    fila.locator("button:has-text('Sí, desvincular')").click()
+    client_card(pg, VINC).wait_for(timeout=15000); ok(True, "RF-22b: desvinculado, el cliente vuelve a la lista")
+    ok(VINC not in holder.inner_text(), "RF-22b: la cuenta ya no lo muestra")
+    ok(link_is(b, vlink, False), "RF-22b: el enlace viejo no vuelve a servir")
+    pg.goto(B + "/colo?dia=" + target_day(4).isoformat(), wait_until="networkidle")
+    vcard = pg.locator("main:visible ul[aria-label='Turnos del día']").locator(f"li:has-text('{VINC}')")
+    with ctx.expect_page(timeout=15000) as popup:
+        vcard.locator("button:has-text('Enviar por WhatsApp')").click()
+    w = popup.value
+    w.wait_for_url(re.compile(r"(wa\.me|api\.whatsapp\.com)"), timeout=15000)
+    nuevo = next(x for x in parse_qs(urlparse(w.url).query)["text"][0].split() if "/t#" in x); w.close()
+    ok(nuevo != vlink and link_is(b, nuevo, True), "RF-22b: el turno tiene un enlace nuevo y ese sí sirve")
+
+    # RF-18: una cuenta que carga el celular de un cliente sin cuenta se vincula sola; Colo ve el aviso.
+    AUTO = f"Auto Manual {random.randint(100, 999)}"; AUTO_TEL = rand_phone()
+    alink = new_customer_turno(pg, AUTO, AUTO_TEL, target_day(5), 0)
+    c2, q2 = login_client(b, "Cliente de prueba 2")
+    q2.goto(B + "/perfil", wait_until="networkidle")
+    phone_in = q2.locator("main:visible input[name=phone]")
+    original = phone_in.input_value() or "11 5555-0202"
+    def set_phone(n):
+        phone_in.fill(n); q2.locator("main:visible button[type=submit]:has-text('Guardar')").click()
+        # La primera vez (perfil incompleto) lleva a Turnos; con el perfil completo, se queda en Mi perfil con "Guardado".
+        for _ in range(60):
+            if "/turnos" in q2.url or q2.locator("main:visible:has-text('Guardado')").count(): break
+            q2.wait_for_timeout(250)
+        q2.goto(B + "/perfil", wait_until="networkidle")
+    set_phone(AUTO_TEL)
+    clientes(pg)
+    aviso = pg.locator("main:visible section[aria-label='Cuentas que se vincularon solas']")
+    aviso.wait_for(timeout=10000)
+    ok(AUTO in aviso.inner_text() and "creó su cuenta y quedó vinculado" in aviso.inner_text(), "RF-18: Colo ve que la cuenta se vinculó sola")
+    ok(client_card(pg, AUTO).count() == 0, "RF-18: el cliente vinculado sale de la lista")
+    ok(link_is(b, alink, False), "RF-18: el enlace del turno deja de servir")
+    aviso.screenshot(path=f"{SHOTS}/vinc-4-aviso.png")
+    este = aviso.locator(f"section:has-text('{AUTO}')")
+    este.locator("button:has-text('Desvincular')").click()
+    este.locator("button:has-text('Sí, desvincular')").click()
+    este.locator("text=No se puede desvincular").wait_for(timeout=10000)
+    ok("Primero tiene que cambiarlo" in este.inner_text(), "RF-22b: si la cuenta usa el celular, no se desvincula y dice por qué")
+    aviso.screenshot(path=f"{SHOTS}/vinc-5-celular-tomado.png")
+    set_phone(original)  # la cuenta devuelve el celular
+    clientes(pg)
+    ok(pg.locator(f"main:visible section[aria-label='Cuentas que se vincularon solas'] section:has-text('{AUTO}')").count() == 0, "RF-18: el aviso se cierra al verlo")
+    fila2 = client_card(pg, H2).locator(f"section[aria-label='Vinculados a esta cuenta'] li:has-text('{AUTO}')")
+    ok(fila2.count() == 1, "RF-22b: aunque el aviso se cerró, 'Desvincular' sigue en la tarjeta de la cuenta")
+    fila2.locator("button:has-text('Desvincular')").click(); fila2.locator("button:has-text('Sí, desvincular')").click()
+    client_card(pg, AUTO).wait_for(timeout=15000); ok(True, "RF-22b: con el celular libre, se desvincula")
+    c2.close()
+
+    # Limpieza: Colo cancela los dos turnos de la vinculación.
+    for nombre, d in ((VINC, 4), (AUTO, 5), (H1, 6)):
+        pg.goto(B + "/colo?dia=" + target_day(d).isoformat(), wait_until="networkidle")
+        t = pg.locator("main:visible ul[aria-label='Turnos del día']").locator(f"li:has-text('{nombre}')")
+        t.locator("button:has-text('Cancelar')").first.click(); t.locator("input").fill("Prueba automática")
+        t.locator("button:has-text('Cancelar el turno')").click(); t.wait_for(state="detached", timeout=10000)
+    ok(True, "limpieza: los turnos de la vinculación quedaron cancelados")
     b.close()
 
 print(f"\n{len(fails)} fallas" if fails else "\nTodo bien")

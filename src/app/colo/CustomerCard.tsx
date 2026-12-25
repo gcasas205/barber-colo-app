@@ -4,7 +4,7 @@ import type { CustomerListItem } from "@/modules/customers";
 import { formatArPhone } from "@/modules/customers";
 
 /** Un cliente en la lista de Colo (RF-19, RF-20): sobrenombre primero, nombre al lado. */
-export function CustomerCard({ customer: c, editor }: { customer: CustomerListItem; editor?: ReactNode }) {
+export function CustomerCard({ customer: c, editor, links }: { customer: CustomerListItem; editor?: ReactNode; /** Spec 005: vincular y desvincular. */ links?: ReactNode }) {
   const account = c.role === "holder";
   return (
     <article className="flex flex-col gap-2 rounded-[var(--radius-chapa)] bg-chapa p-4 shadow-[var(--shadow-chapa-clara)]">
@@ -32,6 +32,7 @@ export function CustomerCard({ customer: c, editor }: { customer: CustomerListIt
       </div>
       <p className="cifra text-[17px]">{c.phone ? formatArPhone(c.phone) : "Sin celular todavía"}</p>
       {editor}
+      {links}
     </article>
   );
 }

@@ -48,3 +48,9 @@ Dos reglas que surgieron al resolver 4 y 5, propuestas en la revisión y aprobad
 10. **RF-14 contra RF-16.** RF-14 daba "no válido" para cualquier turno cancelado; RF-16 pedía mostrar la
     cancelación de Colo. **Decisión de Gonzalo:** si Colo lo canceló, el enlace muestra el turno cancelado y el
     motivo hasta la hora de fin. Revela que el enlace era válido; el riesgo es bajo porque el token no se adivina.
+11. **Dónde se desvincula** (T9). Un cliente vinculado deja de aparecer en la lista de Clientes, así que "Desvincular" va en
+    la tarjeta de la cuenta a la que quedó unido (sección "Vinculados") y en el aviso de arriba. Decisión mía al implementar.
+12. **RF-22 completo** (T9, hallazgo de la validación). "Ve los dos turnos y puede cancelar uno" exigía que la app mostrara
+    más de un turno futuro por persona. Ahora los muestra todos; reservar otro sigue bloqueado mientras tenga alguno.
+13. **Desvincular tras una vinculación automática** (RF-18). La cuenta tiene el celular del cliente por definición, así que
+    la base (celular único) no deja volver a separarlos hasta que la cuenta cambie su celular. Se le explica a Colo.

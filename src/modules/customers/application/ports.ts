@@ -39,7 +39,10 @@ export type CustomerQuery = { name: string | null; digits: string | null };
 export type Linking = { id: string; manualId: string; targetId: string; movedAppointmentIds: string[] };
 
 /** Spec 005, RF-18: aviso a Colo de una vinculación que hizo el sistema al registrarse el cliente. */
-export type LinkNotice = { id: string; manualName: string; targetName: string; linkedAt: Date };
+export type LinkNotice = { id: string; manualId: string; manualName: string; targetName: string; linkedAt: Date };
+
+/** Spec 005, RF-22b: un cliente sin cuenta que quedó vinculado a una cuenta (para poder desvincularlo). */
+export type LinkedManual = { manualId: string; manualName: string; targetName: string; by: "system" | "barber"; linkedAt: Date };
 
 /** Spec 005, RF-22b: enlace nuevo de un turno (lo arma el servidor con sus secretos). */
 export type NewLink = (appointmentId: string) => { nonce: Uint8Array; hash: Uint8Array };
@@ -97,6 +100,8 @@ export interface CustomersTx {
   /** RF-18: vinculaciones del sistema que Colo todavía no vio, la más nueva primero. */
   unseenLinkNotices(): Promise<LinkNotice[]>;
   markLinkNoticeSeen(id: string, at: Date): Promise<void>;
+  /** RF-22b: las vinculaciones abiertas, agrupadas por el titular de la cuenta (la persona a cargo cuelga del suyo), la más nueva primero. */
+  openLinkingsOfHolders(holderIds: string[]): Promise<{ holderId: string; linked: LinkedManual }[]>;
   /** Spec 005, RF-3: cliente sin cuenta cargado por Colo (`guest` con `registered_by = 'barber'`). */
   createManualCustomer(c: { fullName: string; phone: PhoneE164; isDemo: boolean }): Promise<string>;
 }

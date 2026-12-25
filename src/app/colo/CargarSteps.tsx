@@ -1,8 +1,7 @@
 "use client";
 
 import { ArrowLeft, CircleCheck, MessageCircle, UserPlus } from "lucide-react";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { searchQuery } from "@/modules/customers";
+import { useEffect, useId, useState, useTransition } from "react";
 import { formatPesos, localDateOf, type LocalDate } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
@@ -13,6 +12,7 @@ import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { createCustomerAction, loadTurnoAction, searchCustomersAction, slotsAction } from "./cargar-actions";
 import { kindText, matchLabel, pickedFrom, serviceDetail, whenText, type Picked } from "./cargar-text";
 import type { CustomerMatch, LoadResult } from "./cargar-types";
+import { useCustomerSearch } from "./use-customer-search";
 
 export type ServiceOption = { id: string; name: string; durationMinutes: number; priceCents: number };
 export type Chosen = { service: ServiceOption; start: number };
@@ -26,6 +26,19 @@ export function BackButton({ onClick, disabled }: { onClick: () => void; disable
     <Button variant="texto" onClick={onClick} disabled={disabled} className="min-h-[52px] self-start">
       <ArrowLeft aria-hidden size={18} strokeWidth={2.5} /> Volver
     </Button>
+  );
+}
+
+/** Los resultados de una búsqueda de clientes: nombre, tipo con palabras y celular, para elegir uno. */
+export function MatchList({ list, onPick }: { list: CustomerMatch[]; onPick: (c: CustomerMatch) => void }) {
+  return (
+    <ul aria-label="Clientes encontrados" className="flex flex-col border-t-2 border-linea">
+      {list.map((c) => (
+        <li key={c.id}>
+          <MatchRow c={c} onPick={onPick} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -44,21 +57,7 @@ function MatchRow({ c, onPick }: { c: CustomerMatch; onPick: (c: CustomerMatch) 
 export function CustomerStep({ onPick }: { onPick: (c: Picked) => void }) {
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
-  const [found, setFound] = useState<{ query: string; list: CustomerMatch[] } | null>(null);
-  const latest = useRef(0);
-  const searchable = searchQuery(query) !== null;
-  // Los resultados de una búsqueda vieja no se muestran como si fueran de la actual.
-  const shown = found?.query === query ? found.list : null;
-
-  useEffect(() => {
-    if (!searchable) return;
-    const mine = ++latest.current;
-    const id = window.setTimeout(async () => {
-      const list = await searchCustomersAction(query);
-      if (mine === latest.current) setFound({ query, list });
-    }, 250);
-    return () => window.clearTimeout(id);
-  }, [query, searchable]);
+  const { searchable, shown } = useCustomerSearch(query, searchCustomersAction);
 
   if (creating) return <NewCustomerForm seed={query} onCreated={onPick} onCancel={() => setCreating(false)} />;
   return (
@@ -80,13 +79,7 @@ export function CustomerStep({ onPick }: { onPick: (c: Picked) => void }) {
           {shown.length === 0 ? (
             <p>No encontramos a nadie con ese dato. Cargalo como cliente nuevo.</p>
           ) : (
-            <ul aria-label="Clientes encontrados" className="flex flex-col border-t-2 border-linea">
-              {shown.map((c) => (
-                <li key={c.id}>
-                  <MatchRow c={c} onPick={(m) => onPick(pickedFrom(m))} />
-                </li>
-              ))}
-            </ul>
+            <MatchList list={shown} onPick={(m) => onPick(pickedFrom(m))} />
           )}
         </>
       ) : null}

@@ -108,7 +108,18 @@ export function memoryStore() {
       linkings
         .filter((l) => l.by === "system" && !l.closedAt && !l.seenAt)
         .reverse()
-        .map((l) => ({ id: l.id, manualName: customers.get(l.manualId)!.fullName, targetName: customers.get(l.targetId)!.fullName, linkedAt: l.at })),
+        .map((l) => ({ id: l.id, manualId: l.manualId, manualName: customers.get(l.manualId)!.fullName, targetName: customers.get(l.targetId)!.fullName, linkedAt: l.at })),
+    openLinkingsOfHolders: async (holderIds) =>
+      linkings
+        .filter((l) => !l.closedAt)
+        .flatMap((l) => {
+          const target = customers.get(l.targetId)!;
+          const holder = target.role === "holder" ? target : [...customers.values()].find((h) => h.role === "holder" && h.accountUserId === target.accountUserId);
+          return holder && holderIds.includes(holder.id)
+            ? [{ holderId: holder.id, linked: { manualId: l.manualId, manualName: customers.get(l.manualId)!.fullName, targetName: target.fullName, by: l.by, linkedAt: l.at } }]
+            : [];
+        })
+        .sort((a, b) => b.linked.linkedAt.getTime() - a.linked.linkedAt.getTime()),
     markLinkNoticeSeen: async (id, at) => void (linkings.find((l) => l.id === id)!.seenAt = at),
     anonymize: async (id) => void Object.assign(customers.get(id)!, { anonymized: true, fullName: "Cliente dado de baja", birthday: null, nickname: null }),
   };

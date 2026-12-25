@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { InicioClient, type Person } from "./InicioClient";
+import { cardTitle, InicioClient, type Person } from "./InicioClient";
 import type { TurnoView } from "./turno-view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
@@ -39,6 +39,21 @@ describe("Inicio del cliente (spec 004c, RF-5 a RF-8)", () => {
     expect(html).toMatch(/aria-label="Juli"[\s\S]*Sin turno reservado/);
     expect(html).toContain("Reservar turno");
     expect(html).toContain('href="/reservar?cambiar=t-c1"');
+  });
+
+  it("spec 005, RF-22: dos turnos de la misma persona (por vincular un cliente): se ven los dos, con otro título, y no se ofrece reservar", () => {
+    const html = render({ turnos: [turno("c1", "Martín", true, "16:00"), { ...turno("c1", "Martín", true, "10:00"), id: "t-otro", start: at("10:00") + 86_400_000, end: at("10:00") + 86_400_000 + 1_800_000 }] });
+    expect(html).toContain('aria-label="Tu próximo turno"');
+    expect(html).toContain('aria-label="Tu otro turno"');
+    expect(html).not.toContain("Reservar turno");
+  });
+
+  it("cardTitle: el primero de cada persona es el próximo; los que siguen, otro", () => {
+    const t = (isSelf: boolean) => ({ ...turno("c1", "Tomi", isSelf, "16:00") });
+    expect(cardTitle(t(true), false)).toBe("Tu próximo turno");
+    expect(cardTitle(t(true), true)).toBe("Tu otro turno");
+    expect(cardTitle(t(false), false)).toBe("Turno de Tomi");
+    expect(cardTitle(t(false), true)).toBe("Otro turno de Tomi");
   });
 
   it("caso 4: todos con turno, no ofrece reservar", () => {

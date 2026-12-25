@@ -100,12 +100,12 @@ export function InicioClient({
             <p className="text-[17px]">No tenés turnos reservados.</p>
           </Plate>
         ) : null}
-        {current.map((t) => (
+        {current.map((t, i) => (
           <TurnoCard
             key={t.id + t.start}
             turno={t}
             now={now}
-            title={t.isSelf ? "Tu próximo turno" : `Turno de ${t.customerName}`}
+            title={cardTitle(t, current.slice(0, i).some((x) => x.customerId === t.customerId))}
             onCancelled={(text) => {
               setOverride({ base: turnos, turnos: current.filter((x) => x.id !== t.id) });
               setMessage(text);
@@ -132,6 +132,15 @@ export function InicioClient({
       ) : null}
     </div>
   );
+}
+
+/**
+ * "Tu próximo turno" / "Turno de Tomi". Spec 005, RF-22: al vincular un cliente sin cuenta, una persona puede tener
+ * dos turnos futuros; el segundo (y los que sigan) se distinguen como "otro".
+ */
+export function cardTitle(t: TurnoView, another: boolean): string {
+  if (t.isSelf) return another ? "Tu otro turno" : "Tu próximo turno";
+  return another ? `Otro turno de ${t.customerName}` : `Turno de ${t.customerName}`;
 }
 
 function doneText(done: Done, turnos: TurnoView[]): string | null {

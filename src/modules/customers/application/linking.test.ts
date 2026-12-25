@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Actor } from "@/modules/identity";
 import type { PhoneE164 } from "../domain/phone";
-import { dismissLinkNotice, linkCustomers, listLinkNotices, unlinkCustomer } from "./linking";
+import { dismissLinkNotice, linkCustomers, listLinkedManuals, listLinkNotices, unlinkCustomer } from "./linking";
 import { createManualCustomer } from "./manual";
 import { memoryStore } from "./memory-store";
 import type { NewLink } from "./ports";
@@ -124,7 +124,7 @@ describe("al registrarse (RF-18, cambio del plan)", () => {
     expect(await saveProfile(deps, actor, { name: "Juan", phone: "11 5555-1234", birthday: null }, NOW)).toEqual({ ok: true, value: { merged: true } });
     expect(m.appts.get("jueves")).toMatchObject({ customerId: nueva, link: null });
     expect(m.linkings).toEqual([expect.objectContaining({ manualId: manual, targetId: nueva, by: "system", at: NOW })]);
-    expect(await listLinkNotices(deps, colo)).toEqual([{ id: "l1", manualName: "Juan", targetName: "Juan (demo)", linkedAt: NOW }]);
+    expect(await listLinkNotices(deps, colo)).toEqual([{ id: "l1", manualId: manual, manualName: "Juan", targetName: "Juan (demo)", linkedAt: NOW }]);
     await dismissLinkNotice(deps, colo, "l1", LATER);
     expect(await listLinkNotices(deps, colo)).toEqual([]);
   });
@@ -136,5 +136,44 @@ describe("al registrarse (RF-18, cambio del plan)", () => {
     expect(await listLinkNotices(deps, cliente)).toEqual([]);
     await dismissLinkNotice(deps, cliente, "l9", LATER);
     expect(m.linkings[0]!.seenAt).toBeNull();
+  });
+});
+
+describe("lo que quedó vinculado a cada cuenta (RF-22b: dónde se desvincula)", () => {
+  it("se agrupa por la cuenta: el titular y también sus personas a cargo cuelgan del titular", async () => {
+    const { deps, manual, lucas, tomi } = await seeded();
+    const otro = await createManualCustomer(deps, colo, { name: "Otro", phone: "11 5555-9999" });
+    await linkCustomers(deps, colo, manual, lucas, NOW);
+    await linkCustomers(deps, colo, otro.ok ? otro.value.id : "", tomi, LATER);
+    const r = await listLinkedManuals(deps, colo, [lucas]);
+    expect(Object.keys(r)).toEqual([lucas]);
+    expect(r[lucas]).toEqual([
+      { manualId: otro.ok ? otro.value.id : "", manualName: "Otro", targetName: "Tomi", by: "barber", linkedAt: LATER }, // la más nueva primero
+      { manualId: manual, manualName: "Juan", targetName: "Lucas", by: "barber", linkedAt: NOW },
+    ]);
+  });
+
+  it("solo las cuentas que se piden; lo desvinculado ya no está", async () => {
+    const { m, deps, manual, lucas } = await seeded();
+    const otra = await m.tx.createDemoHolder("u7", "Otra cuenta");
+    await linkCustomers(deps, colo, manual, lucas, NOW);
+    expect(await listLinkedManuals(deps, colo, [otra])).toEqual({});
+    expect(await listLinkedManuals(deps, colo, [])).toEqual({});
+    await unlinkCustomer(deps, colo, manual, LATER);
+    expect(await listLinkedManuals(deps, colo, [lucas])).toEqual({});
+  });
+
+  it("la vinculación del sistema se marca como tal", async () => {
+    const { m, deps } = await seeded();
+    const nueva = await m.tx.createDemoHolder("u2", "Juan Cuenta");
+    await saveProfile(deps, { kind: "customer", userId: "u2", customerId: nueva, profileComplete: false, demo: true }, { name: "Juan", phone: "11 5555-1234", birthday: null }, NOW);
+    expect((await listLinkedManuals(deps, colo, [nueva]))[nueva]).toEqual([expect.objectContaining({ by: "system", manualName: "Juan" })]);
+  });
+
+  it("solo Colo", async () => {
+    const { deps, manual, lucas } = await seeded();
+    await linkCustomers(deps, colo, manual, lucas, NOW);
+    const cliente: Actor = { kind: "customer", userId: "u1", customerId: lucas, profileComplete: true, demo: true };
+    expect(await listLinkedManuals(deps, cliente, [lucas])).toEqual({});
   });
 });
