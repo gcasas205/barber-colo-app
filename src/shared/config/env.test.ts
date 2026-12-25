@@ -42,6 +42,14 @@ describe("authEnv", () => {
     expect(() => authEnv({ ...base, DEMO_ENABLED: "si" })).toThrow(/DEMO_ENABLED/);
   });
 
+  it("BARBER_EMAIL (spec 011): vacío o con espacios es 'sin configurar' y no tira abajo la app; mal escrito, sí falla", () => {
+    expect(authEnv(base).BARBER_EMAIL).toBeUndefined();
+    expect(authEnv({ ...base, BARBER_EMAIL: "" }).BARBER_EMAIL).toBeUndefined();
+    expect(authEnv({ ...base, BARBER_EMAIL: "  " }).BARBER_EMAIL).toBeUndefined();
+    expect(authEnv({ ...base, BARBER_EMAIL: " colo@gmail.com " }).BARBER_EMAIL).toBe("colo@gmail.com");
+    expect(() => authEnv({ ...base, BARBER_EMAIL: "colo" })).toThrow(/BARBER_EMAIL/);
+  });
+
   it("nombra las variables con problemas sin mostrar sus valores", () => {
     expect(() => authEnv({ ...base, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "corta" })).toThrow(/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
     expect(() => authEnv({ ...base, IP_HASH_PEPPER: "pimienta-secreta" })).toThrow(/IP_HASH_PEPPER/);

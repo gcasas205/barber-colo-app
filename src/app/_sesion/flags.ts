@@ -8,7 +8,7 @@
 export const SHOW_DEMO_BANNER: boolean = false;
 
 /**
- * La invitación "Creá tu cuenta" de la página del turno (spec 005, RF-17). Oculta hasta que esté el ingreso con
- * Google: hoy llevaría al ingreso de las cuentas de prueba.
+ * La invitación "Creá tu cuenta" de la página del turno (spec 005, RF-17). Estuvo oculta mientras no había ingreso con
+ * Google (llevaba al ingreso de las cuentas de prueba); con la spec 011 vuelve y lleva a `/auth/google`.
  */
-export const SHOW_ACCOUNT_INVITE: boolean = false;
+export const SHOW_ACCOUNT_INVITE: boolean = true;

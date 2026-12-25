@@ -19,7 +19,7 @@ export const TURNO_MESSAGES: Record<string, string> = {
   RESCHEDULE_LIMIT: `Ya cambiaste este turno ${APPOINTMENT_POLICY.maxCustomerReschedules} veces. Podés cancelarlo y reservar de nuevo.`,
   STARTED: "El turno ya empezó: no se puede cambiar desde la app. Escribile a Colo.",
   NOT_FOUND: "Ese turno ya no está activo.",
-  PHONE_HAS_ACCOUNT: "Ese celular ya tiene una cuenta. Ingresá con ella para reservar.",
+  PHONE_HAS_ACCOUNT: "Ese celular ya tiene una cuenta. Entrá con Google para reservar.",
   // Spec 007.
   TOO_EARLY: "Todavía no se puede confirmar: te lo pedimos 1 hora antes del turno.",
   CHANGED: "El turno cambió, actualizamos la pantalla.",

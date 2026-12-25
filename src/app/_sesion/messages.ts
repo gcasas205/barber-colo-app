@@ -5,7 +5,9 @@ const MESSAGES: Record<string, string> = {
   PHONE_INVALID: "Revisá el número: tiene que ser un celular, con código de área.",
   PHONE_FOREIGN: "Revisá el número: tiene que ser un celular, con código de área. Si tu número no es de Argentina, escribile a Colo.",
   PHONE_TAKEN: "Ese teléfono ya está registrado. Si es tuyo, escribile a Colo.",
-  PHONE_HAS_ACCOUNT: "Ese teléfono ya tiene una cuenta. Entrá con ella.",
+  PHONE_HAS_ACCOUNT: "Ese teléfono ya tiene una cuenta. Entrá con Google.",
+  // Spec 011, RF-4: el ingreso con Google falló, se canceló o no se pudo verificar.
+  GOOGLE_FAILED: "No pudimos entrar con Google. Probá de nuevo.",
   RATE_LIMITED: "Esperá un rato y probá de nuevo.",
   BIRTHDAY_INVALID: "Revisá la fecha: ese día no existe.",
   NICKNAME_LENGTH: "El sobrenombre puede tener hasta 40 letras.",

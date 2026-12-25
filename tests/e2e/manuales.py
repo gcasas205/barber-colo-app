@@ -184,7 +184,7 @@ with sync_playwright() as p:
     t = main_(lp).inner_text()
     ok("Hola, Manual" in t and "Reservado" in t and "Corte" in t and slot in t, "RF-11: día, hora, servicio, estado y nombre de pila")
     ok(DIGITOS[4:] not in t and SUFIJO not in t, "RF-11, RNF-2: ni el celular ni el apellido")
-    ok(main_(lp).locator("a:has-text('Creá tu cuenta')").count() == 0, "RF-17 (oculta desde el 2026-12-25): sin invitación a crear cuenta")
+    ok(main_(lp).locator("a:has-text('Creá tu cuenta con Google')").get_attribute("href") == "/auth/google", "RF-17 (spec 011, RF-11): la invitación a crear la cuenta lleva al ingreso con Google")
     lp.screenshot(path=f"{SHOTS}/manuales-enlace.png", full_page=True)
     main_(lp).locator("button:has-text('Cambiar horario')").click()
     main_(lp).locator("h1:text-is('Elegí el horario nuevo')").wait_for()

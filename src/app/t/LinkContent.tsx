@@ -1,7 +1,6 @@
 "use client";
 
 import { CalendarClock, CircleCheck, Megaphone, TriangleAlert } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { APPOINTMENT_POLICY, isActiveStatus } from "@/modules/appointments";
 import type { Service } from "@/modules/pricing";
@@ -108,15 +107,16 @@ function Message({ title, whatsapp, children }: { title: string; whatsapp: strin
   );
 }
 
-/** RF-17: abajo y discreta. Hoy oculta (`SHOW_ACCOUNT_INVITE`, decisión del 2026-12-25). */
+/** RF-17 (spec 005) y RF-11 (spec 011): abajo y discreta; lleva al ingreso con Google (`SHOW_ACCOUNT_INVITE` la oculta). */
 function Invite() {
   if (!SHOW_ACCOUNT_INVITE) return null;
   return (
     <p className="mt-auto border-t-2 border-linea pt-5 text-[15px] text-tinta-suave">
       ¿Querés ver y reservar tus turnos en la app?{" "}
-      <Link href="/" className="font-bold text-tinta underline decoration-2 underline-offset-4">
-        Creá tu cuenta
-      </Link>
+      {/* Un enlace común, no next/link: es una ruta de servidor que redirige a Google (no se precarga). */}
+      <a href="/auth/google" className="inline-flex min-h-[52px] items-center font-bold text-tinta underline decoration-2 underline-offset-4">
+        Creá tu cuenta con Google
+      </a>
     </p>
   );
 }

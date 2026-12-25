@@ -24,6 +24,13 @@ describe("CSP de las pantallas con sesión (RNF-4)", () => {
     expect(csp).not.toMatch(/https?:|\*/);
   });
 
+  it("spec 011, RNF-5: el ingreso con Google no aflojó nada (navega, no manda formularios ni pedidos a Google)", () => {
+    expect(csp).not.toMatch(/google|gstatic|supabase/i);
+    expect(directive(csp, "form-action")).toBe("form-action 'self'");
+    expect(directive(csp, "connect-src")).toBe("connect-src 'self'");
+    expect(directive(csp, "default-src")).toBe("default-src 'self'");
+  });
+
   it("spec 006: el service worker solo puede salir del propio sitio (worker-src)", () => {
     expect(directive(csp, "worker-src")).toBe("worker-src 'self'");
   });

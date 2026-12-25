@@ -9,6 +9,11 @@ describe("matcher del proxy", () => {
     for (const p of ["/", "/turnos", "/colo", "/avisos", "/t"]) expect(matches(p), p).toBe(true);
   });
 
+  it("spec 011: las rutas del ingreso con Google pasan por el proxy (CSP con nonce y refresco de sesión)", () => {
+    expect(matches("/auth/google")).toBe(true);
+    expect(matches("/auth/callback")).toBe(true);
+  });
+
   it("spec 006: el reloj no pasa por el proxy (no hay sesión que refrescar)", () => {
     expect(matches("/api/cron/tick")).toBe(false);
   });
