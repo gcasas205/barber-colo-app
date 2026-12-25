@@ -22,7 +22,7 @@ export function AppFrame({
   children,
 }: {
   area: Area;
-  /** Spec 006: "/avisos" no es una sección (se llega por la campana). */
+  /** Spec 006: "/avisos" no es una sección (se llega por "Ver todos los avisos", en la ventana de la campana). */
   current: SectionHref | "/avisos";
   banner?: ReactNode;
   width?: keyof typeof WIDTH;

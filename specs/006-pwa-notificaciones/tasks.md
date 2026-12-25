@@ -172,7 +172,10 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
     `recipientDirectory`) y no como `reachableCustomers` del puerto: si falla, la agenda se ve sin la marca;
     (g) `?cancelar=` abre la confirmación de la 004 en la tarjeta del turno (con la advertencia de tarde) y limpia
     la dirección; si el turno no es de la cuenta o ya empezó, no abre nada; (h) la insignia de la campana usa el
-    rojo del poste (no es un botón: no compite con el botón rojo de la pantalla).
+    rojo del poste (no compite con el botón rojo de la pantalla). **Cambio del 2026-12-25:** la campana dejó de ser un
+    enlace a `/avisos`: es un botón que abre una ventana flotante con los últimos 8 avisos (`Bell.tsx`,
+    `popover.ts`, `recentAvisosAction`, tests en `Bell.test.tsx` y `popover.test.ts`, e2e en `avisos.py`); `/avisos`
+    queda como "Ver todos los avisos".
 - [x] **T9. [agente] e2e local y validación.** Criterios de finalización, casos 1 a 23
   - Hecho cuando: `tests/e2e/avisos.py` y los e2e anteriores pasan en local; la validación RF por RF (skill `sdd`)
     dice qué test cubre cada RF y cuáles quedan para la verificación manual de T10; `MEMORY.md` actualizado.
@@ -189,7 +192,7 @@ el contrato de `plan.md` §4 (`Notifier`, `notifierFor`, `deliverSoon`, `NOTICE_
     | RF-4, RF-5 | `AvisosCard.test.tsx`, e2e (Mi perfil e Inicio) |
     | RF-6, RF-9, RF-10, RF-12 | `subscriptions.test.ts`, `notify.test.ts`, integración; tocar en un celular real: T10 |
     | RF-11 | `signout.test.ts`, e2e (suscripción del navegador borrada al salir) |
-    | RF-13 a RF-17 | `inbox.test.ts`, `AvisosList.test.tsx`, `Bell.test.tsx`, integración, e2e (campana, leídos) |
+    | RF-13 a RF-17 | `inbox.test.ts`, `AvisosList.test.tsx`, `Bell.test.tsx`, `popover.test.ts`, integración, e2e (la campana abre una ventana, la cierran X, Esc y tocar afuera; leídos) |
     | RF-18 a RF-24 | `delivery.test.ts`, integración (`notifications.test.ts`, `tick.test.ts`, caso 13) |
     | RF-25 a RF-35 | `from-appointment-event.test.ts`, `render.test.ts`, integración, e2e (Nuevo turno, Turno cancelado) |
     | RF-36 | integración (`reachableAppointments`), `AgendaDay.test.tsx`, e2e ("Sin avisos") |
