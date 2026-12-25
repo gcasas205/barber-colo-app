@@ -8,3 +8,5 @@ export * from "./domain/dependent";
 export type * from "./application/ports";
 export * from "./application/manual";
 export * from "./application/linking";
+export * from "./application/google-entry";
+export * from "./domain/google-name";
