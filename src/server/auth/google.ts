@@ -128,6 +128,8 @@ type CookieTarget = {
  * de Next las mezcle en una redirección (como hace `src/proxy.ts`). `getAll` ve lo ya escrito, porque Supabase lo
  * consulta entre una escritura y otra.
  */
+export type CookieJar = ReturnType<typeof createCookieJar>;
+
 export function createCookieJar(incoming: { name: string; value: string }[]) {
   const written = new Map<string, CookieToSet>();
   let responseHeaders: Record<string, string> = {};
