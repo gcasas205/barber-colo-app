@@ -127,7 +127,9 @@ Cada tarea de código: tests primero (en rojo), después el código, `npm run ch
     3. En **Redirect URLs** agregar `https://barber-colo.vercel.app/auth/callback`. No agregues comodines
        (`*`) ni la dirección de las vistas previas de Vercel. Cuando exista la dirección propia, se suma la nueva
        acá y en Google si hiciera falta (spec, "Fuera de alcance").
-    4. **Verificá una suposición mía (DT-3):** buscá en la documentación de Supabase qué pasa si el pedido de
+    4. **No desactives el proveedor Google mientras el botón esté publicado**: la persona vería el error de Supabase
+       (cambio 02 del RF-16). Si hay que apagarlo, primero se quita el botón con una revisión del PR.
+    5. **Verificá una suposición mía (DT-3):** buscá en la documentación de Supabase qué pasa si el pedido de
        ingreso trae una dirección de vuelta que no está en esta lista (creo que vuelve a "Site URL"). Si dice otra
        cosa, avisame antes de seguir.
   - Evidencia que traigo de vuelta: captura de "URL Configuration" y del proveedor Google activo (sin el secreto).

@@ -1,6 +1,6 @@
 # Spec 011 — Ingreso con Google
 
-Estado: aprobada (2026-12-25), con el cambio 01 (nombre de una cuenta sin nombre en Google: ver RF-10)
+Estado: aprobada (2026-12-25), con el cambio 01 (nombre de una cuenta sin nombre en Google: ver RF-10) y el cambio 02 (alcance del RF-16)
 
 Origen: spec 002 (RF-2, RF-3, RF-6, RF-7 a RF-7c, RF-15, RF-16: marcados *(Google)* y pasados a "la spec de
 publicación" por el cambio 01), `specs/002-login-perfil/clarificacion.md` (puntos 8, 10, 13 y 14), el pedido de
@@ -85,8 +85,13 @@ elegida). Esta spec no puede depender de cuál sea.
 **Configuración y direcciones**
 - RF-15. EL SISTEMA funciona con la dirección de Vercel y con la dirección propia, sin cambios de código al pasar
   de una a otra: solo cambia la configuración fuera del código.
-- RF-16. SI Google o la configuración de ingreso no están disponibles, ENTONCES EL SISTEMA muestra el mensaje de
-  RF-4 y el resto de la app (invitado, cuentas de prueba) sigue andando.
+- RF-16. SI la app no puede armar el pedido a Google o completar la vuelta (faltan las variables de Supabase, la
+  dirección del pedido no es válida, Supabase no responde o falla al canjear el código), ENTONCES EL SISTEMA
+  muestra el mensaje de RF-4 y el resto de la app (invitado, cuentas de prueba) sigue andando. *(Cambio 02,
+  2026-12-25: queda fuera el caso de que el proveedor Google esté **desactivado en Supabase**. Eso lo contesta
+  Supabase, no la app, y la persona vería su error. No se cubre para no sumar un viaje a Supabase en cada ingreso
+  (RNF-3); se evita no activando el botón antes de configurar Supabase y no desactivando el proveedor mientras el
+  botón esté publicado.)*
 
 ## Requisitos no funcionales
 
@@ -118,6 +123,8 @@ elegida). Esta spec no puede depender de cuál sea.
    a la misma dirección desde la que empezó.
 10. Un navegador sin cookies → se muestra RF-4 y no queda sesión a medias.
 11. Una cuenta de Google sin nombre (ej. `juan.perez@gmail.com`) → el nombre aparece como `juan.perez`, editable (RF-10).
+12. El proveedor Google está desactivado en Supabase y alguien toca el botón → Supabase contesta con su propio error
+    (no el de la app). Es el costo aceptado del cambio 02; no pasa si se respeta el orden de la puesta en marcha.
 
 ## Fuera de alcance
 

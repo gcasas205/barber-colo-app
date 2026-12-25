@@ -63,7 +63,7 @@ Google no se puede automatizar (plan de la 002: se verifica a mano). Se parte en
 3. **E2E local** (`tests/e2e/google.py`, nuevo): `/auth/callback?code=inventado` vuelve al ingreso con el aviso y
    **sin cookies de sesión** (RNF-1); `?error=access_denied` también; con la dirección con `next=https://otro.sitio`
    no sale de la app (RF-6); el botón mide 52 px a 360 px de ancho (RNF-4); `/auth/google` responde una
-   redirección (si Google no está habilitado en la base local, vuelve con el aviso: RF-16).
+   redirección a Supabase (con Google desactivado en la base local, Supabase contesta 400 después: ver §9, hallazgo 1).
 4. **A mano, en producción** (T9): lo que solo Google puede probar: RF-2, RF-3, RF-7, RNF-3.
 
 ## 4. Pasos fuera del código, en orden
@@ -77,7 +77,7 @@ el código**: no dependen de él.
 | 2 | Supabase: activar Google con ese ID y secreto; "Site URL" = la dirección de Vercel; en las URL de vuelta, `https://<dirección de Vercel>/auth/callback` | El proveedor aparece activo | Desactivar el proveedor |
 | 3 | Vercel: `BARBER_EMAIL` en Production | Aparece en la lista de variables (sin mostrar el valor) | Borrar la variable: Colo pasa a ser cliente (RF-8), nada se rompe |
 | 4 | Merge del PR y deploy | El deploy de producción termina verde | Revertir el PR |
-| 5 | Prueba en producción (T9) | Ver T9 | Quitar el botón con una revisión del PR o desactivar el proveedor en Supabase (RF-16: la app sigue andando) |
+| 5 | Prueba en producción (T9) | Ver T9 | Quitar el botón con una revisión del PR. **No** desactivar el proveedor en Supabase con el botón publicado (la persona vería el error de Supabase: cambio 02 del RF-16) |
 
 **Orden de merge:** el PR se mergea **después** de los pasos 1 a 3. Si no, producción mostraría un botón que falla.
 El ingreso con las cuentas de prueba no se toca, así que la demo actual sigue igual hasta entonces.
@@ -161,7 +161,7 @@ El ingreso con las cuentas de prueba no se toca, así que la demo actual sigue i
 
 ## 9. Hallazgos de la implementación (2026-12-25)
 
-1. **RF-16 no se cumple del todo, y no se puede sin pagar un viaje.** Si el proveedor Google está **desactivado en
+1. **RF-16 no se cumple del todo, y no se puede sin pagar un viaje.** *(Resuelto el 2026-12-25: Gonzalo aceptó la salida (a); la spec lo recoge como cambio 02.)* Si el proveedor Google está **desactivado en
    Supabase**, `/auth/google` igual redirige (la dirección se arma sin llamar a Supabase) y Supabase contesta un
    **400 con JSON** que la persona vería crudo. Lo comprobé en la base local (Google desactivado). En producción solo
    pasa si se mergea antes de T9 o si el proveedor se desactiva después. Salidas: (a) aceptarlo y respetar el orden
