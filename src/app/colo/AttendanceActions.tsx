@@ -1,11 +1,13 @@
 "use client";
 
 import { Check, TriangleAlert, X } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { formatMinute, formatPesos, minuteOfDayOf } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Field, Select, TextInput } from "@/ui/Field";
 import { FormAlert } from "../_sesion/FormBits";
+import { GuardedAlert } from "../_sesion/GuardedAlert";
+import { useGuardedAction, type GuardedError } from "../_sesion/useGuardedAction";
 import {
   approveAction,
   correctAttendanceAction,
@@ -25,22 +27,27 @@ type Turn = { id: string; start: number; status: string; customer: { name: strin
 const hour = (ms: number) => formatMinute(minuteOfDayOf(new Date(ms)));
 const firstName = (name: string) => name.replace(/ \(demo\)$/, "").split(" ")[0];
 
-/** Corre una acción y muestra su error (o los choques, RF-4). */
+/** Corre una acción y muestra su error (o los choques, RF-4). Si se corta la red, lo dice y deja todo como está. */
 function useAct(onChanged: () => void) {
   const [result, setResult] = useState<MarkResultView | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error, run } = useGuardedAction();
   const act = (fn: () => Promise<MarkResultView>) =>
-    run(async () => {
+    run(async (call) => {
       setResult(null);
-      const r = await fn();
+      const r = await call(fn);
       if (r.ok) onChanged();
       else setResult(r);
     });
-  return { result, setResult, pending, act };
+  return { result, setResult, pending, error, act };
 }
 
-function ErrorOf({ result }: { result: MarkResultView | null }) {
-  return result && !result.ok && "error" in result ? <FormAlert title="No se guardó">{result.error}</FormAlert> : null;
+function ErrorOf({ result, net }: { result: MarkResultView | null; net: GuardedError | null }) {
+  return (
+    <>
+      {result && !result.ok && "error" in result ? <FormAlert title="No se guardó">{result.error}</FormAlert> : null}
+      <GuardedAlert error={net} />
+    </>
+  );
 }
 
 /**
@@ -82,11 +89,11 @@ function OtherService({ save, onClose, pending, result }: { save: (serviceId: st
 
 /** RF-1, RF-25: Asistió y No vino. En "Ahora", Asistió es el botón rojo de la pantalla (DA-12). */
 export function MarkActions({ t, isNow = false, onChanged }: { t: Turn; isNow?: boolean; onChanged: () => void }) {
-  const { result, pending, act } = useAct(onChanged);
+  const { result, pending, error, act } = useAct(onChanged);
   const [other, setOther] = useState(false);
   return (
     <div className="flex flex-col gap-3 border-t-2 border-linea pt-3">
-      <ErrorOf result={result} />
+      <ErrorOf result={result} net={error} />
       {other ? (
         <OtherService
           pending={pending}
@@ -113,7 +120,7 @@ export function MarkActions({ t, isNow = false, onChanged }: { t: Turn; isNow?: 
 
 /** RF-8: corregir la marca dentro de las 48 h (a la contraria). */
 export function CorrectAction({ t, onChanged }: { t: Turn; onChanged: () => void }) {
-  const { result, pending, act } = useAct(onChanged);
+  const { result, pending, error, act } = useAct(onChanged);
   const [open, setOpen] = useState(false);
   const to = t.status === "attended" ? "no_show" : "attended";
   if (!open) {
@@ -125,7 +132,7 @@ export function CorrectAction({ t, onChanged }: { t: Turn; onChanged: () => void
   }
   return (
     <div className="flex flex-col gap-3 border-t-2 border-linea pt-3">
-      <ErrorOf result={result} />
+      <ErrorOf result={result} net={error} />
       <p className="font-bold">{to === "no_show" ? "¿No vino? Se borra el cobro y se le avisa la falta." : "¿Vino? Se cobra el servicio del turno."}</p>
       <div className="flex flex-wrap gap-2">
         <Button variant="esmalte" disabled={pending} onClick={() => act(() => correctAttendanceAction(t.id, to))}>
@@ -144,7 +151,7 @@ export function CorrectAction({ t, onChanged }: { t: Turn; onChanged: () => void
  * notificación, `askReject` abre el rechazo: nunca rechaza solo (caso 23).
  */
 export function ApprovalActions({ t, askReject = false, onChanged }: { t: Turn; askReject?: boolean; onChanged: () => void }) {
-  const { result, pending, act } = useAct(onChanged);
+  const { result, pending, error, act } = useAct(onChanged);
   const [rejecting, setRejecting] = useState(askReject);
   // Next reusa la pantalla: otro pedido de rechazar desde una notificación la vuelve a abrir.
   const [asked, setAsked] = useState(askReject);
@@ -159,7 +166,7 @@ export function ApprovalActions({ t, askReject = false, onChanged }: { t: Turn; 
   }, [askReject]);
   return (
     <div ref={ref} className="flex flex-col gap-3 border-t-2 border-linea pt-3">
-      <ErrorOf result={result} />
+      <ErrorOf result={result} net={error} />
       {rejecting ? (
         <div className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-alerta-fondo p-4 shadow-[inset_0_0_0_2px_var(--alerta)]">
           <p className="font-bold">¿Rechazás la reserva de las {hour(t.start)}? Le avisamos a {firstName(t.customer.name)}.</p>

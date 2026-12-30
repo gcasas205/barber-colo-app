@@ -5,6 +5,7 @@ import { useEffect, useState, useTransition } from "react";
 import type { LinkedCustomer, PendingLinking } from "@/modules/customers";
 import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
+import { attempt, NO_CONNECTION } from "../_sesion/attempt";
 import { FormAlert } from "../_sesion/FormBits";
 import { approveLinkingAction, linkCustomersAction, rejectLinkingAction, searchLinkTargetsAction, unlinkCustomerAction } from "./link-actions";
 import { CustomerLine, SEARCH_DELAY_MS } from "./LoadTurno";
@@ -66,6 +67,7 @@ export function LinkPanelView({ manualName, state: s, on }: { manualName: string
       <Field label="Buscar la cuenta" hint="Nombre o celular del titular o de la persona a cargo">
         <TextInput type="search" autoComplete="off" enterKeyHint="search" autoFocus value={s.query} onChange={(e) => on.query(e.target.value)} />
       </Field>
+      {s.error ? <FormAlert title="No se pudo buscar">{s.error}</FormAlert> : null}
       {s.results && s.results.length > 0 ? (
         <ul aria-label="Cuentas encontradas" className="flex flex-col divide-y-2 divide-linea rounded-[var(--radius-control)] shadow-[inset_0_0_0_2px_var(--linea)]">
           {s.results.map((c) => (
@@ -99,8 +101,10 @@ export function LinkPanel({ manualId, manualName }: { manualId: string; manualNa
     if (query.length < 2) return;
     let live = true;
     const id = window.setTimeout(async () => {
-      const results = await searchLinkTargetsAction(query);
-      if (live) set((cur) => (cur.query.trim() === query ? { ...cur, results } : cur));
+      const results = await attempt(() => searchLinkTargetsAction(query));
+      if (!live) return;
+      // Sin red: se avisa junto a la búsqueda (no queda "buscando" mudo) y lo escrito sigue ahí.
+      set((cur) => (cur.query.trim() !== query ? cur : results ? { ...cur, results, error: null } : { ...cur, error: NO_CONNECTION }));
     }, SEARCH_DELAY_MS);
     return () => {
       live = false;
@@ -111,7 +115,7 @@ export function LinkPanel({ manualId, manualName }: { manualId: string; manualNa
   const on: PanelHandlers = {
     open: () => set({ ...closedLink, open: true }),
     close: () => set(closedLink),
-    query: (q) => set((cur) => ({ ...cur, query: q, results: q.trim().length < 2 ? null : cur.results })),
+    query: (q) => set((cur) => ({ ...cur, query: q, error: null, results: q.trim().length < 2 ? null : cur.results })),
     pick: (c) => set((cur) => ({ ...cur, chosen: c, error: null })),
     back: () => set((cur) => ({ ...cur, chosen: null, error: null })),
     confirm: () => {

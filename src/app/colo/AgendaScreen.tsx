@@ -6,6 +6,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, formatDayLong, formatDayShort, type LocalDate } from "@/shared/kernel";
 import { BrandLoader } from "@/ui/brand/BrandLoader";
 import { Button } from "@/ui/Button";
+import { attempt } from "../_sesion/attempt";
+import { GuardedAlert } from "../_sesion/GuardedAlert";
+import { readFailure, type GuardedError } from "../_sesion/useGuardedAction";
 import { AgendaDay, type AgendaBlock, type AgendaTurno } from "./AgendaDay";
 import { loadAgendaDayAction, markAgendaSeenAction } from "./agenda-actions";
 import { AgendaServices } from "./AttendanceActions";
@@ -58,6 +61,8 @@ export function AgendaScreen({
   const [data, setData] = useState(initial);
   const [pendingDay, setPendingDay] = useState<LocalDate | null>(null);
   const [loadingTurno, setLoadingTurno] = useState(false);
+  // Se cortó la red al traer un día: se avisa (con "Probar de nuevo") y se queda en el día que estaba, nunca el loader eterno.
+  const [loadFailure, setLoadFailure] = useState<{ error: GuardedError; retry: () => void } | null>(null);
 
   const load = useCallback((day: LocalDate, fresh = false) => {
     if (!fresh) {
@@ -66,7 +71,7 @@ export function AgendaScreen({
       const inFlight = loading.current.get(day);
       if (inFlight) return inFlight;
     }
-    const p = loadAgendaDayAction(day).then((d) => {
+    const p = attempt(() => loadAgendaDayAction(day)).then((d) => {
       loading.current.delete(day);
       if (d) cache.current.set(day, d);
       return d;
@@ -91,7 +96,7 @@ export function AgendaScreen({
   }, []);
   // El día en pantalla: queda visto, la dirección lo recuerda y se precargan los vecinos.
   useEffect(() => {
-    void markAgendaSeenAction(day);
+    void attempt(() => markAgendaSeenAction(day)); // si no llega, la próxima vez que lo vea se marca
     window.history.replaceState(null, "", day === today ? "/colo" : `/colo?dia=${day}`);
     // Dos días para cada lado: tocando la flecha seguido, el siguiente ya está.
     const id = window.setTimeout(() => {
@@ -101,19 +106,23 @@ export function AgendaScreen({
   }, [day, today, load]);
 
   async function go(next: LocalDate) {
+    setLoadFailure(null);
     const cached = cache.current.get(next);
     if (cached) return setData(cached);
     setPendingDay(next);
     const d = await load(next);
     setPendingDay((p) => (p === next ? null : p));
     if (d) setData(d);
+    else setLoadFailure({ error: readFailure("No se pudo traer ese día"), retry: () => void go(next) });
   }
 
   /** Después de cancelar o mover: se vuelve a pedir el día (y el destino, si se movió a otro). */
   async function refresh(otherDay?: LocalDate) {
     if (otherDay && otherDay !== day) cache.current.delete(otherDay);
+    setLoadFailure(null);
     const d = await load(day, true);
     if (d) setData(d);
+    else setLoadFailure({ error: readFailure("No se pudo actualizar la agenda"), retry: () => void refresh(otherDay) });
   }
 
   /** Spec 005: cargó un turno; la agenda muestra ese día, pedido de nuevo. */
@@ -154,6 +163,7 @@ export function AgendaScreen({
           Volver a hoy
         </button>
       ) : null}
+      <GuardedAlert error={loadFailure?.error ?? null} onRetry={loadFailure?.retry} />
       {loadingTurno ? (
         <LoadTurno services={services} day={shown} today={today} onClose={() => setLoadingTurno(false)} onLoaded={showLoaded} onAgendaChanged={forgetAll} />
       ) : (
