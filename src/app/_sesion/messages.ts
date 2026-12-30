@@ -1,3 +1,5 @@
+import { NO_CONNECTION_SAVE } from "./attempt";
+
 /** Textos de error para las personas (RNF-5). Los códigos vienen de los casos de uso; nunca se muestran. */
 const MESSAGES: Record<string, string> = {
   CREDENTIALS: "No pudimos ingresar. Revisá el correo y la contraseña.",
@@ -12,6 +14,8 @@ const MESSAGES: Record<string, string> = {
   BIRTHDAY_INVALID: "Revisá la fecha: ese día no existe.",
   NICKNAME_LENGTH: "El sobrenombre puede tener hasta 40 letras.",
   TRY_AGAIN: "No pudimos completar el pedido. Probá de nuevo.",
+  // S-07: se cortó la red al enviar un formulario (lo arma `guardedForm`, no un caso de uso).
+  NO_CONNECTION: NO_CONNECTION_SAVE,
 };
 
 export function errorText(code: string | undefined): string | undefined {
