@@ -14,10 +14,20 @@ self.addEventListener("activate", function (event) {
   event.waitUntil(self.clients.claim());
 });
 
-/** Solo rutas de esta app: una url externa o "//otro" lleva a la principal. */
+/*
+ * Solo rutas de esta app: lo que no resulta ser de este origen lleva a la principal. Se arma la url y se compara el
+ * origen que da (B-01): mirar cómo empieza el texto no alcanza, porque el navegador trata "\" como "/" y se come las
+ * tabulaciones y los saltos de línea, así que "/\evil.com" y "/<tab>/evil.com" terminan en otro sitio.
+ */
 function sameOrigin(url) {
-  var u = typeof url === "string" && url.charAt(0) === "/" && url.charAt(1) !== "/" ? url : "/";
-  return new URL(u, self.location.origin).href;
+  var home = new URL("/", self.location.origin).href;
+  if (typeof url !== "string") return home;
+  try {
+    var target = new URL(url, self.location.origin);
+    return target.origin === self.location.origin ? target.href : home;
+  } catch {
+    return home;
+  }
 }
 
 function windows() {
