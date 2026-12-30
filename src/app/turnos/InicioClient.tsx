@@ -3,13 +3,15 @@
 import { CalendarClock, CalendarPlus, CircleCheck, Megaphone, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { APPOINTMENT_POLICY, changeTiming } from "@/modules/appointments";
 import { formatDayLong, formatDayShort, formatPesos, localDateOf, serverClock } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
 import { cap, hour, of, TURNO_MESSAGES, turnosError, when } from "../_reservar/turno-text";
 import { FormAlert } from "../_sesion/FormBits";
+import { GuardedAlert } from "../_sesion/GuardedAlert";
+import { useGuardedAction } from "../_sesion/useGuardedAction";
 import { BlockedNotice } from "../_reservar/ConductNotice";
 import { ConfirmBox, StatusChip } from "../_reservar/ConfirmBox";
 import { cancelAction, confirmAction, dismissNoticeAction, type TurnoResult } from "./actions";
@@ -74,7 +76,6 @@ export function InicioClient({
   // RNF-1 de la 004: al cancelar, se ve enseguida; la pantalla se actualiza de fondo y, cuando llegan los turnos
   // nuevos del servidor (otro arreglo), mandan esos.
   const router = useRouter();
-  const [, startRefresh] = useTransition();
   const [override, setOverride] = useState<{ base: TurnoView[]; turnos: TurnoView[] } | null>(null);
   const current = override && override.base === turnos ? override.turnos : turnos;
   const [message, setMessage] = useState<string | null>(null);
@@ -121,7 +122,7 @@ export function InicioClient({
             onCancelled={(text) => {
               setOverride({ base: turnos, turnos: current.filter((x) => x.id !== t.id) });
               setMessage(text);
-              startRefresh(() => router.refresh());
+              startTransition(() => router.refresh());
             }}
           />
         ))}
@@ -168,7 +169,7 @@ function barberNoticeText(n: NoticeView): string {
 
 /** RF-20 de la 004 (y RF-18 de la 007): lo que hizo Colo, hasta que el cliente lo cierra. */
 function BarberNotice({ notice }: { notice: NoticeView }) {
-  const [pending, run] = useTransition();
+  const { pending, error, run } = useGuardedAction();
   return (
     <Plate className="flex flex-col items-start gap-3 p-5 shadow-[inset_0_0_0_2px_var(--alerta)]" role="alert">
       <p className="inline-flex items-start gap-2 text-[18px] font-bold">
@@ -182,9 +183,10 @@ function BarberNotice({ notice }: { notice: NoticeView }) {
           <span className="font-bold">Motivo:</span> {notice.reason}
         </p>
       )}
-      <Button variant="secundario" disabled={pending} onClick={() => run(() => dismissNoticeAction(notice.eventId))}>
+      <Button variant="secundario" disabled={pending} onClick={() => run(async (call) => void (await call(() => dismissNoticeAction(notice.eventId), "read")))}>
         Entendido
       </Button>
+      <GuardedAlert error={error} />
     </Plate>
   );
 }
@@ -220,7 +222,7 @@ function TurnoCard({
   }, [askCancel]);
   const [lateAsked, setLateAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error: cancelNetError, run } = useGuardedAction();
   const timing = changeTiming({ start: new Date(turno.start), bookedAt: new Date(turno.bookedAt) }, now);
   const late = lateAsked || timing === "late";
   const started = timing === "started";
@@ -228,20 +230,21 @@ function TurnoCard({
   const day = localDateOf(new Date(turno.start));
 
   // Spec 007, RF-11 y RF-13: confirmar o "Voy igual". La tarjeta cambia con la respuesta; Inicio se revalida.
-  const [confirmPending, runConfirm] = useTransition();
+  const { pending: confirmPending, error: confirmNetError, run: runConfirm } = useGuardedAction();
   const [confirmError, setConfirmError] = useState<string | null>(null);
   function confirm() {
     setConfirmError(null);
-    runConfirm(async () => {
-      const r: TurnoResult = await confirmAction(turno.id);
+    runConfirm(async (call) => {
+      const r: TurnoResult = await call(() => confirmAction(turno.id));
       if (r.ok && r.turno) onChanged(r.turno);
       else if (!r.ok) setConfirmError(turnosError(r.error));
     });
   }
 
   function cancel() {
-    run(async () => {
-      const r: TurnoResult = await cancelAction(turno.id, late);
+    setError(null);
+    run(async (call) => {
+      const r: TurnoResult = await call(() => cancelAction(turno.id, late));
       const what = of(turno);
       if (r.ok) return onCancelled(r.late ? `Cancelaste ${what}. Quedó registrado como cancelación tarde.` : `Cancelaste ${what}.`);
       if (r.confirmLate) return setLateAsked(true);
@@ -290,6 +293,8 @@ function TurnoCard({
       </Plate>
 
       {error ? <FormAlert title="No se pudo">{error}</FormAlert> : null}
+      <GuardedAlert error={confirmNetError} />
+      <GuardedAlert error={cancelNetError} />
       {confirming && !started ? (
         <div role="alert" className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-alerta-fondo p-4 shadow-[inset_0_0_0_2px_var(--alerta)]">
           <p className="inline-flex items-start gap-2 font-bold">
