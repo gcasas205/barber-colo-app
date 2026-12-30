@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { LinkedList, LinkPanelView, PendingLinkingView, UnlinkView, closedLink, type LinkPanelState } from "./Linking";
+import { NO_CONNECTION } from "../_sesion/attempt";
 import type { CustomerOption } from "./manual-types";
 
 vi.mock("./link-actions", () => ({}));
@@ -30,6 +31,14 @@ describe("vincular a mano (RF-19)", () => {
     expect(t).toContain("Lucas Pérez");
     expect(t).toContain("Cuenta");
     expect(t).toContain("A cargo de Lucas Pérez");
+  });
+
+  it("S-07: si se cortó la red al buscar, lo dice junto a la búsqueda y deja lo escrito (no queda mudo)", () => {
+    const html = panel({ open: true, query: "per", error: NO_CONNECTION });
+    expect(html).toContain('role="alert"');
+    expect(text(html)).toContain("No se pudo buscar");
+    expect(text(html)).toContain(NO_CONNECTION);
+    expect(html).toContain('value="per"');
   });
 
   it("sin resultados, lo dice", () => {

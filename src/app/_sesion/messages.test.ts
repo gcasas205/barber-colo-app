@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NO_CONNECTION_SAVE } from "./attempt";
 import { errorText } from "./messages";
 
 describe("errorText", () => {
@@ -13,6 +14,9 @@ describe("errorText", () => {
   });
   it("el ingreso con correo y contraseña ya no existe: su código se trata como cualquier desconocido", () => {
     expect(errorText("CREDENTIALS")).toBe("No pudimos completar el pedido. Probá de nuevo.");
+  });
+  it("S-07: se cortó la red al enviar un formulario: se pide mirar si quedó guardado antes de repetir", () => {
+    expect(errorText("NO_CONNECTION")).toBe(NO_CONNECTION_SAVE);
   });
   it("un código desconocido nunca se muestra tal cual", () => {
     expect(errorText("SQL_ERROR_23505")).toBe("No pudimos completar el pedido. Probá de nuevo.");

@@ -4,6 +4,7 @@ import { CircleCheck, Info } from "lucide-react";
 import { useActionState } from "react";
 import { Button } from "@/ui/Button";
 import { Field, Select, TextInput } from "@/ui/Field";
+import { guardedForm } from "../_sesion/attempt";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { errorText, NEEDS_CONTACT } from "../_sesion/messages";
 import { saveProfileAction, type ProfileState } from "./actions";
@@ -12,9 +13,23 @@ export const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "j
 
 export type ProfileDefaults = { name: string; phone: string; birthDay: number | null; birthMonth: number | null };
 
+type FormState = ProfileState & { typed?: ProfileDefaults };
+
+/** Lo que la persona había escrito, para no perderlo si se corta la red (el formulario se vacía solo al terminar la acción). */
+const typedOf = (form: FormData): ProfileDefaults => ({
+  name: String(form.get("name") ?? ""),
+  phone: String(form.get("phone") ?? ""),
+  birthDay: Number(form.get("birthDay")) || null,
+  birthMonth: Number(form.get("birthMonth")) || null,
+});
+
 /** RF-9 a RF-14: nombre, teléfono y cumpleaños (opcional, sin año). */
 export function ProfileForm({ defaults, complete, contact }: { defaults: ProfileDefaults; complete: boolean; contact: string }) {
-  const [state, action, pending] = useActionState<ProfileState, FormData>(saveProfileAction, {});
+  const [state, action, pending] = useActionState<FormState, FormData>(
+    guardedForm<FormState>(saveProfileAction, (prev, form) => ({ ...prev, form: "NO_CONNECTION", typed: typedOf(form) })),
+    {},
+  );
+  const shown = state.typed ?? defaults;
   const f = state.fields ?? {};
   const contactLink = (code?: string) =>
     code && NEEDS_CONTACT.has(code) ? (
@@ -36,12 +51,12 @@ export function ProfileForm({ defaults, complete, contact }: { defaults: Profile
       ) : null}
 
       <Field label="Nombre" hint="Cómo te conoce Colo">
-        <TextInput name="name" autoComplete="given-name" defaultValue={defaults.name} maxLength={60} aria-invalid={!!f.name} aria-describedby="error-nombre" disabled={pending} />
+        <TextInput name="name" autoComplete="given-name" defaultValue={shown.name} maxLength={60} aria-invalid={!!f.name} aria-describedby="error-nombre" disabled={pending} />
       </Field>
       <FieldError id="error-nombre">{errorText(f.name)}</FieldError>
 
       <Field label="Celular" hint="Con código de área, por ejemplo 11 3816-3491">
-        <TextInput name="phone" type="tel" inputMode="tel" autoComplete="tel-national" defaultValue={defaults.phone} maxLength={30} aria-invalid={!!f.phone} aria-describedby="error-celular" disabled={pending} />
+        <TextInput name="phone" type="tel" inputMode="tel" autoComplete="tel-national" defaultValue={shown.phone} maxLength={30} aria-invalid={!!f.phone} aria-describedby="error-celular" disabled={pending} />
       </Field>
       <FieldError id="error-celular">
         {f.phone ? (
@@ -54,13 +69,13 @@ export function ProfileForm({ defaults, complete, contact }: { defaults: Profile
       <fieldset className="flex flex-col gap-1.5" aria-describedby="ayuda-cumple error-cumple">
         <legend className="text-[15px] font-bold">Cumpleaños (opcional)</legend>
         <div className="grid grid-cols-[6rem_1fr] gap-2">
-          <Select name="birthDay" aria-label="Día" defaultValue={defaults.birthDay ?? ""} disabled={pending}>
+          <Select name="birthDay" aria-label="Día" defaultValue={shown.birthDay ?? ""} disabled={pending}>
             <option value="">Día</option>
             {Array.from({ length: 31 }, (_, i) => (
               <option key={i + 1} value={i + 1}>{i + 1}</option>
             ))}
           </Select>
-          <Select name="birthMonth" aria-label="Mes" defaultValue={defaults.birthMonth ?? ""} disabled={pending}>
+          <Select name="birthMonth" aria-label="Mes" defaultValue={shown.birthMonth ?? ""} disabled={pending}>
             <option value="">Mes</option>
             {MONTHS.map((m, i) => (
               <option key={m} value={i + 1}>{m}</option>

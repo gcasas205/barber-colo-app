@@ -2,7 +2,7 @@
 
 import { Bell, BellOff, FileUser, Megaphone, MessageCircle, PenLine, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { AgendaTab, AppointmentStatus } from "@/modules/appointments";
 import { formatArPhone } from "@/modules/customers";
 import { formatDayLong, formatMinute, formatPesos, localDateOf, minuteOfDayOf, type LocalDate } from "@/shared/kernel";
@@ -12,6 +12,8 @@ import { Plate } from "@/ui/Plate";
 import { StatusMark } from "@/ui/StatusMark";
 import { cx } from "@/ui/cx";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
+import { GuardedAlert } from "../_sesion/GuardedAlert";
+import { useGuardedAction } from "../_sesion/useGuardedAction";
 import { whatsappHref } from "../_reservar/whatsapp";
 import { cancelTurnoAction, freeStartsAction, moveTurnoAction, type AgendaResult } from "./agenda-actions";
 import { ApprovalActions, CorrectAction, MarkActions } from "./AttendanceActions";
@@ -274,7 +276,7 @@ export function TurnoItem({
  */
 function ShareAgain({ id, label, load }: { id: string; label: string; load: (id: string) => Promise<ShareResult> }) {
   const [result, setResult] = useState<ShareResult | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error, run } = useGuardedAction();
   if (result?.ok) {
     return (
       <div className="flex flex-col gap-2 border-t-2 border-linea pt-3">
@@ -288,7 +290,8 @@ function ShareAgain({ id, label, load }: { id: string; label: string; load: (id:
   return (
     <div className="flex flex-col gap-2">
       {result ? <FormAlert title="No se pudo armar el mensaje">{result.error}</FormAlert> : null}
-      <Button variant="secundario" className="self-start" disabled={pending} onClick={() => run(async () => setResult(await load(id)))}>
+      <GuardedAlert error={error} />
+      <Button variant="secundario" className="self-start" disabled={pending} onClick={() => run(async (call) => setResult(await call(() => load(id), "read")))}>
         <MessageCircle aria-hidden size={20} strokeWidth={2.5} /> {pending ? "Armando el mensaje…" : label}
       </Button>
     </div>
@@ -312,11 +315,11 @@ function Decide({ t, askRelease, onChanged }: { t: AgendaTurno; askRelease: bool
     if (askRelease) ref.current?.scrollIntoView({ block: "center" });
   }, [askRelease]);
   const [error, setError] = useState<string | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error: netError, run } = useGuardedAction();
   const act = (action: (id: string) => Promise<AgendaResult>) =>
-    run(async () => {
+    run(async (call) => {
       setError(null);
-      const r = await action(t.id);
+      const r = await call(() => action(t.id));
       if (r.ok) onChanged();
       else setError(r.error);
     });
@@ -324,6 +327,7 @@ function Decide({ t, askRelease, onChanged }: { t: AgendaTurno; askRelease: bool
   return (
     <div ref={ref} className="flex flex-col gap-3 border-t-2 border-linea pt-3">
       {error ? <FormAlert title="No se pudo">{error}</FormAlert> : null}
+      <GuardedAlert error={netError} />
       {confirming ? (
         <div role="alert" className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-alerta-fondo p-4 shadow-[inset_0_0_0_2px_var(--alerta)]">
           <p className="font-bold">
@@ -374,13 +378,13 @@ function ChangeForm({
   const [starts, setStarts] = useState<{ start: number; label: string }[] | null>(null);
   const [target, setTarget] = useState<number | null>(null);
   const [result, setResult] = useState<AgendaResult | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error, run } = useGuardedAction();
   const reasonId = useId();
 
   const loadStarts = (d: string) =>
-    run(async () => {
+    run(async (call) => {
       setTarget(null);
-      setStarts(await freeStartsAction(t.id, d));
+      setStarts(await call(() => freeStartsAction(t.id, d), "read"));
     });
 
   return (
@@ -425,13 +429,15 @@ function ChangeForm({
       </Field>
       <FieldError id={reasonId}>{null}</FieldError>
       {result && !result.ok ? <FormAlert title="No se guardó">{result.error}</FormAlert> : null}
+      <GuardedAlert error={error} onRetry={() => loadStarts(moveDay)} />
       <div className="flex flex-wrap gap-2">
         <Button
           variant={mode === "cancel" ? "principal" : "esmalte"}
           disabled={pending || (mode === "move" && !target)}
           onClick={() =>
-            run(async () => {
-              const r = mode === "cancel" ? await cancelTurnoAction(t.id, reason) : await moveTurnoAction(t.id, target, reason);
+            run(async (call) => {
+              setResult(null);
+              const r = await call(() => (mode === "cancel" ? cancelTurnoAction(t.id, reason) : moveTurnoAction(t.id, target, reason)));
               setResult(r);
               if (r.ok) {
                 onClose();
