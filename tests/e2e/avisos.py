@@ -34,7 +34,7 @@ def login(b, account, scheme="light"):
     errors = []
     pg.on("console", lambda m: errors.append(m.text) if m.type == "error" and "Content Security Policy" in m.text else None)
     pg.goto(B + "/", wait_until="networkidle")
-    pg.click(f"button:has-text('{account}')"); pg.click("button[type=submit]:has-text('Ingresar')")
+    pg.click(f"button:has-text('{account}')")
     pg.wait_for_url(lambda u: "/turnos" in u or "/colo" in u, timeout=15000); pg.wait_for_load_state("networkidle")
     return ctx, pg, errors
 

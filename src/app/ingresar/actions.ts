@@ -1,38 +1,43 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import { enterAsDemo, enterAsGuest } from "@/modules/customers";
 import { forgetUser, unsubscribe } from "@/modules/notifications";
 import { getActor } from "@/server/auth/actor";
+import { demoLogin } from "@/server/auth/demo-logins";
 import { notificationsDeps } from "@/server/notifications";
 import { customersStore, ipHash } from "@/server/customers";
 import { supabaseServer } from "@/server/auth/supabase";
 import { authEnv } from "@/shared/config/env";
 
-export type LoginState = { error?: string; email?: string };
+export type LoginState = { error?: string };
 export type GuestState = { form?: string };
 
-const credentials = z.object({ email: z.email().max(254), password: z.string().min(1).max(200) });
-
-/** RF-1, RF-1b, RF-1c, RF-22: correo y contraseña (solo cuentas de prueba mientras no haya Google). */
-export async function signInWithPassword(_prev: LoginState, form: FormData): Promise<LoginState> {
-  const parsed = credentials.safeParse({ email: form.get("email"), password: form.get("password") });
-  const email = String(form.get("email") ?? "");
-  if (!parsed.success) return { error: "CREDENTIALS", email };
+/**
+ * Spec 002, RF-22: entrar con una cuenta de prueba. El navegador manda solo una clave (`colo`, `cliente1`, `cliente2`):
+ * el correo y la contraseña los resuelve el servidor (`demo-logins.ts`), así no viajan en el JavaScript de la página
+ * (hallazgo S-01). Cerrado por defecto: con la demo apagada, o con cualquier otra cosa en lugar de una clave, no se llega
+ * ni a Supabase. Todos los fallos dan el mismo aviso: no se dice si la cuenta existe.
+ */
+export async function signInAsDemo(_prev: LoginState, form: FormData): Promise<LoginState> {
+  const failed: LoginState = { error: "DEMO_UNAVAILABLE" };
+  const demoEnabled = authEnv().DEMO_ENABLED;
+  if (!demoEnabled) return failed;
+  const login = demoLogin(form.get("key"));
+  if (!login) return failed;
 
   const supabase = await supabaseServer();
-  const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error || !data.user) return { error: "CREDENTIALS", email };
+  const { data, error } = await supabase.auth.signInWithPassword(login);
+  if (error || !data.user) return failed;
 
   const entered = await enterAsDemo(
-    { store: customersStore(), demoEnabled: authEnv().DEMO_ENABLED },
-    { authUserId: data.user.id, email: parsed.data.email },
+    { store: customersStore(), demoEnabled },
+    { authUserId: data.user.id, email: login.email },
   );
   if (!entered.ok) {
     // RF-1c: una cuenta que no es de prueba (o la demo apagada) no entra; no se dice por qué.
     await supabase.auth.signOut({ scope: "local" });
-    return { error: "CREDENTIALS", email };
+    return failed;
   }
   redirect(entered.value.kind === "barber" ? "/colo" : "/turnos"); // spec 004, RF-5
 }

@@ -14,7 +14,7 @@ JS = """(text) => new Promise((resolve) => {
 })"""
 with sync_playwright() as p:
     b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True); pg = ctx.new_page()
-    pg.goto(B + "/", wait_until="networkidle"); pg.click("button:has-text('Cliente de prueba 1')"); pg.click("button[type=submit]:has-text('Ingresar')")
+    pg.goto(B + "/", wait_until="networkidle"); pg.click("button:has-text('Cliente de prueba 1')")
     pg.wait_for_url("**/turnos"); pg.wait_for_load_state("networkidle"); pg.wait_for_timeout(1500)
     cdp = ctx.new_cdp_session(pg); cdp.send("Network.enable")
     cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": 150, "downloadThroughput": 200_000, "uploadThroughput": 93_750})

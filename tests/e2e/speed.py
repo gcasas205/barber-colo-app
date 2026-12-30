@@ -10,7 +10,7 @@ RUNS = 5
 def enter(pg, base):
     """Spec 004c: los horarios están en Reservar, con sesión. Entra con el cliente de prueba 1 (sin turno)."""
     pg.goto(base.rstrip("/") + "/", wait_until="networkidle")
-    pg.click("button:has-text('Cliente de prueba 1')"); pg.click("button[type=submit]:has-text('Ingresar')")
+    pg.click("button:has-text('Cliente de prueba 1')")
     pg.wait_for_url("**/turnos", wait_until="commit"); pg.goto(base.rstrip("/") + "/reservar", wait_until="commit"); pg.wait_for_selector("#titulo-horarios")
 
 with sync_playwright() as p:

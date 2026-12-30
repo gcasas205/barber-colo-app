@@ -25,7 +25,7 @@ def login(b, account, scheme="light", width=360):
     ctx = b.new_context(viewport={"width": width, "height": 800}, color_scheme=scheme)
     pg = ctx.new_page()
     pg.goto(B + "/", wait_until="networkidle")
-    pg.click(f"button:has-text('{account}')"); pg.click("button[type=submit]:has-text('Ingresar')")
+    pg.click(f"button:has-text('{account}')")
     pg.wait_for_url(lambda u: "/turnos" in u or "/colo" in u, timeout=15000); pg.wait_for_load_state("networkidle")
     return ctx, pg
 

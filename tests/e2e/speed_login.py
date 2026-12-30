@@ -26,7 +26,7 @@ with sync_playwright() as p:
     for i in range(RUNS):
         ctx, pg, cdp = throttled(b)
         t = time.perf_counter(); pg.goto(BASE + "/", wait_until="commit")
-        pg.wait_for_selector("button[type=submit]:has-text('Ingresar')"); load.append(time.perf_counter() - t)
+        pg.wait_for_selector("button:has-text('Entrar como invitado')"); load.append(time.perf_counter() - t)
         pg.wait_for_load_state("load")
         # Ya en la página: el navegador guarda lo que precarga mientras la persona completa el formulario.
         cdp.send("Network.setCacheDisabled", {"cacheDisabled": False}); pg.wait_for_timeout(1500)
@@ -36,7 +36,7 @@ with sync_playwright() as p:
 
         ctx, pg, cdp = throttled(b)
         pg.goto(BASE + "/", wait_until="load")
-        pg.click("button:has-text('Cliente de prueba 1')"); pg.click("button[type=submit]:has-text('Ingresar')")
+        pg.click("button:has-text('Cliente de prueba 1')")
         pg.wait_for_url("**/turnos", wait_until="commit")
         pg.goto(BASE + "/perfil", wait_until="load"); pg.wait_for_selector("input[name=name]:visible")
         if pg.locator("button:has-text('Guardar y ver turnos')").count():  # perfil incompleto: se completa una vez

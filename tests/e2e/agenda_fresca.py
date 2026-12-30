@@ -6,7 +6,7 @@ B = "http://localhost:3100"; DB = "postgresql://postgres:postgres@127.0.0.1:5433
 def sql(q): return subprocess.run(["psql", DB, "-Atc", q], capture_output=True, text=True, check=True).stdout.strip()
 with sync_playwright() as p:
     b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True); pg = ctx.new_page()
-    pg.goto(B + "/", wait_until="networkidle"); pg.click("button:has-text('Colo (barbero)')"); pg.click("button[type=submit]:has-text('Ingresar')")
+    pg.goto(B + "/", wait_until="networkidle"); pg.click("button:has-text('Colo (barbero)')")
     pg.wait_for_url("**/colo*"); pg.wait_for_load_state("networkidle"); pg.wait_for_timeout(800)
     pg.locator("nav[aria-label=Secciones]:visible a", has_text="Clientes").tap(); pg.wait_for_url("**/colo/clientes"); pg.wait_for_timeout(800)
     pg.locator("nav[aria-label=Secciones]:visible a", has_text="Agenda").tap(); pg.wait_for_url("**/colo"); pg.wait_for_timeout(800)

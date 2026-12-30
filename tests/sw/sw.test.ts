@@ -122,6 +122,56 @@ describe("service worker: clic (RF-37 a RF-41)", () => {
     expect(sw.self.clients.openWindow).toHaveBeenCalledWith(`${ORIGIN}/turnos`);
   });
 
+  // B-01: el navegador trata `\` como `/` en una url `https://`, así que `/\evil.com` es otro sitio. Se compara el origen que
+  // resulta de armar la url, no cómo empieza el texto.
+  it("B-01: nunca sale del sitio, sea cual sea el truco con las barras (la principal en su lugar)", async () => {
+    const urls = [
+      "/\\evil.com",
+      "/\\/evil.com",
+      "\\\\evil.com",
+      "//evil.com",
+      "///evil.com",
+      "https://evil.com",
+      "https://evil.com/turnos",
+      "http://barber-colo.example/turnos", // mismo dominio con otro protocolo: otro origen
+      "https://barber-colo.example.evil.com/turnos",
+      "https://barber-colo.example@evil.com/turnos",
+      "/\t/evil.com", // el navegador se come las tabulaciones y los saltos de línea de una url
+      "/\n/evil.com",
+      "\t//evil.com",
+      "javascript:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "",
+      42,
+      null,
+      undefined,
+    ];
+    for (const url of urls) await sw.fire("notificationclick", { notification: notification({ url, actions: [] }), action: "" });
+    expect(sw.self.clients.openWindow.mock.calls).toEqual(urls.map(() => [`${ORIGIN}/`]));
+  });
+
+  it("B-01: las rutas de la app siguen andando, con su búsqueda y su fragmento", async () => {
+    const urls = ["/turnos", "/t#abc", "/colo?dia=2026-12-18", "/turnos?cancelar=a1#x", "/", `${ORIGIN}/perfil`];
+    for (const url of urls) await sw.fire("notificationclick", { notification: notification({ url, actions: [] }), action: "" });
+    expect(sw.self.clients.openWindow.mock.calls).toEqual([
+      [`${ORIGIN}/turnos`],
+      [`${ORIGIN}/t#abc`],
+      [`${ORIGIN}/colo?dia=2026-12-18`],
+      [`${ORIGIN}/turnos?cancelar=a1#x`],
+      [`${ORIGIN}/`],
+      [`${ORIGIN}/perfil`],
+    ]);
+  });
+
+  it("B-01: la url de una acción `open` y la que devuelve el servidor pasan por el mismo filtro", async () => {
+    const evil = { url: "/turnos", actions: [{ action: "cancel", title: "Cancelar", mode: "open", url: "/\\evil.com" }] };
+    await sw.fire("notificationclick", { notification: notification(evil), action: "cancel" });
+    sw = load(async () => ({ ok: true, json: async () => ({ done: false, url: "/\\evil.com" }) }));
+    const direct = { url: "/turnos", actions: [{ action: "confirm", title: "Confirmar", mode: "direct", token: "tok" }] };
+    await sw.fire("notificationclick", { notification: notification(direct), action: "confirm" });
+    expect(sw.self.clients.openWindow.mock.calls).toEqual([[`${ORIGIN}/`]]);
+  });
+
   it("nunca abre otro sitio: una url externa o `//` lleva a la principal", async () => {
     await sw.fire("notificationclick", { notification: notification({ url: "//malo.example/x", actions: [] }), action: "" });
     await sw.fire("notificationclick", { notification: notification({ url: "https://malo.example/x", actions: [] }), action: "" });
