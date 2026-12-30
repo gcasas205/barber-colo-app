@@ -1,6 +1,7 @@
 /** Textos de error para las personas (RNF-5). Los códigos vienen de los casos de uso; nunca se muestran. */
 const MESSAGES: Record<string, string> = {
-  CREDENTIALS: "No pudimos ingresar. Revisá el correo y la contraseña.",
+  // Spec 002, RF-22 (S-01): las cuentas de prueba. Mismo aviso para todo, sin decir si la cuenta existe.
+  DEMO_UNAVAILABLE: "No pudimos ingresar con esa cuenta de prueba. Probá de nuevo o entrá como invitado.",
   NAME_LENGTH: "El nombre tiene que tener entre 2 y 40 letras.",
   PHONE_INVALID: "Revisá el número: tiene que ser un celular, con código de área.",
   PHONE_FOREIGN: "Revisá el número: tiene que ser un celular, con código de área. Si tu número no es de Argentina, escribile a Colo.",

@@ -30,7 +30,7 @@ def login(b, account, viewport=(390, 844)):
     ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]})
     pg = ctx.new_page()
     pg.goto(B + "/", wait_until="networkidle")
-    pg.click(f"button:has-text('{account}')"); pg.click("button[type=submit]:has-text('Ingresar')")
+    pg.click(f"button:has-text('{account}')")
     pg.wait_for_url(lambda u: "/turnos" in u or "/colo" in u, timeout=15000); pg.wait_for_load_state("networkidle")
     return ctx, pg
 
@@ -79,7 +79,7 @@ with sync_playwright() as p:
     # RF-1: la pantalla principal es el ingreso.
     ctx = b.new_context(viewport={"width": 360, "height": 800}); pg = ctx.new_page()
     pg.goto(B + "/", wait_until="networkidle")
-    ok(pg.locator("main:visible button:has-text('Entrar como invitado')").count() == 1 and pg.locator("main:visible input[type=email]").count() == 1, "RF-1: la principal es el ingreso")
+    ok(pg.locator("main:visible button:has-text('Entrar como invitado')").count() == 1 and pg.locator("main:visible a:has-text('Entrar con Google')").count() == 1, "RF-1: la principal es el ingreso")
     pg.goto(B + "/turnos", wait_until="networkidle"); ok(pg.url.rstrip("/") == B, "RF-3: sin sesión, /turnos lleva al ingreso")
     pg.goto(B + "/ingresar", wait_until="networkidle"); ok(pg.url.rstrip("/") == B, "RF-3: /ingresar sigue andando (lleva a la principal)")
     ctx.close()
@@ -182,8 +182,8 @@ with sync_playwright() as p:
         cdp.send("Emulation.setCPUThrottlingRate", {"rate": 4})
         t = time.perf_counter(); pg.goto(B + "/", wait_until="commit"); pg.wait_for_selector("main:visible button:has-text('Entrar como invitado')")
         entries.append(time.perf_counter() - t)
-        pg.wait_for_load_state("networkidle")  # sin la página hidratada, el botón de la cuenta no completa el formulario
-        pg.click("button:has-text('Cliente de prueba 1')"); pg.click("button[type=submit]:has-text('Ingresar')")
+        pg.wait_for_load_state("networkidle")  # se mide el toque de la cuenta con la página ya hidratada
+        pg.click("button:has-text('Cliente de prueba 1')")
         pg.wait_for_url("**/turnos", timeout=30000, wait_until="commit"); pg.locator("main:visible h1").first.wait_for(timeout=30000)
         cancel_existing(pg)
         pick(pg, target_day(4), i)

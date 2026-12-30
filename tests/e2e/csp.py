@@ -14,7 +14,7 @@ with sync_playwright() as p:
     pg2.on("domcontentloaded", lambda: first.update(theme=pg2.evaluate("document.documentElement.dataset.theme")))
     pg2.goto(B + "/", wait_until="networkidle")
     ok(first.get("theme") == "dark", "el tema elegido abre sin parpadeo en el ingreso (script autorizado por hash)")
-    pg2.click("button:has-text('Cliente de prueba 1')"); pg2.click("button[type=submit]:has-text('Ingresar')")
+    pg2.click("button:has-text('Cliente de prueba 1')")
     pg2.wait_for_url("**/turnos"); pg2.wait_for_selector("main:visible h1")
     pg2.goto(B + "/reservar", wait_until="networkidle")
     ok(pg2.locator("main:visible button[aria-label$='elegir este horario']").count() > 0, "los turnos funcionan con la CSP estricta (scripts de Next con nonce)")

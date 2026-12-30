@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getActor } from "@/server/auth/actor";
+import { demoOptions } from "@/server/auth/demo-logins";
 import { authEnv } from "@/shared/config/env";
 import { SessionScreen } from "./_sesion/SessionScreen";
+import { DemoLogin } from "./ingresar/DemoLogin";
 import { GoogleButton, GoogleError, showsGoogleError } from "./ingresar/GoogleButton";
 import { GuestForm } from "./ingresar/GuestForm";
-import { LoginForm } from "./ingresar/LoginForm";
 import { PrefetchNext } from "./ingresar/PrefetchNext";
 
 /**
@@ -34,12 +35,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
       </div>
       <PrefetchNext />
       {showsGoogleError(error) ? <GoogleError /> : null}
-      {/* Spec 011, RF-1: primero Google (la forma de ingresar de los clientes); las cuentas de prueba, debajo. */}
+      {/* Spec 011, RF-1: primero Google (la forma de ingresar de los clientes). */}
       <GoogleButton />
-      <p aria-hidden className="-my-2 text-center text-[15px] font-bold text-tinta-suave">
-        o con correo y contraseña
-      </p>
-      <LoginForm showDemoUsers={authEnv().DEMO_ENABLED} />
+      {/* Solo con DEMO_ENABLED=true (D-11): con la demo apagada no se dibuja nada de esto y las credenciales no existen en el cliente (S-01). */}
+      {authEnv().DEMO_ENABLED ? <DemoLogin options={demoOptions()} /> : null}
       <section aria-labelledby="titulo-invitado" className="flex flex-col gap-4 border-t-2 border-linea pt-6">
         <h2 id="titulo-invitado" className="text-[20px] font-bold">
           Entrar como invitado
