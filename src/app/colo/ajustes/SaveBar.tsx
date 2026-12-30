@@ -3,6 +3,8 @@
 import { CircleCheck } from "lucide-react";
 import { Button } from "@/ui/Button";
 import { FormAlert } from "../../_sesion/FormBits";
+import { GuardedAlert } from "../../_sesion/GuardedAlert";
+import type { GuardedError } from "../../_sesion/useGuardedAction";
 
 /** Botón de guardar de una sección, con "Guardado" o el error general al lado (RF-25). */
 export function SaveBar({
@@ -11,6 +13,7 @@ export function SaveBar({
   saved,
   dirty,
   error,
+  netError = null,
   onSave,
   canSave = dirty,
 }: {
@@ -19,6 +22,8 @@ export function SaveBar({
   saved: boolean;
   dirty: boolean;
   error?: string;
+  /** Se cortó la red al guardar (`useGuardedAction`): se avisa que se mire si quedó guardado antes de repetir. */
+  netError?: GuardedError | null;
   onSave: () => void;
   /** Por defecto, solo con cambios. Un bloqueo nuevo se puede cargar con los valores iniciales. */
   canSave?: boolean;
@@ -26,6 +31,7 @@ export function SaveBar({
   return (
     <div className="flex flex-col gap-3">
       {error ? <FormAlert title="No se guardó">{error}</FormAlert> : null}
+      <GuardedAlert error={netError} />
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="esmalte" onClick={onSave} disabled={pending || !canSave}>
           {pending ? "Guardando…" : label}
