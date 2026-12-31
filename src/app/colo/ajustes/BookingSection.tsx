@@ -1,10 +1,11 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { SETTINGS_LIMITS } from "@/modules/schedule";
 import { Field, Select, TextInput } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
 import { FieldError } from "../../_sesion/FormBits";
+import { useGuardedAction } from "../../_sesion/useGuardedAction";
 import { formatWhatsapp } from "../../_reservar/whatsapp";
 import { saveBookingAction, type SaveResult } from "./actions";
 import { noticeLabel } from "./format";
@@ -24,7 +25,7 @@ export function BookingSection(initial: { minNoticeMinutes: number; maxAdvanceDa
   const [baseline, setBaseline] = useState(start);
   const [values, setValues] = useState(start);
   const [result, setResult] = useState<SaveResult | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error: netError, run } = useGuardedAction();
   const dirty = JSON.stringify(values) !== JSON.stringify(baseline);
   useUnsavedGuard("reserva", dirty);
   const errors = result && !result.ok ? result.errors : {};
@@ -66,9 +67,10 @@ export function BookingSection(initial: { minNoticeMinutes: number; maxAdvanceDa
         saved={!!result?.ok}
         dirty={dirty}
         error={errors.form}
+        netError={netError}
         onSave={() =>
-          run(async () => {
-            const r = await saveBookingAction({ ...values, maxAdvanceDays: Number(values.maxAdvanceDays || 0) });
+          run(async (call) => {
+            const r = await call(() => saveBookingAction({ ...values, maxAdvanceDays: Number(values.maxAdvanceDays || 0) }));
             setResult(r);
             if (r.ok) setBaseline(values);
           })

@@ -1,9 +1,11 @@
 """Pruebas de punta a punta de la spec 006 (app instalable y avisos). Uso: python3 -I tests/e2e/avisos.py [URL]
 Sin URL usa la app local en :3100, levantada con las claves de push (VAPID_*, ACTION_TOKEN_SECRET) y CRON_SECRET
 (exportá también CRON_SECRET acá para probar el reloj). Usa "Cliente de prueba 1" y "Colo (barbero)" y deja todo
-cancelado. Si Chromium sin pantalla no logra suscribirse al servicio de push (depende de la red), esa parte se
-informa y queda para la prueba en celulares reales (T10)."""
-import re, json, os, sys, urllib.request, urllib.error
+cancelado. No depende de lo que corrió antes: toma el nombre actual del cliente de su perfil (otros scripts lo renombran)
+y, antes de reservar, deja a Colo sin avisos sin leer (la ventana de la campana solo marca los últimos 8). Si Chromium
+sin pantalla no logra suscribirse al servicio de push (depende de la red), esa parte se informa y queda para la prueba
+en celulares reales (T10)."""
+import json, os, sys, urllib.request, urllib.error
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
@@ -34,13 +36,23 @@ def login(b, account, scheme="light"):
     errors = []
     pg.on("console", lambda m: errors.append(m.text) if m.type == "error" and "Content Security Policy" in m.text else None)
     pg.goto(B + "/", wait_until="networkidle")
-    pg.click(f"button:has-text('{account}')"); pg.click("button[type=submit]:has-text('Ingresar')")
+    pg.click(f"button:has-text('{account}')")
     pg.wait_for_url(lambda u: "/turnos" in u or "/colo" in u, timeout=15000); pg.wait_for_load_state("networkidle")
     return ctx, pg, errors
 
 def main_(pg): return pg.locator("main:visible")
 def bell(pg): return pg.locator("header:visible button[aria-haspopup='dialog']")
 def ventana(pg): return pg.locator("[role=dialog][aria-labelledby]:visible")
+
+def drain_colo(colo):
+    """Estado de partida conocido: Colo sin avisos sin leer. La ventana de la campana muestra y marca solo los últimos 8
+    (spec 006, RF-15), así que con más acumulados por otros scripts no alcanza: la bandeja completa (/avisos) marca los que
+    muestra (hasta 100) al abrirse. Mide lo mismo que antes, pero sin suponer que la base está recién creada."""
+    for _ in range(3):
+        colo.goto(B + "/avisos", wait_until="networkidle"); colo.wait_for_timeout(1500)
+        colo.goto(B + "/colo", wait_until="networkidle")
+        if bell(colo).get_attribute("aria-label") == "Avisos": return True
+    return False
 
 def cancel_all(pg):
     pg.goto(B + "/turnos", wait_until="networkidle")
@@ -92,6 +104,8 @@ with sync_playwright() as p:
         main_(pg).locator("input[name=phone]").fill("11 5555-0101")
         main_(pg).locator("button[type=submit]").first.click(); pg.wait_for_url("**/turnos*")
         pg.goto(B + "/perfil", wait_until="networkidle")
+    # El nombre no es fijo: turnos.py, login.py y otros lo cambian (carga nombre y celular) y la agenda de Colo muestra el actual.
+    cliente = main_(pg).locator("input[name=name]").input_value().strip()
     card = main_(pg).locator("[aria-label='Avisos en el celular']")
     card.wait_for(timeout=8000)
     if card.locator("button:has-text('Desactivar')").count():  # de una corrida anterior
@@ -110,6 +124,11 @@ with sync_playwright() as p:
     else:
         print("  (Chromium sin pantalla no pudo suscribirse al servicio de push: RF-6 y RF-9 quedan para T10)")
 
+    # Colo entra antes de que el cliente reserve y parte sin avisos sin leer (ver drain_colo): lo único sin leer es lo de esta corrida.
+    ctxc, colo, colo_errors = login(b, "Colo (barbero)", scheme="dark")
+    drenado = drain_colo(colo)
+    if not drenado: print("  (aviso: Colo tenía más avisos sin leer de los que la bandeja marca de una vez; los chequeos de la campana pueden fallar por eso)")
+
     # RF-25: el cliente reserva y Colo recibe el aviso.
     pg.goto(B + "/reservar", wait_until="networkidle")
     if main_(pg).locator("[role=radiogroup] [role=radio]:has-text('Para mí')").count():
@@ -121,13 +140,12 @@ with sync_playwright() as p:
     turno_id = href.split("=", 1)[1]
     ok(main_(pg).locator("[aria-label='Avisos en el celular']").count() == (0 if push_ok else 1), "RF-5: Inicio con turno ofrece activar (si no están activos)")
 
-    ctxc, colo, colo_errors = login(b, "Colo (barbero)", scheme="dark")
+    colo.goto(B + "/colo", wait_until="networkidle")  # Colo ya estaba adentro: vuelve a pedir la pantalla para ver el aviso nuevo
     label = bell(colo).get_attribute("aria-label")
     ok(label.startswith("Avisos, ") and label.endswith("sin leer"), f"RF-14: la campana de Colo cuenta los no leídos ({label})")
     colo.goto(B + f"/colo?dia={day.isoformat()}", wait_until="networkidle")
     mark = "Recibe avisos" if push_ok else "Sin avisos"
-    # El nombre puede ser "Cliente Uno" si antes corrió turnos.py (carga nombre y celular).
-    ok(main_(colo).locator("li").filter(has_text=re.compile("Cliente de prueba 1|Cliente Uno")).locator(f"text={mark}").count() >= 1, f"RF-36: la agenda marca '{mark}'")
+    ok(main_(colo).locator("li").filter(has_text=cliente).locator(f"text={mark}").count() >= 1, f"RF-36: la agenda marca '{mark}'")
     colo.screenshot(path=f"{SHOTS}/avisos-agenda-oscuro.png", full_page=True)
     # RF-15: abrir y cerrar enseguida, antes de que lleguen los avisos, no deja leído lo que no se vio.
     # Se retienen los pedidos de acciones del servidor hasta después de cerrar, para que la respuesta llegue tarde.

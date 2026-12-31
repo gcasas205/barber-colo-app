@@ -129,7 +129,7 @@ describe("marcas", () => {
   it("Tally se lee como texto y marca las casillas hechas", () => {
     const tally = html(<Tally done={3} total={4} />);
     expect(tally).toContain('role="img" aria-label="3 de 4"');
-    expect(classes(tally, "span").map((c) => c.includes("bg-esmalte"))).toEqual([true, true, true, false]);
+    expect(classes(tally, "span").map((c) => c.includes("bg-progreso"))).toEqual([true, true, true, false]);
   });
 
   it.each([

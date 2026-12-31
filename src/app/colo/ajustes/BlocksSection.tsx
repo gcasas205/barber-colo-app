@@ -1,7 +1,7 @@
 "use client";
 
 import { Megaphone, Plus, Trash2 } from "lucide-react";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { SETTINGS_LIMITS } from "@/modules/schedule";
 import { parseMinute, type LocalDate } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
@@ -9,6 +9,8 @@ import { Field, TextInput } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
 import { cx } from "@/ui/cx";
 import { FieldError } from "../../_sesion/FormBits";
+import { GuardedAlert } from "../../_sesion/GuardedAlert";
+import { useGuardedAction } from "../../_sesion/useGuardedAction";
 import { addBlockAction, removeBlockAction, type SaveResult } from "./actions";
 import { describeBlock } from "./format";
 import { AffectedList } from "./AffectedList";
@@ -25,7 +27,9 @@ export function BlocksSection({ blocks, today }: { blocks: BlockItem[]; today: L
   const [empty] = useState<Draft>(() => ({ kind: "days", first: today, last: today, from: "10:00", to: "11:00", notice: "" }));
   const [draft, setDraft] = useState(empty);
   const [result, setResult] = useState<SaveResult | null>(null);
-  const [pending, run] = useTransition();
+  // Agregar y borrar avisan por separado: cada uno junto a lo suyo.
+  const add = useGuardedAction();
+  const del = useGuardedAction();
   const [removing, setRemoving] = useState<string | null>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(empty);
   useUnsavedGuard("bloqueos", dirty);
@@ -37,11 +41,12 @@ export function BlocksSection({ blocks, today }: { blocks: BlockItem[]; today: L
   };
 
   function save() {
-    run(async () => {
-      const r =
+    add.run(async (call) => {
+      const r = await call(() =>
         draft.kind === "days"
-          ? await addBlockAction({ kind: "days", first: draft.first, last: draft.last, notice: draft.notice })
-          : await addBlockAction({ kind: "hours", day: draft.first, from: parseMinute(draft.from) ?? -1, to: parseMinute(draft.to) ?? -1, notice: draft.notice });
+          ? addBlockAction({ kind: "days", first: draft.first, last: draft.last, notice: draft.notice })
+          : addBlockAction({ kind: "hours", day: draft.first, from: parseMinute(draft.from) ?? -1, to: parseMinute(draft.to) ?? -1, notice: draft.notice }),
+      );
       setResult(r);
       if (r.ok) setDraft(empty);
     });
@@ -53,6 +58,7 @@ export function BlocksSection({ blocks, today }: { blocks: BlockItem[]; today: L
         <h3 id="titulo-vigentes" className="text-[18px] font-bold">
           Bloqueos cargados
         </h3>
+        <GuardedAlert error={del.error} />
         {blocks.length === 0 ? (
           <p className="text-tinta-suave">No hay bloqueos. Se ofrecen todos los horarios de tus franjas.</p>
         ) : (
@@ -80,9 +86,12 @@ export function BlocksSection({ blocks, today }: { blocks: BlockItem[]; today: L
                     disabled={removing === b.id}
                     onClick={() => {
                       setRemoving(b.id);
-                      run(async () => {
-                        await removeBlockAction(b.id);
-                        setRemoving(null);
+                      del.run(async (call) => {
+                        try {
+                          await call(() => removeBlockAction(b.id));
+                        } finally {
+                          setRemoving(null); // también si se cortó la red: el botón no queda en "Borrando…"
+                        }
                       });
                     }}
                   >
@@ -147,7 +156,7 @@ export function BlocksSection({ blocks, today }: { blocks: BlockItem[]; today: L
         </Field>
         <FieldError id={ids.notice}>{errors.notice}</FieldError>
       <AffectedList items={result && !result.ok ? result.affected : undefined} />
-        <SaveBar label="Bloquear" pending={pending && !removing} saved={!!result?.ok} dirty={dirty} canSave error={errors.form} onSave={save} />
+        <SaveBar label="Bloquear" pending={add.pending} saved={!!result?.ok} dirty={dirty} canSave error={errors.form} netError={add.error} onSave={save} />
       </Plate>
     </div>
   );

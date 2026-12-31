@@ -40,6 +40,15 @@ describe("pantalla Avisos (spec 006, RF-14, RF-15, RF-17)", () => {
     expect(html).toContain("Sin leer");
   });
 
+  it("pulido C7: lo no leído lleva un punto y la palabra «Sin leer»; sin la barra lateral de color (patrón a evitar)", () => {
+    const unread = renderToStaticMarkup(<AvisosList items={[item()]} now={NOW} />);
+    expect(unread).not.toContain("inset_4px_0_0");
+    expect(unread).toMatch(/<span aria-hidden="true" class="[^"]*bg-progreso[^"]*"><\/span>/);
+    const read = renderToStaticMarkup(<AvisosList items={[item({ unread: false })]} now={NOW} />);
+    expect(read).not.toContain("bg-progreso");
+    expect(read).not.toContain("Sin leer");
+  });
+
   it("RF-17: 'No llegó al celular' y 'Vencido', con ícono y palabra", () => {
     const html = renderToStaticMarkup(<AvisosList items={[item({ id: "1", state: "undelivered" }), item({ id: "2", state: "expired", unread: false })]} now={NOW} />);
     expect(html).toContain("No llegó al celular");

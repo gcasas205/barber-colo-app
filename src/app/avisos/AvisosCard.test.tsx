@@ -46,6 +46,20 @@ describe("tarjeta de avisos (spec 006, RF-2 a RF-10)", () => {
     expect(html).not.toContain("Activar avisos");
   });
 
+  it("pulido C8: bloqueados, los pasos para habilitarlos van plegados (la tarjeta no empuja el contenido) y siguen estando", () => {
+    const html = render({ state: "denied" });
+    expect(html).toMatch(/<details[^>]*>\s*<summary[^>]*>[^<]*Cómo habilitarlos/);
+    expect(html).toContain("Chrome");
+    expect(html).toContain("iPhone");
+  });
+
+  it("pulido C8: el botón de cerrar mide 52 px, como todo lo táctil, y el título de la tarjeta 20 px", () => {
+    const html = render({ dismissible: true });
+    expect(html).toMatch(/<button[^>]*min-h-\[52px\][^>]*min-w-\[52px\]/);
+    expect(html).not.toContain("min-h-[44px]");
+    expect(html).toContain("text-[20px]");
+  });
+
   it("RF-8: navegador sin push", () => {
     const html = render({ state: "unsupported" });
     expect(html).toContain("Este navegador no puede recibir avisos; los vas a ver acá, en Avisos");

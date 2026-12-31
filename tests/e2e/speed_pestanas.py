@@ -19,7 +19,7 @@ JS = """(tab) => new Promise((resolve) => {
 with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True); pg = ctx.new_page()
-    pg.goto(B + "/", wait_until="networkidle"); pg.click("button:has-text('Colo (barbero)')"); pg.click("button[type=submit]:has-text('Ingresar')")
+    pg.goto(B + "/", wait_until="networkidle"); pg.click("button:has-text('Colo (barbero)')")
     pg.wait_for_url("**/colo*"); pg.wait_for_load_state("networkidle"); pg.wait_for_timeout(1500)
     if SLOW:
         cdp = ctx.new_cdp_session(pg); cdp.send("Network.enable")

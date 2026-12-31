@@ -1,13 +1,14 @@
 "use client";
 
 import { Copy, Plus, X } from "lucide-react";
-import { useId, useMemo, useState, useTransition } from "react";
+import { useId, useMemo, useState } from "react";
 import { ALLOWED_STEPS, copyDay, SETTINGS_LIMITS, type WeeklyRange } from "@/modules/schedule";
 import type { IsoWeekday } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Field, Select } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
 import { FieldError } from "../../_sesion/FormBits";
+import { useGuardedAction } from "../../_sesion/useGuardedAction";
 import { changeStepAction, saveRangesAction, type SaveResult } from "./actions";
 import { timeOptions } from "./format";
 import { WEEKDAY_NAMES } from "./messages";
@@ -32,7 +33,7 @@ function RangesForm({ initial, step }: { initial: WeeklyRange[]; step: number })
   const [baseline, setBaseline] = useState(() => sorted(initial));
   const [ranges, setRanges] = useState(() => sorted(initial));
   const [result, setResult] = useState<SaveResult | null>(null);
-  const [pending, start] = useTransition();
+  const { pending, error: netError, run: start } = useGuardedAction();
   const [copyFrom, setCopyFrom] = useState<IsoWeekday>(1);
   const [copyTo, setCopyTo] = useState<IsoWeekday[]>([]);
   const options = useMemo(() => timeOptions(step), [step]);
@@ -55,8 +56,8 @@ function RangesForm({ initial, step }: { initial: WeeklyRange[]; step: number })
   }
 
   function save() {
-    start(async () => {
-      const r = await saveRangesAction(ranges);
+    start(async (call) => {
+      const r = await call(() => saveRangesAction(ranges));
       setResult(r);
       if (r.ok) setBaseline(ranges);
     });
@@ -144,7 +145,7 @@ function RangesForm({ initial, step }: { initial: WeeklyRange[]; step: number })
         </Field>
         <div className="flex flex-wrap gap-x-4 gap-y-2" role="group" aria-label="A estos días">
           {DAYS.filter((d) => d !== copyFrom).map((d) => (
-            <label key={d} className="inline-flex min-h-[44px] items-center gap-2">
+            <label key={d} className="inline-flex min-h-[52px] items-center gap-2">
               <input
                 type="checkbox"
                 className="h-5 w-5 accent-[var(--esmalte)]"
@@ -169,7 +170,7 @@ function RangesForm({ initial, step }: { initial: WeeklyRange[]; step: number })
       </fieldset>
 
       <AffectedList items={result && !result.ok ? result.affected : undefined} />
-      <SaveBar label="Guardar horarios" pending={pending} saved={!!result?.ok} dirty={dirty} error={errors.form} onSave={save} />
+      <SaveBar label="Guardar horarios" pending={pending} saved={!!result?.ok} dirty={dirty} error={errors.form} netError={netError} onSave={save} />
     </Plate>
   );
 }
@@ -178,7 +179,7 @@ function StepForm({ initial }: { initial: number }) {
   const [baseline, setBaseline] = useState(initial);
   const [step, setStep] = useState(initial);
   const [result, setResult] = useState<SaveResult | null>(null);
-  const [pending, start] = useTransition();
+  const { pending, error: netError, run: start } = useGuardedAction();
   const dirty = step !== baseline;
   useUnsavedGuard("paso", dirty);
   const errorId = useId();
@@ -211,9 +212,10 @@ function StepForm({ initial }: { initial: number }) {
         pending={pending}
         saved={!!result?.ok}
         dirty={dirty}
+        netError={netError}
         onSave={() =>
-          start(async () => {
-            const r = await changeStepAction(step);
+          start(async (call) => {
+            const r = await call(() => changeStepAction(step));
             setResult(r);
             if (r.ok) setBaseline(step);
           })

@@ -147,7 +147,10 @@ se ajusta el plan antes de seguir.
     turno"); `AgendaDay` muestra la chapa "Ahora" (borde y barra roja, Asistió `principal`) arriba de las pestañas;
     `/colo?rechazar=<id>` abre el rechazo. Asumido:
     - El turno de "Ahora" también queda en Próximos (los números no cambian), ahí con botones secundarios y sin
-      Mover/Cancelar en la chapa.
+      Mover/Cancelar en la chapa. **Cambiado el 2026-12-31 (pulido de la agenda, D1):** RF-25 pide destacarlo arriba,
+      no repetirlo; la repetición dejaba dos copias del mismo turno con sus botones. Ahora sale una sola vez, en la
+      chapa "Ahora" (que suma Mover y Cancelar, para no perder acciones); los números de las pestañas siguen contándolo
+      (RF-22) y la lista dice "El turno de las HH:MM está arriba, en Ahora." para que la cuenta y la lista cierren.
     - "Corregir" pasa a la marca contraria con una confirmación; corregir a Asistió usa el servicio del turno (para
       otro servicio, P-17 al marcar).
     - "Rechazar la reserva" es secundario (no rojo: el rojo es de "Ahora", DA-12).

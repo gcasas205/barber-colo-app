@@ -33,6 +33,7 @@ export function ThemeControl() {
     listeners.forEach((fn) => fn());
   };
   return (
+    // Se ve de 68 × 36 y se toca con 52 de alto: la zona de toque es el ::before (36 + 2 × 8), sin agrandar lo visible.
     <button
       type="button"
       role="switch"
@@ -40,7 +41,7 @@ export function ThemeControl() {
       aria-label="Tema oscuro"
       title={dark ? "Pasar a tema claro" : "Pasar a tema oscuro"}
       onClick={toggle}
-      className="group relative inline-flex h-9 w-[68px] shrink-0 items-center rounded-full bg-[rgb(243_245_244/0.16)] p-1 shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)] transition-colors focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
+      className="group relative inline-flex h-9 w-[68px] shrink-0 items-center rounded-full bg-[rgb(243_245_244/0.16)] p-1 shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)] transition-colors before:absolute before:-inset-y-2 before:inset-x-0 foco-esmalte"
     >
       {/* Íconos de fondo: indican hacia dónde se va. */}
       <Sun aria-hidden size={16} strokeWidth={2.5} className={cx("absolute left-2.5 text-sobre-esmalte transition-opacity", dark ? "opacity-60" : "opacity-0")} />

@@ -1,27 +1,13 @@
 import { ChevronLeft, ChevronRight, Megaphone } from "lucide-react";
 import type { Service } from "@/modules/pricing";
 import { weekNotices, type Availability, type BlockNotice, type DayNotice, type Start } from "@/modules/schedule";
-import {
-  dayOfMonth,
-  daysBetween,
-  formatDayLong,
-  formatDayShort,
-  formatDuration,
-  formatMinute,
-  formatPesos,
-  weekdayShort,
-  type LocalDate,
-} from "@/shared/kernel";
+import { daysBetween, formatDayLong, formatDayShort, formatDuration, formatMinute, formatPesos, type LocalDate } from "@/shared/kernel";
 import { Plate } from "@/ui/Plate";
 import { cx } from "@/ui/cx";
+import { SELECTED } from "@/ui/selected";
+import { FOCUS, IDLE } from "./choice-styles";
 import { ContactLink } from "./ContactLink";
-
-// En oscuro el esmalte queda cerca del fondo de las chapas: lo elegido suma un borde interior claro.
-/** Estilos de elección (servicio, día, horario; y "para quién" en Turnos). */
-export const SELECTED =
-  "bg-esmalte text-sobre-esmalte shadow-[var(--shadow-chapa-control)] dark:ring-2 dark:ring-inset dark:ring-sobre-esmalte-suave";
-export const IDLE = "bg-chapa text-tinta shadow-[var(--shadow-chapa-clara)] hover:shadow-[inset_0_0_0_2px_var(--esmalte-200)]";
-export const FOCUS = "focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-poste";
+import { DayStrip } from "./DayStrip";
 
 /** Lo que puede hacer el visitante. El estado vive en BookingClient (RF-15: la dirección no cambia). */
 export type BookingActions = {
@@ -108,7 +94,7 @@ export function BookingView({
         </Plate>
       ) : (
         <>
-          <WeekPicker availability={a} actions={actions} />
+          <WeekPicker availability={a} today={today} actions={actions} />
           <WeekNotices items={weekNotices(a.week.map((d) => d.date), notices)} />
           <DaySlots availability={a} service={service} today={today} actions={actions} selectedStart={selectedStart} />
         </>
@@ -117,12 +103,9 @@ export function BookingView({
   );
 }
 
-function WeekPicker({ availability: a, actions }: { availability: Availability; actions: BookingActions }) {
-  const arrow = cx(
-    "grid h-12 w-12 place-items-center rounded-[var(--radius-control)] bg-chapa text-tinta shadow-[var(--shadow-chapa-clara)]",
-    FOCUS,
-  );
-  const disabledArrow = "grid h-12 w-12 place-items-center rounded-[var(--radius-control)] text-tinta-suave opacity-40";
+function WeekPicker({ availability: a, today, actions }: { availability: Availability; today: LocalDate; actions: BookingActions }) {
+  const arrow = cx("grid h-[52px] w-[52px] place-items-center rounded-[var(--radius-control)]", IDLE, FOCUS);
+  const disabledArrow = "grid h-[52px] w-[52px] place-items-center rounded-[var(--radius-control)] text-tinta-suave opacity-40";
   return (
     <section aria-labelledby="titulo-dia" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
@@ -150,47 +133,7 @@ function WeekPicker({ availability: a, actions }: { availability: Availability; 
           )}
         </div>
       </div>
-      <ul className="grid grid-cols-7 gap-1.5 sm:gap-2">
-        {a.week.map((d) => {
-          const selected = d.date === a.day;
-          const full = d.count === 0;
-          const status = !d.inWindow ? "fuera de fecha" : full ? "sin lugar" : `${d.count} horarios libres`;
-          const body = (
-            <>
-              <span className="letras-chapa text-[13px]">{weekdayShort(d.date)}</span>
-              <span className="cifra text-[22px] leading-none sm:text-[26px]">{dayOfMonth(d.date)}</span>
-              <span className={cx("text-[13px] font-bold leading-tight", selected ? "text-sobre-esmalte-suave" : "text-tinta-suave")}>
-                {!d.inWindow ? "—" : full ? "Sin lugar" : `${d.count} libres`}
-              </span>
-            </>
-          );
-          const box = "flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-[var(--radius-chapa)] px-1 py-3 text-center";
-          return (
-            <li key={d.date} className="flex">
-              {d.inWindow && (!full || selected) ? (
-                <button
-                  type="button"
-                  onClick={() => actions.onDay(d.date)}
-                  aria-pressed={selected}
-                  aria-label={`${formatDayLong(d.date)}, ${status}`}
-                  className={cx(box, "w-full", selected ? SELECTED : IDLE, FOCUS)}
-                >
-                  {body}
-                </button>
-              ) : (
-                // RF-5: fuera de la ventana o sin lugar, no se puede elegir.
-                <span
-                  role="img"
-                  aria-label={`${formatDayLong(d.date)}, ${status}`}
-                  className={cx(box, "w-full text-tinta-suave", d.inWindow && "shadow-[inset_0_0_0_2px_var(--linea)]")}
-                >
-                  {body}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <DayStrip week={a.week} day={a.day} today={today} onDay={actions.onDay} />
     </section>
   );
 }
@@ -261,7 +204,7 @@ function DaySlots({
       ) : (
         byRange(a.starts).map((g) => (
           <div key={g.opensAt} className="flex flex-col gap-2">
-            <h3 className="text-[15px] font-bold text-tinta-suave">
+            <h3 className="cifra text-[15px] text-tinta-suave">
               De {formatMinute(g.opensAt)} a {formatMinute(g.closesAt)}
             </h3>
             <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5">

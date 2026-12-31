@@ -2,7 +2,7 @@
 
 import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { APPOINTMENT_POLICY, changeTiming } from "@/modules/appointments";
 import type { Service } from "@/modules/pricing";
 import { computeAvailability, snapshotInput, type ScheduleSnapshot } from "@/modules/schedule";
@@ -16,7 +16,9 @@ import { ApprovalNotice, BlockedNotice, type BookingEligibilityView } from "../_
 import { rescheduleInput } from "../_reservar/reschedule-input";
 import { hour, turnosError, when } from "../_reservar/turno-text";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
+import { GuardedAlert } from "../_sesion/GuardedAlert";
 import { errorText } from "../_sesion/messages";
+import { useGuardedAction } from "../_sesion/useGuardedAction";
 import { bookAction, rescheduleAction, type TurnoResult } from "../turnos/actions";
 import type { TurnoView } from "../turnos/turno-view";
 
@@ -216,7 +218,7 @@ function Summary({
   const [askContact, setAskContact] = useState(false);
   const [result, setResult] = useState<TurnoResult | null>(null);
   const [lateAsked, setLateAsked] = useState(false);
-  const [pending, run] = useTransition();
+  const { pending, error, run, clearError } = useGuardedAction();
   const nameRef = useRef<HTMLInputElement>(null);
   // Otro horario: lo que dijo el servidor del anterior ya no vale (los datos cargados se conservan).
   const [shownFor, setShownFor] = useState(start);
@@ -224,6 +226,7 @@ function Summary({
     setShownFor(start);
     setResult(null);
     setLateAsked(false);
+    clearError();
   }
   const late = !!turno && (lateAsked || changeTiming({ start: new Date(turno.start), bookedAt: new Date(turno.bookedAt) }, now) === "late");
   const fields = result && !result.ok ? (result.fields ?? {}) : {};
@@ -244,10 +247,11 @@ function Summary({
   function submit() {
     if (start === null) return;
     if (contact.needed && !askContact && !turno) return setAskContact(true); // RF-11: primero, los datos
-    run(async () => {
-      const r = turno
-        ? await rescheduleAction(turno.id, start, late)
-        : await bookAction({ serviceId: service.id, start, name, phone, forCustomerId: forMember?.customerId });
+    run(async (call) => {
+      // Si se corta la red, se queda acá con todo lo escrito y se avisa que se mire si quedó reservado antes de repetir.
+      const r = await call(() =>
+        turno ? rescheduleAction(turno.id, start, late) : bookAction({ serviceId: service.id, start, name, phone, forCustomerId: forMember?.customerId }),
+      );
       // RF-12, RF-13: si sale bien, la acción lleva a Inicio (que arma el mensaje con sus propios datos).
       setResult(r);
       if (r.ok) return;
@@ -260,7 +264,8 @@ function Summary({
     <aside
       aria-labelledby="titulo-tu-reserva"
       className={cx(
-        "sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-col gap-3 border-t-2 border-linea bg-chapa px-4 py-3 shadow-[0_-10px_20px_-16px_rgb(14_23_41/0.5)]",
+        // Arriba de la barra inferior: su alto real es `--alto-barra` (64 px + área segura con piso de 20 px), no 64 px.
+        "sticky bottom-[var(--alto-barra)] z-10 -mx-4 flex flex-col gap-3 border-t-2 border-linea bg-chapa px-4 py-3 shadow-[0_-10px_20px_-16px_rgb(14_23_41/0.5)]",
         "lg:top-32 lg:bottom-auto lg:mx-0 lg:rounded-[var(--radius-chapa)] lg:border-0 lg:p-5 lg:shadow-[var(--shadow-chapa-clara)]",
       )}
     >
@@ -278,7 +283,7 @@ function Summary({
               {when(start)} a {hour(start + service.durationMinutes * 60_000)}
             </span>
           )}
-          <span className="text-tinta-suave"> · {forWho}</span>
+          <span className="whitespace-nowrap text-tinta-suave"> · {forWho}</span>
         </p>
         <p className="cifra shrink-0 text-[20px]">{formatPesos(price)}</p>
       </div>
@@ -322,6 +327,7 @@ function Summary({
         </p>
       ) : null}
       {formError ? <FormAlert title="No se pudo">{formError}</FormAlert> : null}
+      <GuardedAlert error={error} />
       <Button variant="principal" disabled={start === null || pending} onClick={submit} className="w-full">
         {pending ? "Guardando…" : turno ? (late ? "Cambiar igual" : "Cambiar horario") : "Reservar"}
       </Button>

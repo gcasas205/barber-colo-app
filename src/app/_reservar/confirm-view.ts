@@ -8,3 +8,9 @@ export function toConfirmViewMs(c: ConfirmView): ConfirmViewMs {
   if (c?.kind === "open") return { kind: "open", until: c.until.getTime() };
   return c;
 }
+
+/**
+ * ¿La chapa del turno tiene un botón lleno para confirmar? Solo con «Confirmar» (ventana abierta) o «Voy igual» sin
+ * enviar: entonces «Cambiar horario» baja a enlace de texto, para que haya una sola acción llena por chapa.
+ */
+export const hasConfirmAction = (confirm: ConfirmViewMs, lateSent: boolean): boolean => confirm?.kind === "open" || (confirm?.kind === "late" && !lateSent);

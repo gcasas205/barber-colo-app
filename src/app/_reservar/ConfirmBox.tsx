@@ -2,6 +2,7 @@ import { CalendarCheck2, CircleAlert, Clock3, Hourglass, Minus } from "lucide-re
 import type { AppointmentStatus } from "@/modules/appointments";
 import { Button } from "@/ui/Button";
 import type { ConfirmViewMs } from "./confirm-view";
+import { PLATE_BUTTON } from "./plate-actions";
 import { hour } from "./turno-text";
 
 
@@ -48,7 +49,7 @@ export function ConfirmBox({
       {confirm.kind === "open" ? (
         <>
           <p className="text-[18px] font-bold">¿Confirmás el turno?</p>
-          <Button variant="principal" disabled={pending} onClick={onConfirm}>
+          <Button variant="principal" className="foco-esmalte" disabled={pending} onClick={onConfirm}>
             {pending ? "Confirmando…" : "Confirmar"}
           </Button>
           <p className="text-sobre-esmalte-suave">Tenés hasta las {hour(confirm.until)}.</p>
@@ -60,9 +61,9 @@ export function ConfirmBox({
           {lateSent ? (
             <p className="text-sobre-esmalte-suave">Le avisamos a Colo que vas igual.</p>
           ) : (
-            <Button variant="secundario" disabled={pending} onClick={onConfirm}>
+            <button type="button" className={PLATE_BUTTON} disabled={pending} onClick={onConfirm}>
               {pending ? "Avisando…" : "Voy igual"}
-            </Button>
+            </button>
           )}
         </>
       ) : null}
