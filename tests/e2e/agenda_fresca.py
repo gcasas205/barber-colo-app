@@ -1,8 +1,8 @@
 """La agenda guardada no queda vieja: Colo va a Clientes, entra un turno (directo en la base local) y, al
 volver a Agenda, aparece. Solo local (usa psql contra la base de supabase start). Uso: python3 -I tests/e2e/agenda_fresca.py"""
-import subprocess, sys
+import os, subprocess, sys
 from playwright.sync_api import sync_playwright
-B = "http://localhost:3100"; DB = "postgresql://postgres:postgres@127.0.0.1:54332/postgres"
+B = os.environ.get("E2E_URL", "http://localhost:3100"); DB = "postgresql://postgres:postgres@127.0.0.1:54332/postgres"
 def sql(q): return subprocess.run(["psql", DB, "-Atc", q], capture_output=True, text=True, check=True).stdout.strip()
 # El día de la agenda es el de Buenos Aires: `current_date` es el de UTC y entre las 21 y las 24 (hora local) ya es otro día.
 HOY = "(now() at time zone 'America/Argentina/Buenos_Aires')::date"

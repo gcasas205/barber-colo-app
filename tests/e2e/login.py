@@ -1,7 +1,8 @@
 """Pruebas de punta a punta del ingreso (spec 002, actualizadas a la entrada de la spec 004).
 Uso: python3 -I tests/e2e/login.py (con la app en :3100 y la base local)."""
+import os
 from playwright.sync_api import sync_playwright
-B = "http://localhost:3100"
+B = os.environ.get("E2E_URL", "http://localhost:3100")  # por defecto :3100; E2E_URL apunta a otra copia (por ejemplo :3105)
 fails = []
 def ok(c, m):
     print(("✓ " if c else "✗ ") + m)

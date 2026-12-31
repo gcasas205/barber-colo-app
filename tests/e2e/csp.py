@@ -1,6 +1,7 @@
 """CSP con nonce en las pantallas (spec 002, RNF-4; desde la 004, todas). Uso: python3 -I tests/e2e/csp.py (app en :3100)."""
+import os
 from playwright.sync_api import sync_playwright
-B = "http://localhost:3100"
+B = os.environ.get("E2E_URL", "http://localhost:3100")  # por defecto :3100; E2E_URL apunta a otra copia (por ejemplo :3105)
 def ok(c, m): print(("✓ " if c else "✗ ") + m)
 with sync_playwright() as p:
     b = p.chromium.launch()
