@@ -39,6 +39,12 @@ describe("el detector", () => {
     expect(files(`${src}const r: SaveResult = await other(1);`)).toEqual([]);
   });
 
+  it("detecta el await de una acción elegida con una condición, que la regla simple no ve", () => {
+    const src = `"use client";\nimport { signOut, signOutEverywhere } from "../ingresar/actions";\n`;
+    expect(files(`${src}await (everywhere ? signOutEverywhere() : signOut(form));`)).toHaveLength(2);
+    expect(files(`${src}await call(() => (everywhere ? signOutEverywhere() : signOut(form)));`)).toEqual([]);
+  });
+
   it("detecta una acción pasada pelada a useActionState (con o sin tipos), pero no envuelta", () => {
     const src = `"use client";\nimport { saveProfileAction } from "./actions";\n`;
     expect(files(`${src}useActionState<State, FormData>(saveProfileAction, {});`)).toHaveLength(1);

@@ -49,7 +49,9 @@ export function unguardedActions(file: string, source: string): Finding[] {
   const found: Finding[] = [];
   if (/\buseTransition\b/.test(code)) found.push({ file, rule: "usa `useTransition` pelado: usá `useGuardedAction` (src/app/_sesion)" });
   for (const name of importedActions(code)) {
-    if (new RegExp(`\\bawait\\s+${name}\\s*\\(`).test(code)) found.push({ file, rule: `espera la acción \`${name}\` sin envolverla: \`await call(() => ${name}(…))\`` });
+    // `await name(…)` directo, o `await (condición ? name(…) : otra(…))` (la acción elegida con un ternario).
+    if (new RegExp(`\\bawait\\s+${name}\\s*\\(|\\bawait\\s*\\([^;\\n]*\\b${name}\\s*\\(`).test(code))
+      found.push({ file, rule: `espera la acción \`${name}\` sin envolverla: \`await call(() => ${name}(…))\`` });
     if (new RegExp(`\\buseActionState\\s*(?:<[^()]*>)?\\(\\s*${name}\\b`).test(code))
       found.push({ file, rule: `pasa la acción \`${name}\` pelada a useActionState: \`guardedForm(${name}, …)\`` });
   }
