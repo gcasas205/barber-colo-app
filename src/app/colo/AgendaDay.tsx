@@ -2,7 +2,7 @@
 
 import { ArrowUp, Bell, BellOff, FileUser, Megaphone, MessageCircle, PenLine, Sparkles, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } from "react";
 import type { AgendaTab, AppointmentStatus } from "@/modules/appointments";
 import { formatArPhone } from "@/modules/customers";
 import { formatDayLong, formatMinute, formatPesos, localDateOf, minuteOfDayOf, type LocalDate } from "@/shared/kernel";
@@ -10,6 +10,7 @@ import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
 import { PoleBand } from "@/ui/PoleBand";
+import { PriceBreakdown } from "@/ui/PriceBreakdown";
 import { SELECTED } from "@/ui/selected";
 import { StatusMark } from "@/ui/StatusMark";
 import { cx } from "@/ui/cx";
@@ -19,10 +20,14 @@ import { useGuardedAction } from "../_sesion/useGuardedAction";
 import { whatsappHref } from "../_reservar/whatsapp";
 import { cancelTurnoAction, freeStartsAction, moveTurnoAction, type AgendaResult } from "./agenda-actions";
 import { ApprovalActions, CorrectAction, MarkActions } from "./AttendanceActions";
+import type { SettlementView } from "./attendance-actions";
+import { chargeReducer, type Charge } from "./charge-state";
+import { ChargePanel } from "./ChargePanel";
 import { keepTurnoAction, nudgeTurnoAction, releaseTurnoAction } from "./confirm-actions";
 import { shareTurnoAction } from "./manual-actions";
 import type { ShareResult } from "./manual-types";
 import { SharePanel } from "./SharePanel";
+import type { TurnoPrice } from "./turno-price";
 
 export type AgendaTurno = {
   id: string;
@@ -37,6 +42,11 @@ export type AgendaTurno = {
   priceCents: number;
   /** Spec 008, RF-23: el precio final si Asistió. */
   finalPriceCents: number | null;
+  /**
+   * Spec 009, RF-23 y RF-26: el precio con sus descuentos (estimado si el turno está activo, cobrado si Asistió). Sin él
+   * (sin descuento, o si falló la lectura del estimado) la tarjeta muestra solo el precio base.
+   */
+  price?: TurnoPrice | null;
   /** `holderName`: spec 004b, la persona es a cargo de ese titular (y `phone` es el del titular). */
   customer: { name: string; nickname: string | null; phone: string | null; isGuest: boolean; holderName: string | null };
   isNew: boolean;
@@ -74,6 +84,7 @@ export function AgendaDay({
   rejectId = null,
   current = null,
   initialTab = "upcoming",
+  initialCharge = null,
 }: {
   day: LocalDate;
   turnos: AgendaTurno[];
@@ -88,7 +99,12 @@ export function AgendaDay({
   /** Spec 008, RF-25: el turno en curso sin marcar (solo hoy). */
   current?: string | null;
   initialTab?: AgendaTab;
+  /** Spec 009: el aviso "Cobrar" con el que arranca (solo para las pruebas de marcado: lo normal es que nazca al marcar). */
+  initialCharge?: Charge | null;
 }) {
+  // Spec 009, RF-25 (plan §6.1, DT-18): el aviso "Cobrar $ X" vive acá y no en `MarkActions`, que se desmonta cuando la agenda se
+  // actualiza y el turno cambia de pestaña. `AgendaScreen` monta esto con `key={day}`: cambiar de día lo reinicia solo.
+  const [charge, dispatchCharge] = useReducer(chargeReducer, initialCharge);
   const now = current ? turnos.find((t) => t.id === current) : undefined;
   const [tab, setTab] = useState<AgendaTab>(initialTab);
   const ids = useId();
@@ -125,6 +141,7 @@ export function AgendaDay({
           ))}
         </ul>
       ) : null}
+      {charge ? <ChargePanel charge={charge} onClose={() => dispatchCharge({ type: "closed" })} /> : null}
       {now ? (
         <section aria-labelledby={`${ids}-ahora`} className="flex flex-col gap-2">
           {/* DESIGN.md: el poste gira en "Ahora" (con movimiento reducido queda quieto). */}
@@ -134,7 +151,7 @@ export function AgendaDay({
             </h2>
             <PoleBand className="min-w-0 flex-1 rounded-full" />
           </div>
-          <TurnoItem t={now} day={day} onChanged={onChanged} isNow />
+          <TurnoItem t={now} day={day} onChanged={onChanged} isNow onCharge={(c) => dispatchCharge({ type: "settled", charge: c })} onVoided={(id) => dispatchCharge({ type: "voided", turnoId: id })} />
         </section>
       ) : null}
       <div role="tablist" aria-label="Turnos del día por estado" className="grid grid-cols-3 gap-1 rounded-[var(--radius-control)] bg-chapa p-1 shadow-[inset_0_0_0_2px_var(--borde-control)]" onKeyDown={onKey}>
@@ -173,7 +190,15 @@ export function AgendaDay({
               <ul className="flex flex-col gap-3" aria-label={tabInfo.label}>
                 {shown.map((t) => (
                   <li key={t.id}>
-                    <TurnoItem t={t} day={day} onChanged={onChanged} askRelease={t.id === releaseId} askReject={t.id === rejectId} />
+                    <TurnoItem
+                      t={t}
+                      day={day}
+                      onChanged={onChanged}
+                      askRelease={t.id === releaseId}
+                      askReject={t.id === rejectId}
+                      onCharge={(c) => dispatchCharge({ type: "settled", charge: c })}
+                      onVoided={(id) => dispatchCharge({ type: "voided", turnoId: id })}
+                    />
                   </li>
                 ))}
               </ul>
@@ -193,6 +218,8 @@ export function TurnoItem({
   askRelease = false,
   askReject = false,
   isNow = false,
+  onCharge,
+  onVoided,
 }: {
   t: AgendaTurno;
   day: LocalDate;
@@ -201,12 +228,21 @@ export function TurnoItem({
   /** Spec 008: abre el rechazo (RF-32) y la chapa "Ahora" (RF-25). */
   askReject?: boolean;
   isNow?: boolean;
+  /**
+   * Spec 009, RF-25: marcó (o corrigió a Asistió) este turno y trae el cobro; y corrigió a Faltó uno cuyo cobro se borró. Los pasa
+   * `AgendaDay` (que guarda el aviso). Fuera de la agenda ("Cargar turno": un turno futuro que no se puede marcar) no se pasan.
+   */
+  onCharge?: (charge: Charge) => void;
+  onVoided?: (turnoId: string) => void;
 }) {
   const [mode, setMode] = useState<"idle" | "cancel" | "move">("idle");
   const who = t.customer.nickname ? `${t.customer.name} (${t.customer.nickname})` : t.customer.name;
   const holder = t.customer.holderName?.replace(/ \(demo\)$/, "") ?? null;
   // 004b, RF-16: con una persona a cargo, el WhatsApp es del titular y el saludo va para él.
   const greet = (holder ?? t.customer.name.replace(/ \(demo\)$/, "")).split(" ")[0];
+  // Spec 009: el aviso "Cobrar" nombra a la persona del turno (la que se atiende, no el titular).
+  const personName = t.customer.name.replace(/ \(demo\)$/, "").split(" ")[0] ?? t.customer.name;
+  const onSettled = onCharge ? (s: SettlementView) => onCharge({ ...s, personName }) : undefined;
   const about = holder ? `el turno de ${t.customer.name.replace(/ \(demo\)$/, "")}` : "tu turno";
   // Pulido D2: una sola chapa con (1) hora y estado, (2) cliente, (3) servicio, precio y marcas, (4) contacto y (5) las
   // acciones del turno. Cada pieza es una fila: lo que no corresponde (marcas, "A cargo de", celular) no deja hueco.
@@ -236,10 +272,16 @@ export function TurnoItem({
           ) : null}
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-tinta-suave">
-          {/* D5 (spec 009): acá entra el desglose de descuentos (`PriceBreakdown`, plegado en una línea) y el "Estimado". */}
-          <p data-slot="precio">
-            {t.serviceName} · <span className="cifra">{formatPesos(t.finalPriceCents ?? t.priceCents)}</span>
-          </p>
+          {/* Spec 009, RF-23 y RF-26: con descuento, el desglose plegado en una línea (y "Estimado" mientras no se marcó). */}
+          {t.price ? (
+            <div data-slot="precio" className="w-full max-w-[520px]">
+              <PriceBreakdown title={t.serviceName} baseCents={t.price.baseCents} discounts={t.price.discounts} finalCents={t.price.finalCents} totalPercent={t.price.totalPercent} estimated={t.price.estimated} className="text-tinta" />
+            </div>
+          ) : (
+            <p data-slot="precio">
+              {t.serviceName} · <span className="cifra">{formatPesos(t.finalPriceCents ?? t.priceCents)}</span>
+            </p>
+          )}
           {t.origin === "barber" ? (
             <p className="inline-flex items-center gap-1.5">
               <PenLine aria-hidden size={16} strokeWidth={2.5} /> Cargado por Colo
@@ -276,8 +318,8 @@ export function TurnoItem({
       </div>
       {t.canDecide ? <Decide t={t} askRelease={askRelease} onChanged={onChanged} /> : null}
       {t.status === "pending_approval" ? <ApprovalActions t={t} askReject={askReject} onChanged={onChanged} /> : null}
-      {t.canMark ? <MarkActions t={t} isNow={isNow} onChanged={onChanged} /> : null}
-      {t.canCorrect ? <CorrectAction t={t} onChanged={onChanged} /> : null}
+      {t.canMark ? <MarkActions t={t} isNow={isNow} onChanged={onChanged} onSettled={onSettled} /> : null}
+      {t.canCorrect ? <CorrectAction t={t} onChanged={onChanged} onSettled={onSettled} onVoided={onVoided} /> : null}
       {t.tab !== "upcoming" ? null : mode === "idle" ? (
         <>
           {t.nudge ? <ShareAgain id={t.id} label={t.nudge === "confirm" ? "Pedir confirmación por WhatsApp" : "Recordar por WhatsApp"} load={nudgeTurnoAction} /> : null}

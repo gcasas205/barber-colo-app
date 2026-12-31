@@ -15,6 +15,7 @@ import {
   markNoShowAction,
   rejectAction,
   type MarkResultView,
+  type SettlementView,
 } from "./attendance-actions";
 
 // Spec 008, T7: acciones de asistencia y aprobación en la tarjeta del turno (RF-1 a RF-5, RF-8, RF-12 a RF-14,
@@ -27,16 +28,27 @@ type Turn = { id: string; start: number; status: string; customer: { name: strin
 const hour = (ms: number) => formatMinute(minuteOfDayOf(new Date(ms)));
 const firstName = (name: string) => name.replace(/ \(demo\)$/, "").split(" ")[0];
 
+/**
+ * Spec 009 (RF-25): lo que pasa cuando la acción responde. Si salió bien y trae el cobro (marcar o corregir **a Asistió**), se avisa el
+ * cobro PRIMERO y después se actualiza la agenda: al actualizarse, el turno cambia de pestaña y esta tarjeta se desmonta. Devuelve
+ * `true` si salió bien.
+ */
+export function afterAct(r: MarkResultView, onChanged: () => void, onSettled?: (settlement: SettlementView) => void): boolean {
+  if (!r.ok) return false;
+  if (r.settlement) onSettled?.(r.settlement);
+  onChanged();
+  return true;
+}
+
 /** Corre una acción y muestra su error (o los choques, RF-4). Si se corta la red, lo dice y deja todo como está. */
-function useAct(onChanged: () => void) {
+function useAct(onChanged: () => void, onSettled?: (settlement: SettlementView) => void) {
   const [result, setResult] = useState<MarkResultView | null>(null);
   const { pending, error, run } = useGuardedAction();
   const act = (fn: () => Promise<MarkResultView>) =>
     run(async (call) => {
       setResult(null);
       const r = await call(fn);
-      if (r.ok) onChanged();
-      else setResult(r);
+      if (!afterAct(r, onChanged, onSettled)) setResult(r);
     });
   return { result, setResult, pending, error, act };
 }
@@ -92,8 +104,8 @@ export function OtherService({ save, onClose, pending, result }: { save: (servic
  * D5 (spec 009): "Cobrar $ X · N % off" va como una línea arriba de los botones, dentro de este mismo bloque (visible
  * siempre en "Ahora": es la cifra que Colo necesita en la mano), con `PriceBreakdown` de `src/ui`.
  */
-export function MarkActions({ t, isNow = false, onChanged }: { t: Turn; isNow?: boolean; onChanged: () => void }) {
-  const { result, pending, error, act } = useAct(onChanged);
+export function MarkActions({ t, isNow = false, onChanged, onSettled }: { t: Turn; isNow?: boolean; onChanged: () => void; onSettled?: (settlement: SettlementView) => void }) {
+  const { result, pending, error, act } = useAct(onChanged, onSettled);
   const [other, setOther] = useState(false);
   return (
     <div className="flex flex-col gap-3 border-t-2 border-linea pt-3">
@@ -122,11 +134,34 @@ export function MarkActions({ t, isNow = false, onChanged }: { t: Turn; isNow?: 
   );
 }
 
-/** RF-8: corregir la marca dentro de las 48 h (a la contraria). */
-export function CorrectAction({ t, onChanged }: { t: Turn; onChanged: () => void }) {
-  const { result, pending, error, act } = useAct(onChanged);
-  const [open, setOpen] = useState(false);
+/** RF-25: corregir **a Faltó** borró el cobro de ese turno: se avisa (para cerrar su aviso) antes de actualizar la agenda. */
+export function afterCorrection(to: "attended" | "no_show", turnoId: string, onChanged: () => void, onVoided?: (turnoId: string) => void): void {
+  if (to === "no_show") onVoided?.(turnoId);
+  onChanged();
+}
+
+/** RF-8, RF-25 (spec 009): lo que dice la confirmación de corregir. Ya no "se cobra el servicio del turno": hay descuentos. */
+export const correctPrompt = (to: "attended" | "no_show") =>
+  to === "no_show" ? "¿No vino? Se borran el cobro y los descuentos, y se le avisa la falta." : "¿Vino? Se calcula el cobro con los descuentos que correspondan.";
+
+/**
+ * RF-8: corregir la marca dentro de las 48 h (a la contraria). Spec 009 (RF-25): al corregir **a Asistió** trae el cobro
+ * (`onSettled`); al corregir **a Faltó** el cobro de ese turno se borró (`onVoided`: el aviso, si era el suyo, desaparece).
+ */
+export function CorrectAction({
+  t,
+  onChanged,
+  onSettled,
+  onVoided,
+}: {
+  t: Turn;
+  onChanged: () => void;
+  onSettled?: (settlement: SettlementView) => void;
+  onVoided?: (turnoId: string) => void;
+}) {
   const to = t.status === "attended" ? "no_show" : "attended";
+  const { result, pending, error, act } = useAct(() => afterCorrection(to, t.id, onChanged, onVoided), onSettled);
+  const [open, setOpen] = useState(false);
   if (!open) {
     return (
       <Button variant="texto" className="self-start" onClick={() => setOpen(true)}>
@@ -137,7 +172,7 @@ export function CorrectAction({ t, onChanged }: { t: Turn; onChanged: () => void
   return (
     <div className="flex flex-col gap-3 border-t-2 border-linea pt-3">
       <ErrorOf result={result} net={error} />
-      <p className="font-bold">{to === "no_show" ? "¿No vino? Se borra el cobro y se le avisa la falta." : "¿Vino? Se cobra el servicio del turno."}</p>
+      <p className="font-bold">{correctPrompt(to)}</p>
       <div className="flex flex-wrap gap-2">
         <Button variant="esmalte" disabled={pending} onClick={() => act(() => correctAttendanceAction(t.id, to))}>
           {pending ? "Guardando…" : to === "no_show" ? "Cambiar a No vino" : "Cambiar a Asistió"}

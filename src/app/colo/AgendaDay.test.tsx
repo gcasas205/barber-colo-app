@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { localDate } from "@/shared/kernel";
 import { SELECTED } from "@/ui/selected";
 import type { AgendaTurno } from "./AgendaDay";
+import type { Charge } from "./charge-state";
+import type { TurnoPrice } from "./turno-price";
 
 vi.mock("./agenda-actions", () => ({}));
 vi.mock("./confirm-actions", () => ({ keepTurnoAction: vi.fn(), releaseTurnoAction: vi.fn(), nudgeTurnoAction: vi.fn() }));
@@ -288,5 +290,89 @@ describe("esmalte para lo informativo y alerta para los errores (D3, D4)", () =>
   it("el borde de las pestañas y de las flechas de día es de control (4,28:1), no la línea divisoria", () => {
     const html = renderToStaticMarkup(<AgendaDay day={day} turnos={[]} counts={{ upcoming: 0, attended: 0, cancelled_or_no_show: 0 }} blocks={[]} onChanged={() => {}} />);
     expect(html.match(/<div role="tablist"[^>]*class="([^"]*)"/)![1]).toContain("var(--borde-control)");
+  });
+});
+
+// Spec 009, T7 (RF-23, RF-26): el precio con sus descuentos en la tarjeta. Sin descuento queda la línea de siempre.
+describe("precio con descuentos en la tarjeta (spec 009, RF-23 y RF-26)", () => {
+  const fourth: TurnoPrice = {
+    baseCents: 1_800_000,
+    finalCents: 1_620_000,
+    totalPercent: 10,
+    estimated: true,
+    discounts: [{ label: "4.º corte del mes", percent: 10, amountCents: 180_000 }],
+  };
+
+  it("un turno activo con descuento muestra el final, el porcentaje, 'Estimado' y el motivo de cada beneficio", () => {
+    const html = render(turno({ price: fourth }));
+    const s = html.slice(html.indexOf('data-slot="precio"'));
+    expect(s).toContain("Corte");
+    expect(s).toContain("$ 16.200");
+    expect(s).toContain("−10 %");
+    expect(s).toMatch(/<\/svg>Estimado/);
+    expect(s).toContain("4.º corte del mes (10 %)");
+    expect(s).toContain("Precio base");
+    expect(s).toContain("$ 18.000");
+    expect(s).toMatch(/Ver detalle/);
+  });
+
+  it("un turno Asistió con descuento muestra base, descuento y final, sin 'Estimado' (ya es lo cobrado)", () => {
+    const html = render(turno({ status: "attended", tab: "attended", finalPriceCents: 1_620_000, price: { ...fourth, estimated: false } }));
+    const s = html.slice(html.indexOf('data-slot="precio"'));
+    expect(s).toContain("Precio base");
+    expect(s).toContain("− $ 1.800");
+    expect(s).toContain("$ 16.200");
+    expect(s).not.toContain("Estimado");
+  });
+
+  it("sin descuento (o si falló la lectura) queda el precio base de siempre, sin chip ni detalle", () => {
+    for (const html of [render(turno({})), render(turno({ price: null }))]) {
+      expect(html).toMatch(/data-slot="precio"[^>]*>[\s\S]*?Corte[\s\S]*?\$ 18\.000/);
+      expect(html).not.toContain("Estimado");
+      expect(html).not.toContain("Ver detalle");
+    }
+  });
+
+  it("el detalle es un <details> (anda sin JavaScript) y su disparador mide 52 px; no suma ningún botón rojo", () => {
+    const html = render(turno({ price: fourth }));
+    expect(html).toMatch(/<details[^>]*>\s*<summary[^>]*min-h-\[52px\]/);
+    expect((html.match(/<button[^>]*bg-poste[^>]*>/g) ?? []).length).toBe(0);
+  });
+});
+
+// Spec 009, T7 (RF-25, caso 39): el aviso "Cobrar" es del día entero, no de la tarjeta: queda arriba de "Ahora" y de las pestañas.
+describe("aviso 'Cobrar' en la agenda (spec 009, RF-25)", () => {
+  const charge: Charge = {
+    turnoId: "a1",
+    personName: "Juan",
+    serviceName: "Corte",
+    baseCents: 1_800_000,
+    discountCents: 180_000,
+    finalCents: 1_620_000,
+    discounts: [{ label: "4.º corte del mes", percent: 10, amountCents: 180_000 }],
+  };
+  const attended = turno({ status: "attended", tab: "attended", finalPriceCents: 1_620_000 });
+  const renderWith = (initialCharge: Charge | null, tab?: "attended") =>
+    renderToStaticMarkup(
+      <AgendaDay day={day} turnos={[attended]} counts={{ upcoming: 0, attended: 1, cancelled_or_no_show: 0 }} blocks={[]} onChanged={() => {}} current="otro" initialTab={tab} initialCharge={initialCharge} />,
+    );
+
+  it("el aviso va arriba de las pestañas, y se ve igual en cualquiera de ellas (el turno ya cambió de pestaña)", () => {
+    for (const tab of [undefined, "attended" as const]) {
+      const html = renderWith(charge, tab);
+      expect(html).toContain("Cobrar");
+      expect(html).toContain("$ 16.200");
+      expect(html.indexOf('role="status"')).toBeGreaterThan(-1);
+      expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf('role="tablist"'));
+    }
+  });
+
+  it("sin cobro no hay aviso, y con él sigue habiendo un solo botón rojo en toda la pantalla (el de Asistió de 'Ahora')", () => {
+    expect(renderWith(null)).not.toContain("Cobrar");
+    const withNow = renderToStaticMarkup(
+      <AgendaDay day={day} turnos={[turno({ canMark: true })]} counts={{ upcoming: 1, attended: 0, cancelled_or_no_show: 0 }} blocks={[]} onChanged={() => {}} current="a1" initialCharge={charge} />,
+    );
+    expect((withNow.match(/<button[^>]*bg-poste[^>]*>/g) ?? []).length).toBe(1);
+    expect(withNow.indexOf("Cobrar")).toBeLessThan(withNow.indexOf(">Ahora<"));
   });
 });
