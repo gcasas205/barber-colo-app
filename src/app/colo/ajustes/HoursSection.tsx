@@ -145,7 +145,7 @@ function RangesForm({ initial, step }: { initial: WeeklyRange[]; step: number })
         </Field>
         <div className="flex flex-wrap gap-x-4 gap-y-2" role="group" aria-label="A estos días">
           {DAYS.filter((d) => d !== copyFrom).map((d) => (
-            <label key={d} className="inline-flex min-h-[44px] items-center gap-2">
+            <label key={d} className="inline-flex min-h-[52px] items-center gap-2">
               <input
                 type="checkbox"
                 className="h-5 w-5 accent-[var(--esmalte)]"

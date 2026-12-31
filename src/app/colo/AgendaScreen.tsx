@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, formatDayLong, formatDayShort, type LocalDate } from "@/shared/kernel";
 import { BrandLoader } from "@/ui/brand/BrandLoader";
 import { Button } from "@/ui/Button";
+import { cx } from "@/ui/cx";
 import { attempt } from "../_sesion/attempt";
 import { GuardedAlert } from "../_sesion/GuardedAlert";
 import { readFailure, type GuardedError } from "../_sesion/useGuardedAction";
@@ -28,10 +29,13 @@ export type AgendaData = {
 };
 
 const ARROW =
-  "grid min-h-[52px] min-w-[52px] place-items-center rounded-[var(--radius-control)] bg-chapa shadow-[inset_0_0_0_2px_var(--linea)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste active:scale-[0.97]";
+  "grid min-h-[52px] min-w-[52px] place-items-center rounded-[var(--radius-control)] bg-chapa shadow-[inset_0_0_0_2px_var(--borde-control)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste active:scale-[0.97]";
 /** Una agenda armada hace menos que esto no se vuelve a pedir al mostrarse. */
 const FRESH_MS = 5_000;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Aviso informativo de la agenda (turnos nuevos o sin marcar en otros días): esmalte, no ámbar (el ámbar es de los estados). */
+const NOTICE = "flex flex-col gap-1 rounded-[var(--radius-chapa)] bg-esmalte-100 px-4 py-3 text-tinta shadow-[inset_0_0_0_2px_var(--esmalte-200)]";
+const NOTICE_LINK = "inline-flex min-h-[52px] items-center font-bold underline decoration-2 underline-offset-4";
 
 /**
  * Agenda de Colo (spec 004, RF-21 a RF-26). Cambiar de día no recarga la pantalla: el día anterior y el
@@ -140,29 +144,33 @@ export function AgendaScreen({
 
   const shown = pendingDay ?? day;
   return (
-    <>
+    // Un solo grupo con 16 px entre piezas: dentro de `main` (28 px) la agenda perdía una pantalla entera en huecos.
+    <div className="flex flex-col gap-4">
       {data.tickStale ? (
+        // Pide una acción (el reloj se frenó): sigue en ámbar, el color de lo que espera.
         <p role="status" className="inline-flex items-start gap-2 rounded-[var(--radius-control)] bg-espera-fondo px-4 py-3 font-bold shadow-[inset_0_0_0_2px_var(--espera)]">
           <TriangleAlert aria-hidden size={20} strokeWidth={2.5} className="mt-0.5 shrink-0" /> Los avisos automáticos están detenidos.
         </p>
       ) : null}
-      <div className="flex items-center gap-3">
-        <button type="button" className={ARROW} aria-label="Día anterior" onClick={() => go(addDays(shown, -1))}>
-          <ChevronLeft aria-hidden size={24} strokeWidth={2.5} />
-        </button>
-        <div className="flex min-w-0 flex-1 flex-col items-center text-center" aria-live="polite">
-          <h1 className="text-[24px] font-bold leading-tight">{shown === today ? "Hoy" : cap(formatDayLong(shown))}</h1>
-          {shown === today ? <p className="text-tinta-suave">{cap(formatDayLong(shown))}</p> : null}
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-3">
+          <button type="button" className={ARROW} aria-label="Día anterior" onClick={() => go(addDays(shown, -1))}>
+            <ChevronLeft aria-hidden size={24} strokeWidth={2.5} />
+          </button>
+          <div className="flex min-w-0 flex-1 flex-col items-center text-center" aria-live="polite">
+            <h1 className="text-[24px] font-bold leading-tight">{shown === today ? "Hoy" : cap(formatDayLong(shown))}</h1>
+            {shown === today ? <p className="text-tinta-suave">{cap(formatDayLong(shown))}</p> : null}
+          </div>
+          <button type="button" className={ARROW} aria-label="Día siguiente" onClick={() => go(addDays(shown, 1))}>
+            <ChevronRight aria-hidden size={24} strokeWidth={2.5} />
+          </button>
         </div>
-        <button type="button" className={ARROW} aria-label="Día siguiente" onClick={() => go(addDays(shown, 1))}>
-          <ChevronRight aria-hidden size={24} strokeWidth={2.5} />
-        </button>
+        {shown !== today ? (
+          <button type="button" onClick={() => go(today)} className={cx(NOTICE_LINK, "self-center")}>
+            Volver a hoy
+          </button>
+        ) : null}
       </div>
-      {shown !== today ? (
-        <button type="button" onClick={() => go(today)} className="min-h-[44px] self-center font-bold underline decoration-2 underline-offset-4">
-          Volver a hoy
-        </button>
-      ) : null}
       <GuardedAlert error={loadFailure?.error ?? null} onRetry={loadFailure?.retry} />
       {loadingTurno ? (
         <LoadTurno services={services} day={shown} today={today} onClose={() => setLoadingTurno(false)} onLoaded={showLoaded} onAgendaChanged={forgetAll} />
@@ -172,7 +180,7 @@ export function AgendaScreen({
         </Button>
       )}
       {data.newElsewhere.filter((n) => n.date !== shown).length > 0 ? (
-        <section aria-labelledby="titulo-nuevos" className="flex flex-col gap-2 rounded-[var(--radius-chapa)] bg-chapa px-4 py-3 shadow-[inset_0_0_0_3px_var(--espera)]">
+        <section aria-labelledby="titulo-nuevos" className={NOTICE}>
           <h2 id="titulo-nuevos" className="inline-flex items-center gap-2 font-bold">
             <Sparkles aria-hidden size={18} strokeWidth={2.5} /> Turnos nuevos en otros días
           </h2>
@@ -181,7 +189,7 @@ export function AgendaScreen({
               .filter((n) => n.date !== shown)
               .map((n) => (
                 <li key={n.date}>
-                  <button type="button" onClick={() => go(n.date)} className="inline-flex min-h-[44px] items-center font-bold underline decoration-2 underline-offset-4">
+                  <button type="button" onClick={() => go(n.date)} className={NOTICE_LINK}>
                     {cap(formatDayShort(n.date))}: {n.count === 1 ? "1 turno" : `${n.count} turnos`}
                   </button>
                 </li>
@@ -190,7 +198,7 @@ export function AgendaScreen({
         </section>
       ) : null}
       {data.unmarkedDays.filter((n) => n.date !== shown).length > 0 ? (
-        <section aria-labelledby="titulo-sin-marcar" className="flex flex-col gap-2 rounded-[var(--radius-chapa)] bg-chapa px-4 py-3 shadow-[inset_0_0_0_3px_var(--espera)]">
+        <section aria-labelledby="titulo-sin-marcar" className={NOTICE}>
           <h2 id="titulo-sin-marcar" className="inline-flex items-center gap-2 font-bold">
             <ClipboardCheck aria-hidden size={18} strokeWidth={2.5} /> Turnos sin marcar
           </h2>
@@ -199,7 +207,7 @@ export function AgendaScreen({
               .filter((n) => n.date !== shown)
               .map((n) => (
                 <li key={n.date}>
-                  <button type="button" onClick={() => go(n.date)} className="inline-flex min-h-[44px] items-center font-bold underline decoration-2 underline-offset-4">
+                  <button type="button" onClick={() => go(n.date)} className={NOTICE_LINK}>
                     {cap(formatDayShort(n.date))}: {n.count === 1 ? "1 turno" : `${n.count} turnos`}
                   </button>
                 </li>
@@ -226,6 +234,6 @@ export function AgendaScreen({
           />
         </AgendaServices>
       )}
-    </>
+    </div>
   );
 }
