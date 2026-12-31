@@ -10,6 +10,7 @@ import { formatPesos, localDateOf, serverClock, type LocalDate } from "@/shared/
 import { Button } from "@/ui/Button";
 import { cx } from "@/ui/cx";
 import { Field, TextInput } from "@/ui/Field";
+import { PHONE_EXAMPLE } from "@/ui/phone-example";
 import { PriceBreakdown } from "@/ui/PriceBreakdown";
 import { Segmented } from "@/ui/Segmented";
 import { confirmNote, reservarEstimate, type ReservarEstimate } from "../_beneficios/estimate";
@@ -323,7 +324,7 @@ export function Summary({
             />
           </Field>
           <FieldError id="error-nombre">{errorText(fields.name)}</FieldError>
-          <Field label="Tu celular" hint="Con código de área, por ejemplo 11 3816-3491">
+          <Field label="Tu celular" hint={`Con código de área, por ejemplo ${PHONE_EXAMPLE}`}>
             <TextInput
               type="tel"
               inputMode="tel"

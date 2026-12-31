@@ -4,6 +4,7 @@ import { CircleCheck, Info } from "lucide-react";
 import { useActionState } from "react";
 import { Button } from "@/ui/Button";
 import { Field, Select, TextInput } from "@/ui/Field";
+import { PHONE_EXAMPLE } from "@/ui/phone-example";
 import { guardedForm } from "../_sesion/attempt";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { errorText, NEEDS_CONTACT } from "../_sesion/messages";
@@ -44,7 +45,7 @@ export function ProfileForm({ defaults, complete, contact }: { defaults: Profile
       </Field>
       <FieldError id="error-nombre">{errorText(f.name)}</FieldError>
 
-      <Field label="Celular" hint="Con código de área, por ejemplo 11 3816-3491">
+      <Field label="Celular" hint={`Con código de área, por ejemplo ${PHONE_EXAMPLE}`}>
         <TextInput name="phone" type="tel" inputMode="tel" autoComplete="tel-national" defaultValue={shown.phone} maxLength={30} aria-invalid={!!f.phone} aria-describedby="error-celular" disabled={pending} />
       </Field>
       <FieldError id="error-celular">

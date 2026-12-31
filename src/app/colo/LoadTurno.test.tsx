@@ -62,7 +62,7 @@ describe("Cargar turno: el cliente (RF-2 a RF-4)", () => {
   it("cliente nuevo: nombre y celular con ejemplo, y los errores junto a cada campo", () => {
     const html = render({ newCustomer: { name: "J", phone: "123", errors: { name: "El nombre tiene que tener entre 2 y 40 letras.", phone: "Revisá el número." }, existing: null } });
     expect(html).toContain("Nombre y apellido");
-    expect(html).toMatch(/placeholder="Ej\.: 11 2345-6789"/);
+    expect(html).toMatch(/placeholder="Ej\.: 1138163491"/);
     expect(html).toContain('inputMode="tel"');
     expect(html).toContain("El nombre tiene que tener entre 2 y 40 letras.");
     expect(html).toContain("Revisá el número.");

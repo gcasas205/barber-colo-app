@@ -6,6 +6,7 @@ import { formatArPhone } from "@/modules/customers";
 import { compareLocalDate, formatDayLong, formatDuration, formatMinute, formatPesos, localDateOf, minuteOfDayOf, parseLocalDate, type LocalDate } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
+import { PHONE_EXAMPLE } from "@/ui/phone-example";
 import { Plate } from "@/ui/Plate";
 import { cx } from "@/ui/cx";
 import { attempt, NO_CONNECTION } from "../_sesion/attempt";
@@ -192,7 +193,7 @@ function NewCustomerForm({ form, pending, error, on }: { form: NewCustomer; pend
           type="tel"
           inputMode="tel"
           autoComplete="off"
-          placeholder="Ej.: 11 2345-6789"
+          placeholder={`Ej.: ${PHONE_EXAMPLE}`}
           maxLength={30}
           value={form.phone}
           onChange={(e) => on.newField("phone", e.target.value)}

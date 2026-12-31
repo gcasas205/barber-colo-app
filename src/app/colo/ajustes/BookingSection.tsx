@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { SETTINGS_LIMITS } from "@/modules/schedule";
 import { Field, Select, TextInput } from "@/ui/Field";
+import { PHONE_EXAMPLE } from "@/ui/phone-example";
 import { Plate } from "@/ui/Plate";
 import { FieldError } from "../../_sesion/FormBits";
 import { useGuardedAction } from "../../_sesion/useGuardedAction";
@@ -57,7 +58,7 @@ export function BookingSection(initial: { minNoticeMinutes: number; maxAdvanceDa
         />
       </Field>
       <FieldError id={ids.advance}>{errors.maxAdvance}</FieldError>
-      <Field label="WhatsApp de contacto" hint="Celular con código de área, por ejemplo 11 3816-3491. Lo usan todos los botones de WhatsApp.">
+      <Field label="WhatsApp de contacto" hint={`Celular con código de área, por ejemplo ${PHONE_EXAMPLE}. Lo usan todos los botones de WhatsApp.`}>
         <TextInput type="tel" autoComplete="off" aria-describedby={ids.whatsapp} value={values.whatsapp} onChange={(e) => set({ whatsapp: e.target.value })} />
       </Field>
       <FieldError id={ids.whatsapp}>{errors.whatsapp}</FieldError>
