@@ -5,7 +5,16 @@ import type { Database } from "@/shared/db/client";
 import { guarded } from "@/shared/db/guarded";
 import { MARKABLE_STATUSES } from "../domain/attendance";
 import { ACTIVE_STATUSES, DEADLINE_STATUSES, type AppointmentStatus } from "../domain/policy";
-import type { AgendaItem, Appointment, AppointmentEvent, AppointmentsTx, BarberNotice } from "../application/ports";
+import type {
+  AgendaItem,
+  Appointment,
+  AppointmentEvent,
+  AppointmentsTx,
+  BarberNotice,
+  SettlementDiscount,
+  VisitReads,
+  VisitTotals,
+} from "../application/ports";
 
 const range = (i: Interval) => sql<string>`tstzrange(${i.start}, ${i.end}, '[)')`;
 const isUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
@@ -37,7 +46,12 @@ type Row = {
   late_confirmed_at: Date | null;
   marked_at: Date | null;
   final_price_cents: number | null;
+  service_counts_for_benefits: boolean;
+  discount_cents: number | null;
+  discounts: DiscountRow[] | null;
 };
+/** Una fila de `settlement_discounts` tal como la arma el `json_agg` (las claves van en minúscula con guion bajo). */
+type DiscountRow = { rule_id: string; kind: string; n: number | null; percent: number; amount_cents: number };
 type HistoryEventRow = {
   at: string;
   kind: AppointmentEvent["kind"];
@@ -50,6 +64,7 @@ type HistoryEventRow = {
   to_price: number | null;
 };
 const dateOrNull = (d: Date | null) => (d ? new Date(d) : null);
+const toDiscount = (d: DiscountRow): SettlementDiscount => ({ ruleId: d.rule_id, kind: d.kind, n: d.n, percent: d.percent, amountCents: d.amount_cents });
 const toAppointment = (r: Row): Appointment => ({
   id: r.id,
   customerId: r.customer_id,
@@ -68,7 +83,31 @@ const toAppointment = (r: Row): Appointment => ({
   lateConfirmedAt: dateOrNull(r.late_confirmed_at),
   markedAt: dateOrNull(r.marked_at),
   finalPriceCents: r.final_price_cents,
+  serviceCountsForBenefits: r.service_counts_for_benefits,
+  discountCents: r.discount_cents,
+  discounts: (r.discounts ?? []).map(toDiscount),
 });
+
+/** Resumen de visitas de una persona sin visitas (también el de una llave que no es un UUID). */
+const noVisits = (): VisitTotals => ({
+  lifetimeBefore: 0,
+  inMonthBefore: 0,
+  lifetimeTotal: 0,
+  inMonthNow: 0,
+  birthdayYearsUsed: [],
+  discounts: { count: 0, cents: 0 },
+});
+/** Lo que devuelve la consulta de `visitSummaries`: los conteos llegan como texto (bigint). */
+type SummaryRow = {
+  i: number;
+  lifetime_before: string;
+  in_month_before: string;
+  lifetime_total: string;
+  in_month_now: string;
+  birthday_years: number[];
+  discounts_count: string;
+  discounts_cents: string;
+};
 
 /**
  * Turnos (spec 004). `db` es la transacción que abre `src/server/appointments.ts`. Lee clientes y servicios
@@ -76,7 +115,8 @@ const toAppointment = (r: Row): Appointment => ({
  */
 export function createAppointmentsStore(
   db: Database,
-): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent" | "notify" | "reachable" | "settle" | "eligibilityOf"> & {
+): Omit<AppointmentsTx, "lockScheduleShared" | "slotContext" | "service" | "addEvent" | "notify" | "reachable" | "settle" | "eligibilityOf"> &
+  VisitReads & {
   /** Spec 006: devuelve el id del evento (los avisos lo usan como clave, RF-23). */
   addEvent(e: AppointmentEvent): Promise<string>;
   activeIntervals(r: Interval, exclude: string | null): Promise<Interval[]>;
@@ -105,6 +145,19 @@ export function createAppointmentsStore(
         "a.late_confirmed_at",
         "a.marked_at",
         "a.final_price_cents",
+        // Spec 009: el flag del servicio sale del join que ya está (0 consultas), el descuento es una columna y el detalle
+        // por beneficio, un subselect por turno (clave primaria `(appointment_id, benefit_rule_id)`).
+        "s.counts_for_benefits as service_counts_for_benefits",
+        "a.discount_cents",
+        (eb) =>
+          eb
+            .selectFrom("app.settlement_discounts as d")
+            .select(
+              sql<DiscountRow[]>`coalesce(json_agg(json_build_object('rule_id', d.benefit_rule_id::text, 'kind', d.kind, 'n', d.n,
+                'percent', d.percent, 'amount_cents', d.amount_cents) order by d.benefit_rule_id), '[]'::json)`.as("d"),
+            )
+            .whereRef("d.appointment_id", "=", "a.id")
+            .as("discounts"),
       ]);
 
   return {
@@ -496,6 +549,42 @@ export function createAppointmentsStore(
       return rows.map((r) => ({ start: new Date(r.start), outcome: r.status as "attended" | "no_show" }));
     },
 
+    async visitSummaries(keys, currentMonthStart) {
+      const summaries = keys.map(noVisits);
+      const askable = keys.flatMap((k, i) => (isUuid(k.customerId) ? [{ k, i }] : []));
+      if (askable.length === 0) return summaries;
+      // Una sola consulta: las llaves entran como columnas de un `unnest` y cada una cuenta sus propios turnos Asistió que suman.
+      // Índice appointments_customer_marks_idx (customer_id, lower(period)).
+      const { rows } = await sql<SummaryRow>`
+        with k as (
+          select * from unnest(${askable.map((x) => x.i)}::int[], ${askable.map((x) => x.k.customerId)}::uuid[],
+                               ${askable.map((x) => x.k.start)}::timestamptz[], ${askable.map((x) => x.k.monthStart)}::timestamptz[])
+            as t(i, customer_id, turn_start, month_start)
+        )
+        select k.i,
+          count(a.id) filter (where lower(a.period) < k.turn_start) as lifetime_before,
+          count(a.id) filter (where lower(a.period) < k.turn_start and lower(a.period) >= k.month_start) as in_month_before,
+          count(a.id) as lifetime_total,
+          count(a.id) filter (where lower(a.period) >= ${currentMonthStart}) as in_month_now,
+          coalesce(array_agg(distinct a.birthday_year) filter (where a.birthday_year is not null), '{}') as birthday_years,
+          count(a.id) filter (where a.discount_cents > 0) as discounts_count,
+          coalesce(sum(a.discount_cents) filter (where a.discount_cents > 0), 0) as discounts_cents
+        from k
+        left join app.appointments a on a.customer_id = k.customer_id and a.status = 'attended' and a.counts_for_benefits
+        group by k.i`.execute(db);
+      for (const r of rows) {
+        summaries[r.i] = {
+          lifetimeBefore: Number(r.lifetime_before),
+          inMonthBefore: Number(r.in_month_before),
+          lifetimeTotal: Number(r.lifetime_total),
+          inMonthNow: Number(r.in_month_now),
+          birthdayYearsUsed: r.birthday_years,
+          discounts: { count: Number(r.discounts_count), cents: Number(r.discounts_cents) },
+        };
+      }
+      return summaries;
+    },
+
     async setMark(id, m) {
       // TRANSITORIO (spec 009, T2; lo reemplaza T4b con la liquidación real): hasta entonces no hay descuentos, así que
       // el descuento es base − final (0), la visita no cuenta y no hay cumpleaños. En Faltó todo va en null (los checks
@@ -555,6 +644,8 @@ export function createAppointmentsStore(
           serviceName: a.serviceName,
           priceCents: a.priceCents,
           finalPriceCents: a.finalPriceCents,
+          discountCents: a.discountCents,
+          discounts: a.discounts,
           status: a.status,
           events: (r.events ?? []).map((e) => ({
             at: new Date(e.at),

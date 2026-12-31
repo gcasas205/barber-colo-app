@@ -28,7 +28,18 @@ export type Appointment = {
   /** Spec 008: hora de la primera marca (Asistió o Faltó, DA-4) y precio final si Asistió (RNF-08). */
   markedAt: Date | null;
   finalPriceCents: number | null;
+  /**
+   * Spec 009 (campos de lectura, opcionales para no tocar los fixtures de la 008): si el servicio del turno suma para los
+   * beneficios (lo trae `base()` sin otra consulta), el descuento de la liquidación (null si no está marcado Asistió) y su
+   * detalle por beneficio.
+   */
+  serviceCountsForBenefits?: boolean;
+  discountCents?: number | null;
+  discounts?: SettlementDiscount[];
 };
+
+/** Spec 009 (RNF-8): un descuento de la liquidación de un turno Asistió, con los valores del momento en que se marcó. */
+export type SettlementDiscount = { ruleId: string; kind: string; n: number | null; percent: number; amountCents: number };
 
 /** Spec 007: un turno recién reservado o cargado (sin recordatorio, pedido ni respuesta tarde; 008: sin marca). */
 export const FRESH_MARKS = (bookedAt: Date) => ({
@@ -84,7 +95,18 @@ export interface LinkIssuer {
   hash(token: string): Uint8Array | null;
 }
 
-export type ServiceInfo = { id: string; name: string; durationMinutes: number; priceCents: number; active: boolean };
+export type ServiceInfo = {
+  id: string;
+  name: string;
+  durationMinutes: number;
+  priceCents: number;
+  active: boolean;
+  /**
+   * Spec 009 (RF-10): si el servicio suma para los beneficios. Opcional por ahora: lo llenan el servidor y `memory-deps`
+   * (T4a y T4b); mientras falte se lee como "no suma".
+   */
+  countsForBenefits?: boolean;
+};
 
 export type AppointmentEvent = {
   appointmentId: string;
@@ -256,6 +278,9 @@ export type HistoryItem = {
   serviceName: string;
   priceCents: number;
   finalPriceCents: number | null;
+  /** Spec 009: descuento de la liquidación y su detalle (opcionales, como en `Appointment`). */
+  discountCents?: number | null;
+  discounts?: SettlementDiscount[];
   status: AppointmentStatus;
   events: HistoryEvent[];
 };
@@ -270,7 +295,33 @@ export type HistoryEvent = {
 };
 
 /** Avisos de día fijo (RF-5, RF-24). */
-export type DailyJob = "daily_summary" | "unreachable_tomorrow";
+export type DailyJob = "daily_summary" | "unreachable_tomorrow" | "birthday_week";
+
+/**
+ * Spec 009, plan §4.1: de qué persona se cuentan las visitas. `start` es el inicio del turno (las visitas previas son las
+ * anteriores a él) y `monthStart` las 00:00 locales del 1.º de su mes. Tiene la forma del `VisitKey` de Precios (Turnos no
+ * importa Precios: el servidor los junta).
+ */
+export type VisitQuery = { customerId: string; start: Date; monthStart: Date };
+/** Lo que se sabe de las visitas de una persona; tiene la forma del `VisitSummary` de Precios. */
+export type VisitTotals = {
+  lifetimeBefore: number;
+  inMonthBefore: number;
+  lifetimeTotal: number;
+  inMonthNow: number;
+  birthdayYearsUsed: number[];
+  /** Descuentos otorgados en TODOS los turnos de la persona (RF-32). */
+  discounts: { count: number; cents: number };
+};
+/** Lectura de visitas para los beneficios (spec 009): la implementa el store de Turnos y la compone `src/server/loyalty.ts`. */
+export interface VisitReads {
+  /**
+   * UNA consulta con `unnest`, alineada con `keys`: cuenta los turnos Asistió que suman (`counts_for_benefits`). Las llaves
+   * cuyo `customerId` no es un UUID dan un resumen en cero y no van a la base (como `marksOf`); sin llaves válidas no consulta.
+   * `currentMonthStart`: las 00:00 locales del 1.º del mes de hoy (lo calcula el kernel, nunca SQL con zona).
+   */
+  visitSummaries(keys: VisitQuery[], currentMonthStart: Date): Promise<VisitTotals[]>;
+}
 
 export type AppointmentsDeps = {
   transaction<T>(fn: (tx: AppointmentsTx) => Promise<T>): Promise<T>;

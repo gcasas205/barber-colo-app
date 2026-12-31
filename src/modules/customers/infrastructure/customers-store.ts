@@ -3,6 +3,7 @@ import { ACTIVE_STATUSES } from "@/modules/appointments";
 import type { Database } from "@/shared/db/client";
 import type { AppCustomers } from "@/shared/db/types";
 import { PhoneConflictError, type CustomerRow, type CustomersStore, type CustomersTx } from "../application/ports";
+import { accumulatesVisits } from "../domain/loyalty";
 import type { PhoneE164 } from "../domain/phone";
 
 const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === "23505";
@@ -343,6 +344,21 @@ export function createCustomersTx(db: Database): CustomersTx {
         nickname: r.nickname,
         phone: (r.role === "dependent" ? r.holder_phone : r.phone_e164) as PhoneE164 | null,
         holderName: r.role === "dependent" ? r.holder_name : null,
+      }));
+    },
+    async loyaltyProfiles(ids) {
+      const valid = ids.filter((id) => UUID.test(id));
+      if (valid.length === 0) return [];
+      // Una consulta; también trae a una persona dada de baja (sin cumpleaños) y a un cliente ya vinculado: solo importa su rol.
+      const rows = await db
+        .selectFrom("app.customers")
+        .select(["id", "role", "registered_by", "birth_day", "birth_month"])
+        .where("id", "in", valid)
+        .execute();
+      return rows.map((r) => ({
+        customerId: r.id,
+        earns: accumulatesVisits({ role: r.role, registeredBy: r.registered_by }),
+        birthday: r.birth_day !== null && r.birth_month !== null ? { day: r.birth_day, month: r.birth_month } : null,
       }));
     },
     async createManualCustomer(c) {
