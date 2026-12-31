@@ -361,6 +361,21 @@ export function createCustomersTx(db: Database): CustomersTx {
         birthday: r.birth_day !== null && r.birth_month !== null ? { day: r.birth_day, month: r.birth_month } : null,
       }));
     },
+    async birthdayCandidates(pairs) {
+      if (pairs.length === 0) return [];
+      // Una consulta (se corre una vez por día): con cuenta, sin vincular ni dar de baja, y con (mes, día) entre los pedidos.
+      const rows = await db
+        .selectFrom("app.customers")
+        .select(["id", "full_name", "birth_day", "birth_month"])
+        .where("role", "in", ["holder", "dependent"])
+        .where("linked_to", "is", null)
+        .where("anonymized_at", "is", null)
+        .where((eb) => eb.or(pairs.map((p) => eb.and([eb("birth_month", "=", p.month), eb("birth_day", "=", p.day)]))))
+        .orderBy("id")
+        .execute();
+      // El `where` ya exige las dos columnas iguales a un valor: ninguna es null (el tipo de la fila todavía lo admite).
+      return rows.map((r) => ({ customerId: r.id, fullName: r.full_name, birthday: { day: r.birth_day!, month: r.birth_month! } }));
+    },
     async createManualCustomer(c) {
       try {
         const r = await db

@@ -99,6 +99,12 @@ export function memoryStore() {
         const c = customers.get(id);
         return c ? [{ customerId: c.id, earns: accumulatesVisits({ role: c.role, registeredBy: c.registeredBy ?? "self" }), birthday: c.birthday }] : [];
       }),
+    birthdayCandidates: async (pairs) =>
+      active().flatMap((c) =>
+        c.role !== "guest" && c.birthday && pairs.some((p) => p.day === c.birthday!.day && p.month === c.birthday!.month)
+          ? [{ customerId: c.id, fullName: c.fullName, birthday: c.birthday }]
+          : [],
+      ),
     lockCustomers: async (ids) => [...ids].sort().flatMap((id) => (customers.has(id) && !customers.get(id)!.anonymized ? [customers.get(id)!] : [])),
     moveAppointments: async (from, to) => {
       const moved = [...appts].filter(([, a]) => a.customerId === from).map(([id]) => id);
