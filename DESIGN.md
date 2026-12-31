@@ -268,11 +268,12 @@ Esquinas redondeadas de cartel: 14 px en chapas, 12 px en controles y pastillas 
 
 ### Buttons
 - **Shape:** 12 px; alto mínimo de 52 px (56 en la acción principal de una pantalla).
-- **Principal (rojo poste):** texto blanco en negrita, sombra suave roja hacia abajo. Uno solo por pantalla.
+- **Principal (rojo poste):** texto blanco en negrita, sombra suave roja hacia abajo. Uno solo por pantalla, **como máximo**: el rojo es la acción principal de la app (Reservar, Asistió) y hay pantallas sin ninguna, como el ingreso (ver abajo).
 - **Esmalte:** para decisiones afirmativas que no son la acción principal (Mantener, Aprobar).
 - **Secundario:** chapa blanca con borde interior de 2 px en línea (Liberar, Rechazar, Cambiar horario).
 - **Texto:** subrayado de 2 px a 4 px de distancia (Cancelar).
 - **Hover / Focus / Active:** se oscurece el fondo en 150 ms; foco con anillo de 3 px en rojo poste a 3 px de distancia; al tocar, escala 0,98.
+- **Ingreso** (`src/app/page.tsx`): la acción principal es **Entrar con Google**, así que acá no hay botón rojo. Es blanco con borde gris y la «G» de colores (la marca de Google no se recolorea), de 56 px, dentro del único cartel de esmalte de la pantalla, junto al título: el cartel es lo que lo destaca. **Entrar como invitado** es `secundario` (chapa blanca, 52 px) con un aviso en esmalte claro y ícono que dice qué se pierde (no suma visitas para los descuentos). Las cuentas de prueba (solo con la demo activa) van al final como filas chicas, con el chip neutro «Modo de prueba». Orden = peso: Google, invitado, prueba. Se decidió así porque el invitado no acumula descuentos (D-12); el supuesto (sin medir con clientes) es que un botón del invitado más llamativo que el de Google empuja a perder el beneficio.
 - **Foco sobre esmalte** (cabecera, barra inferior, riel): el rojo poste mide solo 2,12:1 sobre el esmalte. Se usa la utilidad `foco-esmalte` (anillo de 3 px en `sobre-esmalte`, 12,13:1, a 2 px; para uno hacia adentro, sumar `focus-visible:outline-offset-[-3px]`). El anillo global de `:focus-visible` lleva un radio de 6 px de respaldo para lo que no tiene radio propio.
 
 ### Chips de estado
@@ -290,9 +291,10 @@ Esquinas redondeadas de cartel: 14 px en chapas, 12 px en controles y pastillas 
 - Radios estándar ocultos visualmente dentro de etiquetas grandes: días (78 px de ancho con barra de ocupación y "N libres"), horarios (56 px, cifra de 21 px) y persona (control segmentado con borde de control). Lo elegido es la constante `SELECTED` de `src/ui/selected.ts`: esmalte azul con texto claro y, en oscuro, el anillo claro de 2 px; en contraste forzado, `Highlight`. Las pestañas de la agenda de Colo usan la misma. Foco visible en rojo poste.
 
 ### Navigation
-- **Celular:** barra inferior de esmalte con ícono de 22 px y etiqueta de 13 px; la sección actual en blanco porcelana con una pastilla clara detrás del ícono.
-- **Web:** riel lateral de esmalte; la sección actual con fondo claro translúcido y borde fino.
-- **Chapa superior:** insignia de 40 px (solo en el celular), título en letras de chapa y avisos con contador rojo.
+- **Celular:** barra inferior de esmalte con ícono de 22 px y etiqueta de 14 px (el piso de la casa); la sección actual en blanco porcelana con una pastilla clara detrás del ícono. Mide `var(--alto-barra)` (secciones de 64 px y debajo el área segura); es `sticky` y está en el flujo, así que el contenido no le reserva lugar.
+- **Web:** riel lateral de esmalte con filas de 52 px; la sección actual con fondo claro translúcido y borde fino. Termina en «Salir»: no lleva adornos (el poste no gira en el riel).
+- **Chapa superior:** insignia de 40 px (solo en el celular), título en letras de chapa y avisos con contador rojo. La insignia (40 px; 44 en el ingreso) y el alternador de tema (68 × 36) **se ven chicos y se tocan con 52 px**: la zona de toque es un `::before` (`before:absolute before:-inset-1.5`, y `before:-inset-y-2` en el alternador), así el aspecto no cambia.
+- **Saltar al contenido:** primer elemento de las pantallas con sesión; está escondido arriba y baja flotando al enfocarlo con el teclado (`foco-esmalte`, 52 px), y lleva a `#contenido` (el `<main>`).
 
 ### El poste (componente distintivo)
 - Rayas diagonales rojo, blanco y azul que avanzan en 1,6 s, como un poste de barbero girando. Solo en tres lugares: la carga (el borde del logo gira y el bigote hace un tic cada 2,4 s), la confirmación de una reserva y el turno "Ahora" del barbero. Con movimiento reducido queda quieto.

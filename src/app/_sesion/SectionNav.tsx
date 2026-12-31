@@ -51,10 +51,10 @@ export function SectionNav({ area, current, variant }: { area: Area; current: Se
                 aria-current={href === current ? "page" : undefined}
                 data-on={on || undefined}
                 className={cx(
-                  "relative flex font-bold focus-visible:outline-3 focus-visible:outline-offset-[-3px] focus-visible:outline-poste",
+                  "relative flex font-bold foco-esmalte focus-visible:outline-offset-[-3px]",
                   rail
-                    ? "min-h-[48px] items-center gap-3 rounded-[var(--radius-control)] px-3 text-[16px] transition-colors"
-                    : "min-h-[64px] flex-col items-center justify-center gap-1 text-[13px] active:scale-[0.97]",
+                    ? "min-h-[52px] items-center gap-3 rounded-[var(--radius-control)] px-3 text-[16px] transition-colors"
+                    : "min-h-[64px] flex-col items-center justify-center gap-1 text-[14px] active:scale-[0.97]",
                   rail
                     ? on
                       ? "bg-[rgb(243_245_244/0.14)] text-sobre-esmalte shadow-[inset_0_0_0_1px_rgb(243_245_244/0.18)]"

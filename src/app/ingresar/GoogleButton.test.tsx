@@ -23,12 +23,18 @@ describe("botón «Entrar con Google» (spec 011, RF-1)", () => {
     expect(html).toContain("w-full");
   });
 
+  it("sobre un cartel de esmalte, el foco es el claro de la casa (`foco-esmalte`); sobre porcelana, el rojo de siempre", () => {
+    const onPlate = renderToStaticMarkup(<GoogleButton onEsmalte />);
+    expect(onPlate).toContain("foco-esmalte");
+    expect(html).not.toContain("foco-esmalte");
+  });
+
   it("la «G» queda sobre blanco aunque el tema sea oscuro (regla de marca de Google)", () => {
     expect(html).toContain("bg-white");
     expect(html).not.toContain("bg-chapa");
   });
 
-  it("no usa el rojo de la acción principal: en el ingreso esa es «Ingresar» (DESIGN.md)", () => {
+  it("no usa el rojo de la acción principal: el botón de Google lleva los colores de su marca, no los de la app (DESIGN.md)", () => {
     expect(html).not.toContain("bg-poste");
   });
 
