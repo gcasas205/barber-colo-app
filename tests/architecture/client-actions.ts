@@ -21,8 +21,8 @@ export const OWN_HANDLING: Record<string, string> = {
   "src/app/t/LinkContent.tsx": "las acciones le llegan por `api` y LinkClient las envuelve con `.catch` (NETWORK)",
 };
 
-/** Los edita otro agente a la vez (el ingreso) o no son de la app (prototipo de diseño). */
-const SKIPPED = ["src/app/ingresar/", "src/app/prototipo/"];
+/** No es de la app (prototipo de diseño). El ingreso ya se revisa como todo lo demás. */
+const SKIPPED = ["src/app/prototipo/"];
 
 export type Finding = { file: string; rule: string };
 

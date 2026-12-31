@@ -56,8 +56,18 @@ describe("el detector", () => {
     expect(importedActions(`import { a, type B, c as d } from "./actions";\nimport type { E } from "./x-actions";\nimport { f } from "./otro";`)).toEqual(["a", "d"]);
   });
 
-  it("deja pasar a los que ya manejan la red a su manera (y al ingreso, que edita otro agente)", () => {
+  it("deja pasar a los que ya manejan la red a su manera", () => {
     for (const file of Object.keys(OWN_HANDLING)) expect(files(client("useTransition();"), file)).toEqual([]);
-    expect(files(client("useTransition();"), "src/app/ingresar/LoginForm.tsx")).toEqual([]);
+  });
+
+  it("revisa también el ingreso (antes lo salteaba): una acción pelada ahí es un hallazgo", () => {
+    const src = `"use client";\nimport { signInAsGuest } from "./actions";\n`;
+    expect(files(`${src}useActionState<S, FormData>(signInAsGuest, {});`, "src/app/ingresar/GuestForm.tsx")).toHaveLength(1);
+    expect(files(`${src}useActionState<S, FormData>(guardedForm(signInAsGuest, fail), {});`, "src/app/ingresar/GuestForm.tsx")).toEqual([]);
+  });
+
+  it("solo el prototipo de diseño queda afuera", () => {
+    expect(files(client("useTransition();"), "src/app/prototipo/x/Y.tsx")).toEqual([]);
+    expect(files(client("useTransition();"), "src/app/ingresar/Y.tsx")).toHaveLength(1);
   });
 });
