@@ -14,6 +14,8 @@ import { GuardedAlert } from "../_sesion/GuardedAlert";
 import { useGuardedAction } from "../_sesion/useGuardedAction";
 import { BlockedNotice } from "../_reservar/ConductNotice";
 import { ConfirmBox, StatusChip } from "../_reservar/ConfirmBox";
+import { hasConfirmAction } from "../_reservar/confirm-view";
+import { changeActionClass, TEXT_ACTION } from "../_reservar/plate-actions";
 import { cancelAction, confirmAction, dismissNoticeAction, type TurnoResult } from "./actions";
 import { turnoConfirm, type TurnoView } from "./turno-view";
 
@@ -107,8 +109,9 @@ export function InicioClient({
 
       <div className="grid gap-7 lg:grid-cols-2 lg:items-start">
         {current.length === 0 && !several ? (
-          <Plate className="p-5">
-            <p className="text-[17px]">No tenés turnos reservados.</p>
+          <Plate className="flex flex-col gap-1 p-5">
+            <p className="text-[17px] font-bold">No tenés turnos reservados.</p>
+            <p className="text-tinta-suave">Elegí el día y el horario, sin escribirle a Colo.</p>
           </Plate>
         ) : null}
         {current.map((t) => (
@@ -228,6 +231,7 @@ function TurnoCard({
   const started = timing === "started";
   const limit = turno.customerReschedules >= APPOINTMENT_POLICY.maxCustomerReschedules;
   const day = localDateOf(new Date(turno.start));
+  const confirmView = turnoConfirm(turno, now);
 
   // Spec 007, RF-11 y RF-13: confirmar o "Voy igual". La tarjeta cambia con la respuesta; Inicio se revalida.
   const { pending: confirmPending, error: confirmNetError, run: runConfirm } = useGuardedAction();
@@ -264,9 +268,10 @@ function TurnoCard({
           <p className="font-bold">Colo tiene que aprobarlo. Si no lo aprueba hasta 1 h antes, se cancela solo.</p>
         ) : null}
         <p className="text-sobre-esmalte-suave">
-          {turno.serviceName} · {hour(turno.start)} a {hour(turno.end)} · <span className="cifra text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
+          {turno.serviceName} · <span className="cifra">{hour(turno.start)} a {hour(turno.end)}</span> ·{" "}
+          <span className="cifra text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
         </p>
-        <ConfirmBox confirm={turnoConfirm(turno, now)} lateSent={turno.lateConfirmed} pending={confirmPending} onConfirm={confirm} error={confirmError} />
+        <ConfirmBox confirm={confirmView} lateSent={turno.lateConfirmed} pending={confirmPending} onConfirm={confirm} error={confirmError} />
         {started ? (
           <p className="text-sobre-esmalte-suave">{TURNO_MESSAGES.STARTED}</p>
         ) : !confirming ? (
@@ -274,17 +279,14 @@ function TurnoCard({
             {limit ? (
               <p className="text-[15px] text-sobre-esmalte-suave">{TURNO_MESSAGES.RESCHEDULE_LIMIT}</p>
             ) : (
-              <Link
-                href={`/reservar?cambiar=${encodeURIComponent(turno.id)}`}
-                className="inline-flex min-h-[52px] items-center gap-2 rounded-[var(--radius-control)] bg-chapa px-5 font-bold text-tinta shadow-[var(--shadow-chapa-control)] focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
-              >
+              <Link href={`/reservar?cambiar=${encodeURIComponent(turno.id)}`} className={changeActionClass(hasConfirmAction(confirmView, turno.lateConfirmed))}>
                 <CalendarClock aria-hidden size={20} strokeWidth={2.5} /> Cambiar horario
               </Link>
             )}
             <button
               type="button"
               onClick={() => (setError(null), setConfirming(true))}
-              className="min-h-[52px] px-1 font-bold underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
+              className={TEXT_ACTION}
             >
               Cancelar turno
             </button>

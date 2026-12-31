@@ -264,7 +264,8 @@ function Summary({
     <aside
       aria-labelledby="titulo-tu-reserva"
       className={cx(
-        "sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-col gap-3 border-t-2 border-linea bg-chapa px-4 py-3 shadow-[0_-10px_20px_-16px_rgb(14_23_41/0.5)]",
+        // Arriba de la barra inferior: su alto real es `--alto-barra` (64 px + área segura con piso de 20 px), no 64 px.
+        "sticky bottom-[var(--alto-barra)] z-10 -mx-4 flex flex-col gap-3 border-t-2 border-linea bg-chapa px-4 py-3 shadow-[0_-10px_20px_-16px_rgb(14_23_41/0.5)]",
         "lg:top-32 lg:bottom-auto lg:mx-0 lg:rounded-[var(--radius-chapa)] lg:border-0 lg:p-5 lg:shadow-[var(--shadow-chapa-clara)]",
       )}
     >
@@ -282,7 +283,7 @@ function Summary({
               {when(start)} a {hour(start + service.durationMinutes * 60_000)}
             </span>
           )}
-          <span className="text-tinta-suave"> · {forWho}</span>
+          <span className="whitespace-nowrap text-tinta-suave"> · {forWho}</span>
         </p>
         <p className="cifra shrink-0 text-[20px]">{formatPesos(price)}</p>
       </div>
