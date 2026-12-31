@@ -187,4 +187,9 @@ describe("acciones de la chapa del turno (pulido C5)", () => {
     expect(html).toContain("No tenés turnos reservados.");
     expect(html).toContain("Elegí el día y el horario, sin escribirle a Colo.");
   });
+
+  it("pulido C6: el rango de horas va en cifras (sin el cero tachado del texto) igual que el día y el precio", () => {
+    const html = render({ turnos: [mine({})] });
+    expect(html).toMatch(/<span class="cifra">16:00 a 16:30<\/span>/);
+  });
 });

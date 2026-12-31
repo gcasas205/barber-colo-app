@@ -177,4 +177,8 @@ describe("pulido de la página del enlace", () => {
     expect(render({ kind: "invalid" })).toMatch(/<a[^>]*wa\.me[^>]*>/);
     expect(render({ kind: "error" })).toMatch(/<button[^>]*>Probar de nuevo<\/button>/);
   });
+
+  it("pulido C6: el rango de horas va en cifras, como el día y el precio (sin mezclar ceros)", () => {
+    expect(render(open())).toMatch(/<span class="cifra">16:00 a 16:30<\/span>/);
+  });
 });

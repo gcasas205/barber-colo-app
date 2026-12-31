@@ -201,7 +201,7 @@ function TurnoCard({ turno, onChange, api }: { turno: LinkTurno; onChange: () =>
         </p>
         <StatusChip status={turno.status} />
         <p className="text-sobre-esmalte-suave">
-          {turno.serviceName} · {hour(turno.start)} a {hour(turno.end)} ·{" "}
+          {turno.serviceName} · <span className="cifra">{hour(turno.start)} a {hour(turno.end)}</span> ·{" "}
           <span className="cifra text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
         </p>
         {active ? <LinkConfirm turno={turno} api={api} /> : null}

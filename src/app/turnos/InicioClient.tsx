@@ -268,7 +268,8 @@ function TurnoCard({
           <p className="font-bold">Colo tiene que aprobarlo. Si no lo aprueba hasta 1 h antes, se cancela solo.</p>
         ) : null}
         <p className="text-sobre-esmalte-suave">
-          {turno.serviceName} · {hour(turno.start)} a {hour(turno.end)} · <span className="cifra text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
+          {turno.serviceName} · <span className="cifra">{hour(turno.start)} a {hour(turno.end)}</span> ·{" "}
+          <span className="cifra text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
         </p>
         <ConfirmBox confirm={confirmView} lateSent={turno.lateConfirmed} pending={confirmPending} onConfirm={confirm} error={confirmError} />
         {started ? (
