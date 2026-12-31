@@ -22,6 +22,12 @@ export type CustomerRow = {
  */
 export type CustomerLoyaltyProfile = { customerId: string; earns: boolean; birthday: Birthday | null };
 
+/**
+ * Spec 009, T8 (RF-35): una persona con cuenta cuyo cumpleaños cae en una de las fechas pedidas. Tiene la misma forma que el
+ * `BirthdayCandidate` de Precios (un módulo no importa al otro).
+ */
+export type CustomerBirthdayCandidate = { customerId: string; fullName: string; birthday: Birthday };
+
 export type CustomerListRow = Pick<CustomerRow, "id" | "role" | "fullName" | "phone" | "nickname" | "isDemo" | "createdAt">;
 /**
  * Spec 005, RF-22b: un cliente sin cuenta vinculado a esta cuenta (vinculación abierta), para poder desvincularlo.
@@ -137,6 +143,12 @@ export interface CustomersTx {
    * quien falta no acumula. Ignora los ids que no son UUID.
    */
   loyaltyProfiles(ids: string[]): Promise<CustomerLoyaltyProfile[]>;
+  /**
+   * Spec 009, T8 (RF-35 a RF-37): UNA consulta, para el aviso de cumpleaños. Solo personas con cuenta (titular o persona a cargo),
+   * no vinculadas ni dadas de baja, con el cumpleaños cargado y su (día, mes) en `pairs`. Un cliente sin cuenta no es candidato
+   * aunque tuviera una fecha cargada (la aplicación no se lo deja cargar, pero la base sí).
+   */
+  birthdayCandidates(pairs: Birthday[]): Promise<CustomerBirthdayCandidate[]>;
   /** Spec 005, RF-3: cliente sin cuenta cargado por Colo (`guest` con `registered_by = 'barber'`). */
   createManualCustomer(c: { fullName: string; phone: PhoneE164; isDemo: boolean }): Promise<string>;
 }
