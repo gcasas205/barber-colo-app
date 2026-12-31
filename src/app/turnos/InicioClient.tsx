@@ -5,9 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { APPOINTMENT_POLICY, changeTiming } from "@/modules/appointments";
+import type { BenefitsSnapshot } from "@/modules/pricing";
 import { formatDayLong, formatDayShort, formatPesos, localDateOf, serverClock } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
+import { BenefitsCard, benefitsVisible } from "../_beneficios/BenefitsCard";
+import { confirmNote, discountSentence, turnoEstimate, type DiscountEstimate } from "../_beneficios/estimate";
 import { cap, hour, of, TURNO_MESSAGES, turnosError, when } from "../_reservar/turno-text";
 import { FormAlert } from "../_sesion/FormBits";
 import { GuardedAlert } from "../_sesion/GuardedAlert";
@@ -55,6 +58,8 @@ export function InicioClient({
   cancelId = null,
   serverNow,
   whatsapp = null,
+  benefits = null,
+  guest = false,
 }: {
   name: string | null;
   turnos: TurnoView[];
@@ -66,6 +71,10 @@ export function InicioClient({
   serverNow: number;
   /** Spec 008, RF-19: WhatsApp del local para quien está bloqueado. */
   whatsapp?: string | null;
+  /** Spec 009: la foto de beneficios de la cuenta (null si no hay o si falló la lectura: Inicio sigue sin la tarjeta). */
+  benefits?: BenefitsSnapshot | null;
+  /** Spec 009, RF-31: un invitado con beneficios activos ve solo la nota. */
+  guest?: boolean;
 }) {
   const [nowMs, setNowMs] = useState(serverNow);
   useEffect(() => {
@@ -96,6 +105,44 @@ export function InicioClient({
   const busy = new Set(current.map((t) => t.customerId));
   const free = people.filter((p) => !busy.has(p.customerId));
   const several = people.length > 1;
+  // Spec 009 (RF-27 a RF-31): con tarjeta de beneficios, dos columnas (turnos | beneficios); sin ella, como antes.
+  const withBenefits = benefitsVisible(benefits, people, guest);
+  const cards = (
+    <>
+      {current.length === 0 && !several ? (
+        <Plate className="flex flex-col gap-1 p-5">
+          <p className="text-[17px] font-bold">No tenés turnos reservados.</p>
+          <p className="text-tinta-suave">Elegí el día y el horario, sin escribirle a Colo.</p>
+        </Plate>
+      ) : null}
+      {current.map((t) => (
+        <TurnoCard
+          key={t.id + t.start}
+          turno={t}
+          now={now}
+          title={t.isSelf ? "Tu próximo turno" : `Turno de ${t.customerName}`}
+          askCancel={t.id === cancelId}
+          estimate={turnoEstimate(benefits, t)}
+          onChanged={(next) => setOverride({ base: turnos, turnos: current.map((x) => (x.id === next.id ? next : x)) })}
+          onCancelled={(text) => {
+            setOverride({ base: turnos, turnos: current.filter((x) => x.id !== t.id) });
+            setMessage(text);
+            startTransition(() => router.refresh());
+          }}
+        />
+      ))}
+      {several
+        ? free.map((p) => (
+            <section key={p.customerId} aria-label={p.isSelf ? "Vos" : p.name} className="flex flex-col gap-3">
+              <h2 className="text-[20px] font-bold">{p.isSelf ? "Vos" : p.name}</h2>
+              <Plate className="p-5">
+                <p className="text-tinta-suave">Sin turno reservado.</p>
+              </Plate>
+            </section>
+          ))
+        : null}
+    </>
+  );
 
   return (
     <div className="flex flex-col gap-7">
@@ -107,39 +154,15 @@ export function InicioClient({
       ) : null}
       {notice ? <BarberNotice notice={notice} /> : null}
 
-      <div className="grid gap-7 lg:grid-cols-2 lg:items-start">
-        {current.length === 0 && !several ? (
-          <Plate className="flex flex-col gap-1 p-5">
-            <p className="text-[17px] font-bold">No tenés turnos reservados.</p>
-            <p className="text-tinta-suave">Elegí el día y el horario, sin escribirle a Colo.</p>
-          </Plate>
-        ) : null}
-        {current.map((t) => (
-          <TurnoCard
-            key={t.id + t.start}
-            turno={t}
-            now={now}
-            title={t.isSelf ? "Tu próximo turno" : `Turno de ${t.customerName}`}
-            askCancel={t.id === cancelId}
-            onChanged={(next) => setOverride({ base: turnos, turnos: current.map((x) => (x.id === next.id ? next : x)) })}
-            onCancelled={(text) => {
-              setOverride({ base: turnos, turnos: current.filter((x) => x.id !== t.id) });
-              setMessage(text);
-              startTransition(() => router.refresh());
-            }}
-          />
-        ))}
-        {several
-          ? free.map((p) => (
-              <section key={p.customerId} aria-label={p.isSelf ? "Vos" : p.name} className="flex flex-col gap-3">
-                <h2 className="text-[20px] font-bold">{p.isSelf ? "Vos" : p.name}</h2>
-                <Plate className="p-5">
-                  <p className="text-tinta-suave">Sin turno reservado.</p>
-                </Plate>
-              </section>
-            ))
-          : null}
-      </div>
+      {withBenefits ? (
+        // DESIGN.md, inicio del cliente: turno | beneficios. Las chapas de turno, apiladas a la izquierda; los beneficios, a la derecha.
+        <div className="grid gap-7 lg:grid-cols-2 lg:items-start">
+          <div className="flex flex-col gap-7">{cards}</div>
+          <BenefitsCard snapshot={benefits} people={people} now={now} guest={guest} />
+        </div>
+      ) : (
+        <div className="grid gap-7 lg:grid-cols-2 lg:items-start">{cards}</div>
+      )}
 
       {free
         .filter((p) => p.blocked)
@@ -199,6 +222,7 @@ function TurnoCard({
   turno,
   now,
   title,
+  estimate,
   askCancel,
   onCancelled,
   onChanged,
@@ -206,6 +230,8 @@ function TurnoCard({
   turno: TurnoView;
   now: Date;
   title: string;
+  /** Spec 009, RF-23: el descuento estimado (null: solo el precio). */
+  estimate: DiscountEstimate | null;
   /** Spec 006, RF-38: abre la confirmación de cancelar al mostrarse (nunca cancela sola). */
   askCancel: boolean;
   onCancelled: (text: string) => void;
@@ -268,9 +294,29 @@ function TurnoCard({
           <p className="font-bold">Colo tiene que aprobarlo. Si no lo aprueba hasta 1 h antes, se cancela solo.</p>
         ) : null}
         <p className="text-sobre-esmalte-suave">
-          {turno.serviceName} · <span className="cifra">{hour(turno.start)} a {hour(turno.end)}</span> ·{" "}
-          <span className="cifra text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
+          {turno.serviceName} · <span className="cifra">{hour(turno.start)} a {hour(turno.end)}</span>
+          {estimate ? null : (
+            <>
+              {" "}
+              · <span className="cifra whitespace-nowrap text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
+            </>
+          )}
         </p>
+        {estimate ? (
+          <div className="flex flex-col gap-1">
+            <p className="flex flex-wrap items-baseline gap-x-2 text-sobre-esmalte-suave">
+              <s className="cifra whitespace-nowrap">
+                <span className="sr-only">antes </span>
+                {formatPesos(estimate.baseCents)}
+              </s>
+              <span className="cifra whitespace-nowrap text-[21px] font-bold text-sobre-esmalte">{formatPesos(estimate.finalCents)}</span>
+              <span className="font-bold text-sobre-esmalte">estimado</span>
+            </p>
+            <p className="text-[15px] text-sobre-esmalte-suave">
+              {discountSentence(estimate)} Se confirma cuando {confirmNote(turno.isSelf ? null : turno.customerName)}.
+            </p>
+          </div>
+        ) : null}
         <ConfirmBox confirm={confirmView} lateSent={turno.lateConfirmed} pending={confirmPending} onConfirm={confirm} error={confirmError} />
         {started ? (
           <p className="text-sobre-esmalte-suave">{TURNO_MESSAGES.STARTED}</p>
