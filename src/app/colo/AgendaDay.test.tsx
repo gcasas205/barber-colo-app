@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { localDate } from "@/shared/kernel";
+import { SELECTED } from "@/ui/selected";
 import type { AgendaTurno } from "./AgendaDay";
 
 vi.mock("./agenda-actions", () => ({}));
@@ -129,7 +130,7 @@ describe("pestañas de la agenda (spec 008)", () => {
 describe("acciones de asistencia (spec 008)", () => {
   const reds = (html: string) => (html.match(/<button[^>]*bg-poste[^>]*>/g) ?? []).length;
 
-  it("RF-25: 'Ahora' arriba con Asistió como único botón rojo; en la lista, Asistió es secundario", () => {
+  it("RF-25: 'Ahora' arriba con Asistió como único botón rojo; el turno no se repite en la lista (D1)", () => {
     const t = turno({ canMark: true });
     const html = renderToStaticMarkup(
       <AgendaDay day={day} turnos={[t]} counts={{ upcoming: 1, attended: 0, cancelled_or_no_show: 0 }} blocks={[]} onChanged={() => {}} current="a1" />,
@@ -137,8 +138,8 @@ describe("acciones de asistencia (spec 008)", () => {
     expect(html).toMatch(/<h2[^>]*>[\s\S]*?Ahora<\/h2>/);
     expect(reds(html)).toBe(1);
     expect(html).toMatch(/bg-poste[^>]*>[\s\S]*?Asistió<\/button>/);
-    expect(html.match(/No vino/g)).toHaveLength(2);
-    expect(reds(render(t))).toBe(0);
+    expect(html.match(/No vino/g)).toHaveLength(1);
+    expect(reds(render(t))).toBe(0); // fuera de "Ahora" (por ejemplo, en un día pasado) Asistió es secundario
   });
 
   it("RF-1: sin empezar no ofrece marcar; RF-24: nunca 'Eliminar'", () => {
@@ -163,5 +164,121 @@ describe("acciones de asistencia (spec 008)", () => {
     expect(asked).toContain("¿Rechazás la reserva de las 16:00? Le avisamos a Juan.");
     expect(asked).toContain("Motivo (opcional)");
     expect(asked).toMatch(/<button[^>]*>Rechazar la reserva<\/button>/);
+  });
+});
+
+// Pulido D (Colo): "Ahora" una sola vez, tarjeta compacta, esmalte en lugar de ámbar y pestañas con SELECTED.
+describe("'Ahora' se muestra una sola vez (D1)", () => {
+  const other = turno({ id: "a2", customerId: "c2", start: at("17:00"), end: at("17:30"), customer: { name: "Lucía", nickname: null, phone: null, isGuest: false, holderName: null } });
+  const renderNow = (turnos: AgendaTurno[], counts: { upcoming: number; attended: number; cancelled_or_no_show: number }, tab?: "attended") =>
+    renderToStaticMarkup(<AgendaDay day={day} turnos={turnos} counts={counts} blocks={[]} onChanged={() => {}} current="a1" initialTab={tab} />);
+
+  it("el turno en curso sale solo en la chapa 'Ahora': la lista no repite su tarjeta ni sus botones", () => {
+    const html = renderNow([turno({ canMark: true }), other], { upcoming: 2, attended: 0, cancelled_or_no_show: 0 });
+    expect(html.match(/href="\/colo\/clientes\/c1"/g)).toHaveLength(1);
+    expect(html.match(/href="\/colo\/clientes\/c2"/g)).toHaveLength(1);
+    expect(html.match(/<\/svg> Asistió<\/button>/g)).toHaveLength(1);
+  });
+
+  it("los números de las pestañas no cambian y la lista dice dónde está el turno que falta (la cuenta y la lista cierran)", () => {
+    const html = renderNow([turno({ canMark: true }), other], { upcoming: 2, attended: 0, cancelled_or_no_show: 0 });
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Próximos<span[^>]*>2<\/span>/);
+    expect(html).toContain("El turno de las 16:00 está arriba, en Ahora.");
+  });
+
+  it("si 'Ahora' es el único próximo, no dice que no hay turnos: lo señala", () => {
+    const html = renderNow([turno({ canMark: true })], { upcoming: 1, attended: 0, cancelled_or_no_show: 0 });
+    expect(html).toContain("El turno de las 16:00 está arriba, en Ahora.");
+    expect(html).not.toContain("No hay turnos próximos este día.");
+  });
+
+  it("en otra pestaña no hay nota, y una pestaña realmente vacía sigue diciendo que no hay", () => {
+    const attended = renderNow([turno({ canMark: true })], { upcoming: 1, attended: 0, cancelled_or_no_show: 0 }, "attended");
+    expect(attended).not.toContain("está arriba, en Ahora.");
+    expect(attended).toContain("Todavía no hay turnos atendidos este día.");
+    const empty = renderToStaticMarkup(<AgendaDay day={day} turnos={[]} counts={{ upcoming: 0, attended: 0, cancelled_or_no_show: 0 }} blocks={[]} onChanged={() => {}} />);
+    expect(empty).toContain("No hay turnos próximos este día.");
+  });
+
+  it("la tarjeta de 'Ahora' conserva Mover y Cancelar (antes solo los tenía la copia de la lista)", () => {
+    const html = renderToStaticMarkup(<TurnoItem t={turno({ canMark: true })} day={day} onChanged={() => {}} isNow />);
+    expect(html).toMatch(/<button[^>]*>Mover<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Cancelar<\/button>/);
+  });
+});
+
+describe("tarjeta de turno compacta (D2)", () => {
+  it("teléfono y 'Ver ficha' van juntos en una fila, los dos de 52 px (ninguna medida de 44 px)", () => {
+    const html = render(turno({}));
+    const row = html.match(/<div[^>]*data-slot="contacto"[^>]*>([\s\S]*?)<\/div>/)![1]!;
+    expect(row).toContain("https://wa.me/");
+    expect(row).toContain('href="/colo/clientes/c1"');
+    expect(row.match(/min-h-\[52px\]/g)).toHaveLength(2);
+    expect(html).not.toContain("min-h-[44px]");
+  });
+
+  it("sin celular, la fila queda solo con 'Ver ficha'", () => {
+    const html = render(turno({ customer: { name: "Juan", nickname: null, phone: null, isGuest: false, holderName: null } }));
+    const row = html.match(/<div[^>]*data-slot="contacto"[^>]*>([\s\S]*?)<\/div>/)![1]!;
+    expect(row).not.toContain("wa.me");
+    expect(row).toContain("Ver ficha");
+  });
+
+  it("el precio tiene su lugar propio (la 009 suma ahí el desglose) y el estado va arriba, junto a la hora", () => {
+    const html = render(turno({}));
+    expect(html).toMatch(/data-slot="precio"[^>]*>[\s\S]*?Corte[\s\S]*?\$ 18\.000/);
+    const head = html.match(/<div[^>]*data-slot="encabezado"[^>]*>([\s\S]*?)<p class="flex flex-wrap items-center gap-2 text-\[18px\]/)![1]!;
+    expect(head).toContain("16:00");
+    expect(head).toContain("Reservado");
+  });
+
+  it("'Sin avisos' es la excepción y se nota; 'Recibe avisos' queda en voz baja (RF-36: una sola marca por cliente)", () => {
+    const yes = render(turno({ reachable: true }));
+    const no = render(turno({ reachable: false }));
+    expect(yes.match(/<p[^>]*data-slot="avisos"[^>]*>/g)).toHaveLength(1);
+    expect(yes.match(/<p[^>]*data-slot="avisos"[^>]*>/)![0]).not.toContain("font-bold");
+    expect(yes).toMatch(/data-slot="avisos"[^>]*><svg[\s\S]*?<\/svg> Recibe avisos/);
+    expect(no.match(/<p[^>]*data-slot="avisos"[^>]*>/g)).toHaveLength(1);
+    expect(no.match(/<p[^>]*data-slot="avisos"[^>]*>/)![0]).toContain("font-bold");
+    expect(no).toMatch(/data-slot="avisos"[^>]*><svg[\s\S]*?<\/svg> Sin avisos/);
+  });
+
+  it("'Sin cuenta' lleva ícono y palabra (no es un estado: sin pastilla); 'A cargo de' y 'Cargado por Colo' siguen", () => {
+    const html = render(turno({ origin: "barber", customer: { name: "Pipo", nickname: null, phone: "+5491122334455", isGuest: true, holderName: "Laura" } }));
+    expect(html).toMatch(/<svg[^>]*>[\s\S]*?<\/svg> Sin cuenta/);
+    expect(html).toContain("A cargo de Laura");
+    expect(html).toContain("Cargado por Colo");
+  });
+});
+
+describe("esmalte para lo informativo y alerta para los errores (D3, D4)", () => {
+  it("'Nuevo' va en esmalte con ícono y palabra, sin ámbar (el ámbar es de los estados de turno)", () => {
+    const html = render(turno({ isNew: true }));
+    expect(html).toMatch(/bg-esmalte-100[^"]*"[^>]*><svg[\s\S]*?<\/svg> ?Nuevo/);
+    expect(html).not.toContain("var(--espera)");
+  });
+
+  it("los bloqueos del día son un aviso informativo en esmalte", () => {
+    const html = renderToStaticMarkup(
+      <AgendaDay day={day} turnos={[]} counts={{ upcoming: 0, attended: 0, cancelled_or_no_show: 0 }} blocks={[{ start: at("10:00"), end: at("12:00"), notice: "Feriado", allDay: false }]} onChanged={() => {}} />,
+    );
+    expect(html).toContain("Bloqueado de 10:00 a 12:00: Feriado");
+    expect(html).toMatch(/aria-label="Bloqueos del día"[\s\S]*?bg-esmalte-100/);
+    expect(html).not.toContain("espera");
+  });
+
+  it("la pestaña elegida usa SELECTED (anillo claro en oscuro) y las demás no; las tres miden 52 px o más", () => {
+    const html = renderToStaticMarkup(<AgendaDay day={day} turnos={[]} counts={{ upcoming: 0, attended: 0, cancelled_or_no_show: 0 }} blocks={[]} onChanged={() => {}} />);
+    const tabs = [...html.matchAll(/<button[^>]*role="tab"[^>]*class="([^"]*)"/g)].map((m) => m[1]!);
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0]).toContain(SELECTED);
+    expect(tabs[1]).not.toContain("dark:ring-2");
+    expect(tabs[2]).not.toContain("bg-esmalte");
+    for (const t of tabs) expect(t).toMatch(/min-h-\[(5[2-9]|6\d)px\]/);
+  });
+
+  it("el borde de las pestañas y de las flechas de día es de control (4,28:1), no la línea divisoria", () => {
+    const html = renderToStaticMarkup(<AgendaDay day={day} turnos={[]} counts={{ upcoming: 0, attended: 0, cancelled_or_no_show: 0 }} blocks={[]} onChanged={() => {}} />);
+    expect(html.match(/<div role="tablist"[^>]*class="([^"]*)"/)![1]).toContain("var(--borde-control)");
   });
 });

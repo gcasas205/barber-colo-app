@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, TriangleAlert, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { formatMinute, formatPesos, minuteOfDayOf } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
@@ -54,7 +54,7 @@ function ErrorOf({ result, net }: { result: MarkResultView | null; net: GuardedE
  * Asistió con otro servicio: los servicios activos con su precio de hoy; si choca con otro turno, lo avisa con la
  * hora y el cliente y deja "Marcar igual" (RF-3, RF-4, P-17).
  */
-function OtherService({ save, onClose, pending, result }: { save: (serviceId: string, force: boolean) => void; onClose: () => void; pending: boolean; result: MarkResultView | null }) {
+export function OtherService({ save, onClose, pending, result }: { save: (serviceId: string, force: boolean) => void; onClose: () => void; pending: boolean; result: MarkResultView | null }) {
   const services = useContext(AgendaServices);
   const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
   const overlaps = result && !result.ok && "overlaps" in result ? result.overlaps : null;
@@ -70,10 +70,10 @@ function OtherService({ save, onClose, pending, result }: { save: (serviceId: st
         </Select>
       </Field>
       {overlaps ? (
-        <p role="alert" className="inline-flex items-start gap-2 rounded-[var(--radius-control)] bg-espera-fondo px-4 py-3 font-bold shadow-[inset_0_0_0_2px_var(--espera)]">
-          <TriangleAlert aria-hidden size={20} strokeWidth={2.5} className="mt-0.5 shrink-0" />
+        // Un choque es un problema de lo que se guarda: `alerta` con ícono y palabra (no ámbar, que es de los estados de turno).
+        <FormAlert title="Choca con otro turno">
           Se superpone con {overlaps.map((o) => `el turno de las ${hour(o.start)} (${firstName(o.customerName)})`).join(" y ")}.
-        </p>
+        </FormAlert>
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="esmalte" disabled={pending || !serviceId} onClick={() => save(serviceId, !!overlaps)}>
@@ -87,7 +87,11 @@ function OtherService({ save, onClose, pending, result }: { save: (serviceId: st
   );
 }
 
-/** RF-1, RF-25: Asistió y No vino. En "Ahora", Asistió es el botón rojo de la pantalla (DA-12). */
+/**
+ * RF-1, RF-25: Asistió y No vino. En "Ahora", Asistió es el botón rojo de la pantalla (DA-12).
+ * D5 (spec 009): "Cobrar $ X · N % off" va como una línea arriba de los botones, dentro de este mismo bloque (visible
+ * siempre en "Ahora": es la cifra que Colo necesita en la mano), con `PriceBreakdown` de `src/ui`.
+ */
 export function MarkActions({ t, isNow = false, onChanged }: { t: Turn; isNow?: boolean; onChanged: () => void }) {
   const { result, pending, error, act } = useAct(onChanged);
   const [other, setOther] = useState(false);

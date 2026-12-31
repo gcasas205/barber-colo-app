@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, FileUser, Megaphone, MessageCircle, PenLine, Sparkles } from "lucide-react";
+import { ArrowUp, Bell, BellOff, FileUser, Megaphone, MessageCircle, PenLine, Sparkles, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { AgendaTab, AppointmentStatus } from "@/modules/appointments";
@@ -9,6 +9,8 @@ import { formatDayLong, formatMinute, formatPesos, localDateOf, minuteOfDayOf, t
 import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
+import { PoleBand } from "@/ui/PoleBand";
+import { SELECTED } from "@/ui/selected";
 import { StatusMark } from "@/ui/StatusMark";
 import { cx } from "@/ui/cx";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
@@ -92,7 +94,11 @@ export function AgendaDay({
   const ids = useId();
   const tabRefs = useRef(new Map<AgendaTab, HTMLButtonElement>());
   const tabInfo = TABS.find((x) => x.id === tab)!;
-  const shown = turnos.filter((t) => t.tab === tab);
+  const inTab = turnos.filter((t) => t.tab === tab);
+  // Pulido D1: el turno en curso se ve una sola vez, en la chapa "Ahora" (RF-25 pide destacarlo arriba, no repetirlo). Los
+  // números de las pestañas lo siguen contando (RF-22): la lista avisa dónde está para que la cuenta y la lista cierren.
+  const shown = inTab.filter((t) => t.id !== now?.id);
+  const nowHere = now && now.tab === tab ? now : null;
   // Teclado (patrón de pestañas): flechas para pasar de una a otra, Inicio y Fin.
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
     const i = TABS.findIndex((x) => x.id === tab);
@@ -108,23 +114,30 @@ export function AgendaDay({
       {blocks.length > 0 ? (
         <ul aria-label="Bloqueos del día" className="flex flex-col gap-2">
           {blocks.map((b) => (
-            <li key={b.start} className="inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-espera-fondo px-4 py-3 font-bold shadow-[inset_0_0_0_2px_var(--espera)]">
-              <Megaphone aria-hidden size={18} strokeWidth={2.5} />
-              {b.allDay ? "Bloqueado todo el día" : `Bloqueado de ${hour(b.start)} a ${localDateOf(new Date(b.end)) === day ? hour(b.end) : "24:00"}`}
-              {b.notice ? `: ${b.notice}` : ""}
+            // Informativo, no un estado de turno: esmalte (el ámbar es de "Sin confirmar" y "Por aprobar").
+            <li key={b.start} className="flex items-start gap-2 rounded-[var(--radius-control)] bg-esmalte-100 px-4 py-3 font-bold text-tinta shadow-[inset_0_0_0_2px_var(--esmalte-200)]">
+              <Megaphone aria-hidden size={18} strokeWidth={2.5} className="mt-1 shrink-0" />
+              <span>
+                {b.allDay ? "Bloqueado todo el día" : `Bloqueado de ${hour(b.start)} a ${localDateOf(new Date(b.end)) === day ? hour(b.end) : "24:00"}`}
+                {b.notice ? `: ${b.notice}` : ""}
+              </span>
             </li>
           ))}
         </ul>
       ) : null}
       {now ? (
         <section aria-labelledby={`${ids}-ahora`} className="flex flex-col gap-2">
-          <h2 id={`${ids}-ahora`} className="inline-flex items-center gap-2 text-[20px] font-bold">
-            <span aria-hidden className="h-5 w-2 rounded-full bg-poste" /> Ahora
-          </h2>
+          {/* DESIGN.md: el poste gira en "Ahora" (con movimiento reducido queda quieto). */}
+          <div className="flex items-center gap-3">
+            <h2 id={`${ids}-ahora`} className="text-[20px] font-bold">
+              Ahora
+            </h2>
+            <PoleBand className="min-w-0 flex-1 rounded-full" />
+          </div>
           <TurnoItem t={now} day={day} onChanged={onChanged} isNow />
         </section>
       ) : null}
-      <div role="tablist" aria-label="Turnos del día por estado" className="grid grid-cols-3 gap-1 rounded-[var(--radius-control)] bg-chapa p-1 shadow-[inset_0_0_0_2px_var(--linea)]" onKeyDown={onKey}>
+      <div role="tablist" aria-label="Turnos del día por estado" className="grid grid-cols-3 gap-1 rounded-[var(--radius-control)] bg-chapa p-1 shadow-[inset_0_0_0_2px_var(--borde-control)]" onKeyDown={onKey}>
         {TABS.map((x) => (
           <button
             key={x.id}
@@ -138,7 +151,7 @@ export function AgendaDay({
             onClick={() => setTab(x.id)}
             className={cx(
               "flex min-h-[64px] min-w-0 flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-control)-4px)] px-1 py-1.5 text-center text-[15px] font-bold leading-tight focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
-              x.id === tab ? "bg-esmalte text-sobre-esmalte" : "text-tinta",
+              x.id === tab ? SELECTED : "text-tinta",
             )}
           >
             {x.label}
@@ -147,16 +160,25 @@ export function AgendaDay({
         ))}
       </div>
       <div role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-${tab}`}>
-        {shown.length === 0 ? (
+        {inTab.length === 0 ? (
           <p className="text-tinta-suave">{tabInfo.empty}</p>
         ) : (
-          <ul className="flex flex-col gap-3" aria-label={tabInfo.label}>
-            {shown.map((t) => (
-              <li key={t.id}>
-                <TurnoItem t={t} day={day} onChanged={onChanged} askRelease={t.id === releaseId} askReject={t.id === rejectId} />
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-col gap-3">
+            {nowHere ? (
+              <p className="inline-flex items-center gap-2 text-[15px] font-bold text-tinta-suave">
+                <ArrowUp aria-hidden size={16} strokeWidth={2.5} /> El turno de las {hour(nowHere.start)} está arriba, en Ahora.
+              </p>
+            ) : null}
+            {shown.length > 0 ? (
+              <ul className="flex flex-col gap-3" aria-label={tabInfo.label}>
+                {shown.map((t) => (
+                  <li key={t.id}>
+                    <TurnoItem t={t} day={day} onChanged={onChanged} askRelease={t.id === releaseId} askReject={t.id === rejectId} />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         )}
       </div>
     </div>
@@ -186,70 +208,76 @@ export function TurnoItem({
   // 004b, RF-16: con una persona a cargo, el WhatsApp es del titular y el saludo va para él.
   const greet = (holder ?? t.customer.name.replace(/ \(demo\)$/, "")).split(" ")[0];
   const about = holder ? `el turno de ${t.customer.name.replace(/ \(demo\)$/, "")}` : "tu turno";
+  // Pulido D2: una sola chapa con (1) hora y estado, (2) cliente, (3) servicio, precio y marcas, (4) contacto y (5) las
+  // acciones del turno. Cada pieza es una fila: lo que no corresponde (marcas, "A cargo de", celular) no deja hueco.
   return (
-    <Plate className={cx("flex flex-col gap-3 px-5 py-4", t.isNew && "shadow-[inset_0_0_0_3px_var(--espera)]", isNow && "shadow-[inset_0_0_0_3px_var(--poste)]")}>
-      <div className="flex items-start gap-4">
-        <p className="cifra shrink-0 text-[22px] leading-tight">
-          {hour(t.start)}
-          <span className="block text-[15px] text-tinta-suave">a {hour(t.end)}</span>
+    <Plate className={cx("flex flex-col gap-3 px-4 py-3", isNow && "shadow-[inset_0_0_0_3px_var(--poste)]")}>
+      <div className="flex flex-col gap-1">
+        <div data-slot="encabezado" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="cifra text-[22px] leading-tight">
+            {hour(t.start)}
+            <span className="ml-2 text-[15px] text-tinta-suave">a {hour(t.end)}</span>
+          </p>
+          <StatusMark status={t.status === "reserved" ? "booked" : t.status} />
+        </div>
+        <p className="flex flex-wrap items-center gap-2 text-[18px] font-bold">
+          {who}
+          {t.isNew ? (
+            // Informativo ("lo vio recién"), no un estado: esmalte con ícono y palabra, no ámbar.
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-esmalte-100 px-2.5 py-1 text-[14px] leading-none text-tinta shadow-[inset_0_0_0_1px_var(--esmalte-200)]">
+              <Sparkles aria-hidden size={15} strokeWidth={2.75} /> Nuevo
+            </span>
+          ) : null}
+          {t.customer.isGuest ? (
+            <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-tinta-suave">
+              <UserRound aria-hidden size={16} strokeWidth={2.5} /> Sin cuenta
+            </span>
+          ) : null}
         </p>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="flex flex-wrap items-center gap-2 text-[18px] font-bold">
-            {who}
-            {t.isNew ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-espera-fondo px-2 py-0.5 text-[13px] text-tinta shadow-[inset_0_0_0_2px_var(--espera)]">
-                <Sparkles aria-hidden size={14} strokeWidth={2.5} /> Nuevo
-              </span>
-            ) : null}
-            {t.customer.isGuest ? <span className="rounded-full bg-chapa px-2 py-0.5 text-[13px] shadow-[inset_0_0_0_2px_var(--linea)]">Sin cuenta</span> : null}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-tinta-suave">
+          {/* D5 (spec 009): acá entra el desglose de descuentos (`PriceBreakdown`, plegado en una línea) y el "Estimado". */}
+          <p data-slot="precio">
+            {t.serviceName} · <span className="cifra">{formatPesos(t.finalPriceCents ?? t.priceCents)}</span>
           </p>
           {t.origin === "barber" ? (
-            <p className="inline-flex items-center gap-1.5 text-[15px] text-tinta-suave">
+            <p className="inline-flex items-center gap-1.5">
               <PenLine aria-hidden size={16} strokeWidth={2.5} /> Cargado por Colo
             </p>
           ) : null}
-          {holder ? <p className="text-[15px] font-bold text-tinta-suave">A cargo de {holder}</p> : null}
-          <p className="text-[15px] text-tinta-suave">
-            {t.serviceName} · <span className="cifra">{formatPesos(t.finalPriceCents ?? t.priceCents)}</span>
-          </p>
-          <StatusMark status={t.status === "reserved" ? "booked" : t.status} className="self-start" />
-          {t.reachable === undefined ? null : (
-            <p className="inline-flex items-center gap-1.5 text-[15px] font-bold text-tinta-suave">
-              {t.reachable ? (
-                <>
-                  <Bell aria-hidden size={16} strokeWidth={2.5} /> Recibe avisos
-                </>
-              ) : (
-                <>
-                  <BellOff aria-hidden size={16} strokeWidth={2.5} /> Sin avisos
-                </>
-              )}
+          {holder ? <p className="font-bold">A cargo de {holder}</p> : null}
+          {t.reachable === undefined ? null : t.reachable ? (
+            <p data-slot="avisos" className="inline-flex items-center gap-1.5">
+              <Bell aria-hidden size={16} strokeWidth={2.5} /> Recibe avisos
+            </p>
+          ) : (
+            // La excepción (RF-36): sin avisos, Colo usa el WhatsApp. Es la que tiene que notarse.
+            <p data-slot="avisos" className="inline-flex items-center gap-1.5 font-bold text-tinta">
+              <BellOff aria-hidden size={16} strokeWidth={2.5} /> Sin avisos
             </p>
           )}
-          {t.customer.phone ? (
-            <a
-              href={whatsappHref(t.customer.phone, `Hola ${greet}, te escribo por ${about} del ${formatDayLong(localDateOf(new Date(t.start)))} a las ${hour(t.start)}.`)}
-              aria-label={`Escribirle por WhatsApp a ${holder ?? t.customer.name} (${formatArPhone(t.customer.phone)})`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4"
-            >
-              <MessageCircle aria-hidden size={18} strokeWidth={2.5} /> {formatArPhone(t.customer.phone)}
-            </a>
-          ) : null}
-          <Link
-            href={`/colo/clientes/${t.customerId}`}
-            className="inline-flex min-h-[44px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4"
-          >
-            <FileUser aria-hidden size={18} strokeWidth={2.5} /> Ver ficha
-          </Link>
         </div>
+      </div>
+      <div data-slot="contacto" className="flex flex-wrap items-center gap-x-5">
+        {t.customer.phone ? (
+          <a
+            href={whatsappHref(t.customer.phone, `Hola ${greet}, te escribo por ${about} del ${formatDayLong(localDateOf(new Date(t.start)))} a las ${hour(t.start)}.`)}
+            aria-label={`Escribirle por WhatsApp a ${holder ?? t.customer.name} (${formatArPhone(t.customer.phone)})`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={CONTACT_LINK}
+          >
+            <MessageCircle aria-hidden size={18} strokeWidth={2.5} /> {formatArPhone(t.customer.phone)}
+          </a>
+        ) : null}
+        <Link href={`/colo/clientes/${t.customerId}`} className={CONTACT_LINK}>
+          <FileUser aria-hidden size={18} strokeWidth={2.5} /> Ver ficha
+        </Link>
       </div>
       {t.canDecide ? <Decide t={t} askRelease={askRelease} onChanged={onChanged} /> : null}
       {t.status === "pending_approval" ? <ApprovalActions t={t} askReject={askReject} onChanged={onChanged} /> : null}
       {t.canMark ? <MarkActions t={t} isNow={isNow} onChanged={onChanged} /> : null}
       {t.canCorrect ? <CorrectAction t={t} onChanged={onChanged} /> : null}
-      {t.tab !== "upcoming" || isNow ? null : mode === "idle" ? (
+      {t.tab !== "upcoming" ? null : mode === "idle" ? (
         <>
           {t.nudge ? <ShareAgain id={t.id} label={t.nudge === "confirm" ? "Pedir confirmación por WhatsApp" : "Recordar por WhatsApp"} load={nudgeTurnoAction} /> : null}
           <div className="flex flex-wrap gap-2">
@@ -268,6 +296,9 @@ export function TurnoItem({
     </Plate>
   );
 }
+
+/** Teléfono y ficha: enlaces de texto de 52 px (DESIGN.md), en una sola fila. */
+const CONTACT_LINK = "inline-flex min-h-[52px] items-center gap-1.5 font-bold underline decoration-2 underline-offset-4";
 
 /**
  * Spec 005, RF-9 y RF-10: volver a mandar el mensaje de un turno que cargó Colo (con el mismo enlace). El
@@ -411,8 +442,8 @@ function ChangeForm({
                       aria-pressed={target === s.start}
                       onClick={() => setTarget(s.start)}
                       className={cx(
-                        "cifra min-h-[48px] w-full rounded-[var(--radius-control)] text-[18px] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
-                        target === s.start ? "bg-esmalte text-sobre-esmalte" : "bg-chapa shadow-[inset_0_0_0_2px_var(--linea)]",
+                        "cifra min-h-[52px] w-full rounded-[var(--radius-control)] text-[18px] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
+                        target === s.start ? SELECTED : "bg-chapa shadow-[inset_0_0_0_2px_var(--borde-control)]",
                       )}
                     >
                       {s.label}
