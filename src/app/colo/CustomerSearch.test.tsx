@@ -24,6 +24,7 @@ describe("búsqueda en Clientes (D7)", () => {
     expect(html).toContain("Buscar un cliente");
     expect(html).toContain("Por nombre o por parte del celular.");
     expect(html).toMatch(/<input[^>]*type="search"/);
+    expect(html).toContain('placeholder="Escribí un nombre o un celular"');
     expect(html).toContain("la lista de siempre");
     expect(html).not.toContain("Borrar la búsqueda");
   });

@@ -200,6 +200,14 @@ describe("'Ahora' se muestra una sola vez (D1)", () => {
     expect(empty).toContain("No hay turnos próximos este día.");
   });
 
+  it("el aro de poste de 'Ahora' se dibuja con `ring` (la sombra de la chapa pisaba un `shadow-[inset…]`: nunca se veía) y solo esa tarjeta lo lleva", () => {
+    const now = renderToStaticMarkup(<TurnoItem t={turno({ canMark: true })} day={day} onChanged={() => {}} isNow />);
+    const list = render(turno({ canMark: true }));
+    expect(now).toMatch(/<section[^>]*class="[^"]*ring-3 ring-inset ring-poste/);
+    expect(now).not.toContain("shadow-[inset_0_0_0_3px");
+    expect(list).not.toContain("ring-poste");
+  });
+
   it("la tarjeta de 'Ahora' conserva Mover y Cancelar (antes solo los tenía la copia de la lista)", () => {
     const html = renderToStaticMarkup(<TurnoItem t={turno({ canMark: true })} day={day} onChanged={() => {}} isNow />);
     expect(html).toMatch(/<button[^>]*>Mover<\/button>/);

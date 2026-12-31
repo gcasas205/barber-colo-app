@@ -44,7 +44,7 @@ export function CustomerSearchView({ query, onQuery, onClear, status, results, c
   return (
     <div className="flex flex-col gap-3">
       <Field label="Buscar un cliente" hint="Por nombre o por parte del celular.">
-        <TextInput type="search" autoComplete="off" enterKeyHint="search" value={query} onChange={(e) => onQuery(e.target.value)} />
+        <TextInput type="search" autoComplete="off" enterKeyHint="search" placeholder="Escribí un nombre o un celular" value={query} onChange={(e) => onQuery(e.target.value)} />
       </Field>
       {status === "idle" ? (
         children

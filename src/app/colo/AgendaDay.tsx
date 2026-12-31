@@ -211,7 +211,8 @@ export function TurnoItem({
   // Pulido D2: una sola chapa con (1) hora y estado, (2) cliente, (3) servicio, precio y marcas, (4) contacto y (5) las
   // acciones del turno. Cada pieza es una fila: lo que no corresponde (marcas, "A cargo de", celular) no deja hueco.
   return (
-    <Plate className={cx("flex flex-col gap-3 px-4 py-3", isNow && "shadow-[inset_0_0_0_3px_var(--poste)]")}>
+    // El aro de "Ahora" va con `ring`: un `shadow-[…]` aparte lo pisa la sombra de la chapa y nunca se dibujaba.
+    <Plate className={cx("flex flex-col gap-3 px-4 py-3", isNow && "ring-3 ring-inset ring-poste")}>
       <div className="flex flex-col gap-1">
         <div data-slot="encabezado" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <p className="cifra text-[22px] leading-tight">
