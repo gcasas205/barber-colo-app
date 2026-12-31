@@ -22,10 +22,10 @@ export async function saveProfileAction(_prev: ProfileState, form: FormData): Pr
     // Día y mes van juntos: con uno solo, se rechaza.
     birthday: day || month ? { day, month } : null,
   });
-  if (!result.ok) return result.error === "NOT_ALLOWED" ? { form: "TRY_AGAIN" } : result.error;
-  if (!actor.profileComplete) redirect("/turnos");
-  // React 19 vacía los campos al terminar la acción: sin esto volverían a los valores viejos de la página.
+  // React 19 vacía los campos al terminar la acción: sin `typed` volverían a los valores viejos de la página, con éxito o con error.
   const typed = typedOf(form);
+  if (!result.ok) return result.error === "NOT_ALLOWED" ? { form: "TRY_AGAIN", typed } : { ...result.error, typed };
+  if (!actor.profileComplete) redirect("/turnos");
   return { saved: true, typed: { ...typed, name: typed.name.trim() } };
 }
 

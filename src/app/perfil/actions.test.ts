@@ -42,9 +42,27 @@ describe("guardar el perfil conserva lo guardado en el formulario", () => {
     expect(r).toEqual({ saved: true, typed: { name: "Gonzalo", phone: "1138163491", birthDay: null, birthMonth: null } });
   });
 
-  it("un error de validación sigue devolviendo los campos con error, sin `saved`", async () => {
+  it("un error de validación devuelve los campos con error y lo escrito, sin `saved` (no se pierde lo tipeado)", async () => {
     m.saveProfile.mockResolvedValue({ ok: false, error: { fields: { phone: "PHONE_TAKEN" } } });
-    expect(await saveProfileAction({}, form({ name: "G", phone: "1", birthDay: "", birthMonth: "" }))).toEqual({ fields: { phone: "PHONE_TAKEN" } });
+    expect(await saveProfileAction({}, form({ name: "G", phone: "1", birthDay: "", birthMonth: "" }))).toEqual({
+      fields: { phone: "PHONE_TAKEN" },
+      typed: { name: "G", phone: "1", birthDay: null, birthMonth: null },
+    });
+  });
+
+  it("un cumpleaños incompleto conserva lo escrito, incluido el día elegido", async () => {
+    m.saveProfile.mockResolvedValue({ ok: false, error: { fields: { birthday: "BIRTHDAY_INCOMPLETE" } } });
+    const r = await saveProfileAction({}, form({ name: "G", phone: "1138163491", birthDay: "7", birthMonth: "" }));
+    expect(r.saved).toBeUndefined();
+    expect(r.typed).toEqual({ name: "G", phone: "1138163491", birthDay: 7, birthMonth: null });
+  });
+
+  it("si no se pudo guardar (NOT_ALLOWED) también conserva lo escrito", async () => {
+    m.saveProfile.mockResolvedValue({ ok: false, error: "NOT_ALLOWED" });
+    expect(await saveProfileAction({}, form({ name: "G", phone: "1138163491" }))).toEqual({
+      form: "TRY_AGAIN",
+      typed: { name: "G", phone: "1138163491", birthDay: null, birthMonth: null },
+    });
   });
 
   it("la primera vez (perfil incompleto) sigue redirigiendo a /turnos", async () => {
