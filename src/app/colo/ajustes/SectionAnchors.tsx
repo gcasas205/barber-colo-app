@@ -3,6 +3,7 @@ export const SECTIONS = [
   ["horarios", "Horarios"],
   ["bloqueos", "Bloqueos"],
   ["servicios", "Servicios"],
+  ["beneficios", "Beneficios"],
   ["reservas", "Reservas y contacto"],
   ["avisos", "Avisos"],
 ] as const;
