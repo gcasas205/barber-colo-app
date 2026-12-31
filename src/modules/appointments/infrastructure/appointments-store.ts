@@ -586,28 +586,44 @@ export function createAppointmentsStore(
     },
 
     async setMark(id, m) {
-      // TRANSITORIO (spec 009, T2; lo reemplaza T4b con la liquidación real): T4a solo cambió la forma de lo que recibe
-      // (`settlement`) y este método sigue escribiendo lo mismo que antes: hasta T4b no hay descuentos, así que el descuento es
-      // base − final (0), la visita no cuenta y no hay cumpleaños. En Faltó todo va en null (los checks
-      // `appointments_settlement_detail` y `appointments_birthday_year` lo exigen). En el `set`, `price_cents` es el valor
-      // viejo: si cambió el servicio, la base es la del servicio nuevo.
-      const finalPrice = m.status === "attended" ? m.settlement.finalPriceCents : null;
+      // Spec 009, T4b (plan §2, §4.2): una sola sentencia deja el turno y borra el detalle viejo (un `delete` dentro de un `with`),
+      // así rehacer la liquidación no suma una ida y vuelta. Asistió guarda la liquidación completa y Faltó la borra y libera el año
+      // del cumpleaños: los checks `appointments_settlement_detail` y `appointments_birthday_year` exigen que todo vaya junto.
+      // En el `set`, `price_cents` es el valor viejo: si cambió el servicio, la base es la del servicio nuevo (la liquidación se
+      // calculó con ella, y `appointments_discount_amount` exige `final = price − descuento` con el precio que queda).
+      const settlement = m.status === "attended" ? m.settlement : null;
       const service = m.status === "attended" ? m.service : undefined;
-      const basePrice = service ? sql<number>`${service.priceCents}::int` : sql<number>`price_cents`;
       await db
+        .with("previous_detail", (qb) => qb.deleteFrom("app.settlement_discounts").where("appointment_id", "=", id))
         .updateTable("app.appointments")
         .set({
           status: m.status,
           marked_at: m.markedAt,
-          final_price_cents: finalPrice,
-          discount_cents: finalPrice !== null ? sql<number>`${basePrice} - ${finalPrice}::int` : null,
-          counts_for_benefits: finalPrice !== null ? false : null,
-          birthday_year: null,
+          final_price_cents: settlement?.finalPriceCents ?? null,
+          discount_cents: settlement?.discountCents ?? null,
+          counts_for_benefits: settlement?.countsForBenefits ?? null,
+          birthday_year: settlement?.birthdayYear ?? null,
           ...(service ? { service_id: Number(service.id), period: range(service.period), price_cents: service.priceCents } : {}),
           updated_at: new Date(),
         })
         .where("id", "=", id)
         .execute();
+      if (settlement && settlement.discounts.length > 0) {
+        // Copia de los valores del momento (RNF-8): editar la regla después no cambia lo guardado.
+        await db
+          .insertInto("app.settlement_discounts")
+          .values(
+            settlement.discounts.map((d) => ({
+              appointment_id: id,
+              benefit_rule_id: Number(d.ruleId),
+              kind: d.kind,
+              n: d.n,
+              percent: d.percent,
+              amount_cents: d.amountCents,
+            })),
+          )
+          .execute();
+      }
     },
 
     async activeOverlapping(period, exclude) {

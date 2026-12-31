@@ -91,11 +91,11 @@ describe("asistencia con la base (RF-2 a RF-10)", () => {
 
   it("caso 9: cambio de servicio con liquidación, historial y corrección a Faltó que borra la liquidación", async () => {
     const id = await turno(holder, "10:00");
-    expect(await markAttended(appointmentsDeps(db), colo, id, {}, at("10:05"))).toEqual({ ok: true, value: { status: "attended", finalPriceCents: 1_800_000 } });
+    expect(await markAttended(appointmentsDeps(db), colo, id, {}, at("10:05"))).toEqual({ ok: true, value: { status: "attended", finalPriceCents: 1_800_000, serviceName: "Corte", discountCents: 0, discounts: [] } });
     const completo = (await admin.query("select id, price_cents from app.services where name = 'Completo'")).rows[0];
     expect(await correctAttendance(appointmentsDeps(db), colo, id, "no_show", {}, at("11:00"))).toMatchObject({ ok: true });
     const ok = await correctAttendance(appointmentsDeps(db), colo, id, "attended", { serviceId: String(completo.id) }, at("11:05"));
-    expect(ok).toEqual({ ok: true, value: { status: "attended", finalPriceCents: completo.price_cents } });
+    expect(ok).toEqual({ ok: true, value: { status: "attended", finalPriceCents: completo.price_cents, serviceName: "Completo", discountCents: 0, discounts: [] } });
     const row = (await admin.query("select status, service_id, price_cents, final_price_cents, marked_at from app.appointments where id = $1", [id])).rows[0];
     expect(row).toEqual({ status: "attended", service_id: completo.id, price_cents: completo.price_cents, final_price_cents: completo.price_cents, marked_at: at("10:05") });
     const last = await admin.query(

@@ -4,11 +4,13 @@ import type { Notifier } from "@/modules/notifications";
 import { consecutiveNoShows, eligibility } from "@/modules/conduct";
 import { createAppointmentsStore } from "@/modules/appointments/infrastructure/appointments-store";
 import { createConductStore } from "@/modules/conduct/infrastructure/conduct-store";
+import { settleAttendance } from "@/modules/pricing";
 import { createServiceAdmin } from "@/modules/pricing/infrastructure/service-admin";
 import { createBlockOccupations, createScheduleRepository } from "@/modules/schedule/infrastructure/schedule-repository";
 import { database, type Database } from "@/shared/db/client";
 import { guarded } from "@/shared/db/guarded";
 import { sql } from "kysely";
+import { loyaltyDataFor } from "./loyalty";
 import { deliverSoon, noticesForEvent, notifierFor, reachableAppointments } from "./notifications";
 
 /** Eventos que avisan por `noticesForAppointmentEvent` de la 006. */
@@ -63,17 +65,12 @@ export function appointmentsDeps(db: Database = database(), opts: { notifier?: (
         ]);
         return { ranges, config: settings.config, occupations: [...blocked, ...taken] };
       },
-      // TRANSITORIO (spec 009, T4a; lo reemplaza T4b con `settleAttendance(loyaltyDataFor(tx))`): hasta entonces no hay
-      // descuentos, el precio final es el base y la visita no cuenta (lo mismo que escribía la 008 más el valor transitorio de T2).
-      settle: async (q) => ({
-        basePriceCents: q.basePriceCents,
-        discountCents: 0,
-        finalPriceCents: q.basePriceCents,
-        discounts: [],
-        countsForBenefits: false,
-        birthdayYear: null,
-        nextCut: [],
-      }),
+      // Spec 009 (RF-11 a RF-19, RF-33): la liquidación con Precios, dentro de esta misma transacción (una sola conexión: no se
+      // abre otra). Precios devuelve `baseCents`/`finalCents`; Turnos los llama `basePriceCents`/`finalPriceCents`.
+      settle: async (q) => {
+        const { baseCents, finalCents, ...rest } = await settleAttendance(loyaltyDataFor(tx), q);
+        return { ...rest, basePriceCents: baseCents, finalPriceCents: finalCents };
+      },
       // Spec 008: Conducta decide con el bloqueo (suyo o del titular) y las marcas que le pasa Turnos.
       eligibilityOf: async (customerId) => {
         const state = await conduct.blockState(customerId);

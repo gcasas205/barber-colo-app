@@ -40,7 +40,11 @@ beforeAll(async () => {
   users.push(userId);
   colo = { kind: "barber", userId, demo: true };
 });
-afterEach(() => restoreBenefitSeed(admin));
+// Cada test parte de una auditoría vacía (los tests miran el registro completo de Colo) y deja los beneficios en la semilla.
+afterEach(async () => {
+  await admin.query("delete from app.settings_changes where changed_by = $1 and area = 'beneficios'", [colo.userId]);
+  await restoreBenefitSeed(admin);
+});
 afterAll(async () => {
   await admin.query("delete from app.appointments where customer_id = any($1)", [customers]);
   await admin.query("delete from app.customers where id = any($1)", [customers]);
