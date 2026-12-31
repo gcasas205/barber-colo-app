@@ -7,6 +7,8 @@ import { appointmentsDeps } from "@/server/appointments";
 import { getActor } from "@/server/auth/actor";
 import { queries } from "@/server/composition";
 import { customersStore } from "@/server/customers";
+import { loyaltyData } from "@/server/loyalty";
+import { benefitPeople, loadBenefits } from "../_beneficios/estimate";
 import { eligibilities } from "../_reservar/eligibility";
 import { NoServices } from "../_reservar/Notices";
 import { AppFrame } from "../_sesion/AppFrame";
@@ -47,6 +49,8 @@ export default async function ReservarPage({ searchParams }: PageProps<"/reserva
   // Spec 008 (RF-11, RF-19): aprobación (aviso y anticipación) o bloqueo, por persona.
   const conduct = actor.customerId ? await eligibilities(actor, base.map((m) => m.customerId)) : new Map();
   const members: Member[] = base.map((m) => ({ ...m, eligibility: conduct.get(m.customerId) ?? null }));
+  // Spec 009 (RF-6, RF-24, RNF-4): la foto de beneficios, solo de las personas de esta cuenta, en 2 consultas. Si falla, Reservar sigue sin el estimado.
+  const benefits = await loadBenefits(loyaltyData(), benefitPeople(actor, profile, dependents), now, (code) => console.warn("[beneficios] no se pudo leer el progreso:", code));
   const contact: ContactNeeds = {
     needed: actor.kind === "guest" ? !actor.customerId : !actor.profileComplete,
     name: profile?.fullName.replace(/ \(demo\)$/, "") ?? "",
@@ -66,6 +70,7 @@ export default async function ReservarPage({ searchParams }: PageProps<"/reserva
           turnos={turnos}
           turno={cambiar}
           contact={contact}
+          benefits={benefits}
         />
       )}
     </AppFrame>
