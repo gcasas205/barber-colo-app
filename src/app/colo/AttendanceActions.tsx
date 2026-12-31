@@ -101,8 +101,9 @@ export function OtherService({ save, onClose, pending, result }: { save: (servic
 
 /**
  * RF-1, RF-25: Asistió y No vino. En "Ahora", Asistió es el botón rojo de la pantalla (DA-12).
- * D5 (spec 009): "Cobrar $ X · N % off" va como una línea arriba de los botones, dentro de este mismo bloque (visible
- * siempre en "Ahora": es la cifra que Colo necesita en la mano), con `PriceBreakdown` de `src/ui`.
+ * Spec 009 (T7): este bloque NO lleva una línea "Cobrar $ X · N % off" arriba de los botones (la propuesta D5 no se hizo:
+ * repetía la cifra del renglón de precio de la tarjeta). El estimado vive en ese renglón y el cobro definitivo sale en el
+ * aviso "Cobrar" de `AgendaDay` (`ChargePanel`), al que llega `onSettled` apenas se marca.
  */
 export function MarkActions({ t, isNow = false, onChanged, onSettled }: { t: Turn; isNow?: boolean; onChanged: () => void; onSettled?: (settlement: SettlementView) => void }) {
   const { result, pending, error, act } = useAct(onChanged, onSettled);

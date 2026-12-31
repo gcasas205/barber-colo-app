@@ -146,11 +146,11 @@ export type Settled = {
  * son centavos enteros o con un porcentaje que no es entero de 1 a 100: son errores de programación, la base no los deja.
  */
 export function settle(baseCents: number, applied: readonly Applied[]): Settled {
-  if (!Number.isSafeInteger(baseCents) || baseCents < 0) throw new Error(`Precio base inválido: ${baseCents}`);
+  if (!Number.isSafeInteger(baseCents) || baseCents < 0) throw new Error("Precio base inválido");
   let remaining = baseCents;
   const discounts: Settled["discounts"] = [];
   for (const a of applied) {
-    if (!isIntBetween(a.percent, 1, BENEFIT_LIMITS.percentMax)) throw new Error(`Porcentaje inválido: ${a.percent}`);
+    if (!isIntBetween(a.percent, 1, BENEFIT_LIMITS.percentMax)) throw new Error("Porcentaje inválido");
     const amountCents = Math.min(Math.floor((baseCents * a.percent) / 100), remaining);
     if (amountCents === 0) continue;
     remaining -= amountCents;

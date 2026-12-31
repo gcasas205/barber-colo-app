@@ -404,6 +404,27 @@ describe("settle (RF-15, RF-16, RNF-3)", () => {
     }
   });
 
+  it("los mensajes de error no llevan el monto ni el porcentaje (RNF-7: nada de montos en los registros)", () => {
+    const fail = (fn: () => unknown): Error => {
+      try {
+        fn();
+      } catch (e) {
+        return e as Error;
+      }
+      throw new Error("no falló");
+    };
+    for (const base of [1.5, -1, 123_456_789.5]) {
+      const e = fail(() => settle(base, [A_MES]));
+      expect(e).toBeInstanceOf(Error);
+      expect(e.message, String(base)).toBe("Precio base inválido");
+    }
+    for (const percent of [10.5, 0, 101, 77.7]) {
+      const e = fail(() => settle(CORTE, [{ ...A_MES, percent }]));
+      expect(e).toBeInstanceOf(Error);
+      expect(e.message, String(percent)).toBe("Porcentaje inválido");
+    }
+  });
+
   it("invariantes: Σ del detalle = descuento total, final = base − total y nunca negativo", () => {
     const bases = [0, 1, 99, 100, 999, 12_345, 1_800_000, 2_000_000, 7_000_000, 999_999_900];
     const combos = [[10], [10, 15], [10, 15, 15], [60, 60], [100], [100, 100], [33, 33, 34], [1, 1, 1, 1, 1], [99, 99]];
