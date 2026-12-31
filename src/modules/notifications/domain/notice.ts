@@ -1,4 +1,4 @@
-import { localDateOf } from "@/shared/kernel";
+import { localDateOf, type LocalDate } from "@/shared/kernel";
 
 /** Quién recibe: un cliente (su usuario) o Colo como rol (DA-10). */
 export type NoticeAudience = "customer" | "barber";
@@ -57,7 +57,16 @@ export type NoticeKind =
   | "approval_requested" // a Colo, reserva por aprobar (RF-12)
   | "booking_approved" // al cliente (RF-13)
   | "booking_rejected" // al cliente (RF-14)
-  | "booking_expired"; // al cliente, venció sin decisión (RF-15)
+  | "booking_expired" // al cliente, venció sin decisión (RF-15)
+  // Spec 009
+  | "benefit_next_cut" // al cliente, su próximo corte tiene descuento (RF-33)
+  | "birthday_week"; // al cliente, empezó la ventana de su cumpleaños (RF-35)
+
+/**
+ * Un beneficio nombrado en un aviso (spec 009). La unión de `kind` se repite a propósito: el dominio de Avisos no
+ * importa el de Precios.
+ */
+export type NoticeBenefit = { kind: "nth_in_month" | "every_nth" | "birthday"; n: number | null; percent: number };
 
 /** Datos para armar el texto: cada spec pasa datos, nunca textos armados (salvo `resultText`, ver abajo). */
 export type NoticeData = {
@@ -83,6 +92,12 @@ export type NoticeData = {
   unreachableCount?: number;
   /** Solo para "action_result": el texto que devuelve el handler de la acción directa (plan §4). */
   resultText?: string;
+  /** 009: descuento en %. `benefit_next_cut`: el total de `benefits`; `birthday_week`: el del cumpleaños. */
+  percent?: number;
+  /** 009, `benefit_next_cut`: los beneficios que cumpliría el próximo corte (RF-33). */
+  benefits?: NoticeBenefit[];
+  /** 009, `birthday_week`: el último día de la ventana, inclusive (RF-35). No es `until`, que es otra cosa (007). */
+  windowEnd?: LocalDate;
 };
 
 /** A quién va un aviso. `appointmentId`: para un invitado, el celular que sacó ese turno (RF-33). */
