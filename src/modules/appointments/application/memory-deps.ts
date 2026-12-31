@@ -5,7 +5,7 @@ import type { Interval, WeeklyRange } from "@/modules/schedule";
 import { localDateOf } from "@/shared/kernel";
 import { isMarkable } from "../domain/attendance";
 import { DEADLINE_STATUSES, isActiveStatus } from "../domain/policy";
-import { FRESH_MARKS, type AgendaItem, type Appointment, type AppointmentEvent, type AppointmentsDeps, type AppointmentsTx, type BarberNotice, type LinkIssuer, type ServiceInfo } from "./ports";
+import { FRESH_MARKS, type AgendaItem, type Appointment, type AppointmentEvent, type AppointmentsDeps, type AppointmentsTx, type BarberNotice, type LinkIssuer, type ServiceInfo, type Settlement } from "./ports";
 
 /** Lo que Colo hizo y el cliente ve en su pantalla (RF-20 de la 004, RF-18 de la 007). */
 const NOTICE_KINDS = new Set<AppointmentEvent["kind"]>(["cancelled", "rescheduled", "released"]);
@@ -16,18 +16,33 @@ const ranges: WeeklyRange[] = [1, 2, 3, 4, 5, 6].flatMap((d) => [
   { weekday: d as WeeklyRange["weekday"], opensAt: 600, closesAt: 780 },
   { weekday: d as WeeklyRange["weekday"], opensAt: 840, closesAt: 1200 },
 ]);
+// Spec 009 (D-10): solo Corte y Completo suman para beneficios. "Viejo" está desactivado pero sumaba cuando se reservó (caso 34).
 export const services: ServiceInfo[] = [
-  { id: "1", name: "Corte", durationMinutes: 30, priceCents: 1_800_000, active: true },
-  { id: "2", name: "Completo", durationMinutes: 30, priceCents: 2_000_000, active: true },
-  { id: "3", name: "Claritos", durationMinutes: 120, priceCents: 7_000_000, active: true },
-  { id: "9", name: "Viejo", durationMinutes: 30, priceCents: 100, active: false },
+  { id: "1", name: "Corte", durationMinutes: 30, priceCents: 1_800_000, active: true, countsForBenefits: true },
+  { id: "2", name: "Completo", durationMinutes: 30, priceCents: 2_000_000, active: true, countsForBenefits: true },
+  { id: "3", name: "Claritos", durationMinutes: 120, priceCents: 7_000_000, active: true, countsForBenefits: false },
+  { id: "9", name: "Viejo", durationMinutes: 30, priceCents: 100, active: false, countsForBenefits: true },
 ];
 
 const overlaps = (a: Interval, b: Interval) => a.start < b.end && b.start < a.end;
 const DAY = 86_400_000;
 
+/**
+ * Spec 009: sin descuentos, sin avisos de próximo corte y la visita suma si el servicio suma. Los tests de beneficios pasan su
+ * propio `settle` (el caso de uso real de Precios sobre su doble en memoria: Turnos no importa Precios).
+ */
+const noDiscount: AppointmentsTx["settle"] = async (q) => ({
+  basePriceCents: q.basePriceCents,
+  discountCents: 0,
+  finalPriceCents: q.basePriceCents,
+  discounts: [],
+  countsForBenefits: q.countsForBenefits,
+  birthdayYear: null,
+  nextCut: [],
+});
+
 /** Turnos en memoria, con la misma garantía que la restricción de exclusión de la base. */
-export function memory() {
+export function memory(opts: { settle?: AppointmentsTx["settle"] } = {}) {
   const state = {
     appts: [] as Appointment[],
     events: [] as (AppointmentEvent & { id: string; seen?: Date })[],
@@ -59,6 +74,11 @@ export function memory() {
     /** Spec 008: clientes bloqueados y anticipación para reservas Por aprobar. */
     blockedCustomers: new Set<string>(),
     approvalMinNoticeMinutes: 120,
+    /** Spec 009: la liquidación de cada turno Asistió (se borra al pasar a Faltó) y lo que se le pidió a `settle`. */
+    settlements: new Map<string, Settlement>(),
+    settleCalls: [] as Parameters<AppointmentsTx["settle"]>[0][],
+    /** Spec 009 (RF-4): el orden de las operaciones de marcar ("lockScheduleShared", "get:<id>", "service:<id>", "settle", "setMark:<id>"). */
+    log: [] as string[],
   };
   const active = (a: Appointment) => isActiveStatus(a.status);
   const marksOf = (c: string) =>
@@ -73,18 +93,22 @@ export function memory() {
   };
   const bookedBy = (id: string) => state.events.find((e) => e.appointmentId === id && e.kind === "booked" && e.actor === "customer")?.actorUserId ?? null;
   const tx: AppointmentsTx = {
-        lockScheduleShared: async () => {},
+        lockScheduleShared: async () => void state.log.push("lockScheduleShared"),
         lockCustomer: async (id) => state.customers.has(id),
         slotContext: async (range, exclude) => ({
           ranges,
           config: state.config,
           occupations: [...state.blocks, ...state.appts.filter((a) => active(a) && a.id !== exclude)].filter((o) => overlaps(o, range)),
         }),
-        service: async (id) => services.find((s) => s.id === id) ?? null,
+        service: async (id) => {
+          state.log.push(`service:${id}`);
+          return services.find((s) => s.id === id) ?? null;
+        },
         upcomingFor: async (c, now, by) =>
           state.appts.find((a) => a.customerId === c && active(a) && a.end > now && (!by || bookedBy(a.id) === by)) ?? null,
         bookedBy: async (id) => bookedBy(id),
         get: async (id) => {
+          state.log.push(`get:${id}`);
           const a = state.appts.find((x) => x.id === id);
           return a ? { ...a } : null;
         },
@@ -188,9 +212,18 @@ export function memory() {
         // Spec 008.
         marksOf: async (c) => marksOf(c),
         setMark: async (id, mk) => {
+          state.log.push(`setMark:${id}`);
           const a = state.appts.find((x) => x.id === id)!;
-          Object.assign(a, { status: mk.status, markedAt: mk.markedAt, finalPriceCents: mk.finalPriceCents });
-          if (mk.service) {
+          if (mk.status === "attended") {
+            const { settlement } = mk;
+            Object.assign(a, { status: mk.status, markedAt: mk.markedAt, finalPriceCents: settlement.finalPriceCents, discountCents: settlement.discountCents, discounts: settlement.discounts });
+            state.settlements.set(id, settlement);
+          } else {
+            // RF-19, RF-20: Faltó no tiene liquidación y libera el año del cumpleaños (va dentro de la liquidación).
+            Object.assign(a, { status: mk.status, markedAt: mk.markedAt, finalPriceCents: null, discountCents: null, discounts: [] });
+            state.settlements.delete(id);
+          }
+          if (mk.status === "attended" && mk.service) {
             const s = services.find((x) => x.id === mk.service!.id)!;
             Object.assign(a, { serviceId: s.id, serviceName: s.name, ...mk.service.period, priceCents: mk.service.priceCents });
           }
@@ -199,7 +232,11 @@ export function memory() {
           state.appts
             .filter((a) => a.id !== exclude && active(a) && overlaps(a, period))
             .map((a) => ({ id: a.id, start: a.start, end: a.end, customerName: a.customerName })),
-        settle: async (q) => ({ finalPriceCents: q.basePriceCents }),
+        settle: async (q) => {
+          state.log.push("settle");
+          state.settleCalls.push(q);
+          return (opts.settle ?? noDiscount)(q);
+        },
         unmarkedBefore: async (before) =>
           state.appts.filter((a) => a.end <= before && isMarkable(a.status)).map((a) => ({ status: a.status, start: a.start })),
         customerHistory: async (c, limit) =>
