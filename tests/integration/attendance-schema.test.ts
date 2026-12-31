@@ -39,6 +39,9 @@ async function guest(c: Client, n: number, demo = false) {
 const insert = (period: string, status: string, extra = "", values = "") =>
   `insert into app.appointments (customer_id, service_id, period, status, price_cents${extra})
    select $1, id, '${period}', '${status}', 1800000${values} from app.services where name = 'Corte' returning id`;
+// Spec 009 (T2): un Asistió también lleva `discount_cents` y `counts_for_benefits`; sin descuento, el final es el precio base.
+const attendedCols = (final: number, marked = true) =>
+  [`${marked ? ", marked_at" : ""}, final_price_cents, discount_cents, counts_for_benefits`, `${marked ? ", now()" : ""}, ${final}, ${1800000 - final}, true`] as const;
 
 describe("estados de la 008 en la base", () => {
   it("Por aprobar ocupa el horario (RF-11); Rechazado, Asistió y Faltó no", () =>
@@ -50,7 +53,7 @@ describe("estados de la 008 en la base", () => {
       expect(await sqlState(asApp, insert(p, "reserved"), [c])).toBe("23P01");
       expect(await sqlState(asApp, insert(q, "rejected"), [c])).toBeNull();
       expect(await sqlState(asApp, insert(q, "no_show", ", marked_at", ", now()"), [c])).toBeNull();
-      expect(await sqlState(asApp, insert(q, "attended", ", marked_at, final_price_cents", ", now(), 1800000"), [c])).toBeNull();
+      expect(await sqlState(asApp, insert(q, "attended", ...attendedCols(1800000)), [c])).toBeNull();
       expect(await sqlState(asApp, insert(q, "reserved"), [c])).toBeNull();
     }));
 
@@ -60,12 +63,12 @@ describe("estados de la 008 en la base", () => {
       const p = (h: number) => `[2026-12-02 ${h}:00-03, 2026-12-02 ${h}:30-03)`;
       expect(await sqlState(asApp, insert(p(10), "attended", ", marked_at", ", now()"), [c])).toBe("23514");
       expect(await sqlState(asApp, insert(p(10), "no_show", ", marked_at, final_price_cents", ", now(), 0"), [c])).toBe("23514");
-      expect(await sqlState(asApp, insert(p(10), "attended", ", marked_at, final_price_cents", ", now(), 1800001"), [c])).toBe("23514");
-      expect(await sqlState(asApp, insert(p(10), "attended", ", marked_at, final_price_cents", ", now(), -1"), [c])).toBe("23514");
-      expect(await sqlState(asApp, insert(p(10), "attended", ", final_price_cents", ", 1800000"), [c])).toBe("23514");
+      expect(await sqlState(asApp, insert(p(10), "attended", ...attendedCols(1800001)), [c])).toBe("23514");
+      expect(await sqlState(asApp, insert(p(10), "attended", ...attendedCols(-1)), [c])).toBe("23514");
+      expect(await sqlState(asApp, insert(p(10), "attended", ...attendedCols(1800000, false)), [c])).toBe("23514");
       expect(await sqlState(asApp, insert(p(10), "no_show"), [c])).toBe("23514");
       expect(await sqlState(asApp, insert(p(10), "reserved", ", marked_at", ", now()"), [c])).toBe("23514");
-      expect(await sqlState(asApp, insert(p(11), "attended", ", marked_at, final_price_cents", ", now(), 0"), [c])).toBeNull();
+      expect(await sqlState(asApp, insert(p(11), "attended", ...attendedCols(0)), [c])).toBeNull();
     }));
 
   it("el cambio de servicio del historial va con los cuatro datos o sin ninguno (RF-3)", () =>

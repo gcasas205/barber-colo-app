@@ -11,7 +11,7 @@ with sync_playwright() as p:
         for scheme in ("light", "dark"):
             for w, h in ((360, 800), (1440, 900)):
                 ctx = b.new_context(viewport={"width": w, "height": h}, color_scheme=scheme); pg = ctx.new_page()
-                pg.goto(B + "/", wait_until="networkidle"); pg.click(f"button:has-text('{account}')"); pg.click("button[type=submit]:has-text('Ingresar')")
+                pg.goto(B + "/", wait_until="networkidle"); pg.click(f"button:has-text('{account}')")
                 pg.wait_for_url(lambda u: "/turnos" in u or "/colo" in u); pg.wait_for_load_state("networkidle")
                 for path in paths:
                     pg.goto(B + path, wait_until="networkidle"); pg.wait_for_timeout(300)

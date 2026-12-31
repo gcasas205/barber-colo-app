@@ -25,7 +25,7 @@ def login(b, account, scheme="light", width=360):
     ctx = b.new_context(viewport={"width": width, "height": 800}, color_scheme=scheme)
     pg = ctx.new_page()
     pg.goto(B + "/", wait_until="networkidle")
-    pg.click(f"button:has-text('{account}')"); pg.click("button[type=submit]:has-text('Ingresar')")
+    pg.click(f"button:has-text('{account}')")
     pg.wait_for_url(lambda u: "/turnos" in u or "/colo" in u, timeout=15000); pg.wait_for_load_state("networkidle")
     return ctx, pg
 
@@ -89,7 +89,7 @@ with sync_playwright() as p:
         cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": 150, "downloadThroughput": 200_000, "uploadThroughput": 93_750})
         secs = timed_click(col, ahora.locator("button:text-is('Marcar Asistió')"), "() => ![...document.querySelectorAll('main h2')].some(h => h.textContent.trim() === 'Ahora' && h.offsetParent)")
         row = sql(f"select a.status || ' ' || s.name || ' ' || a.final_price_cents from app.appointments a join app.services s on s.id = a.service_id where a.id = '{now_t}'")
-        ok(row.startswith("attended Completo"), f"RF-3: Asistió como Completo con su precio ({row})")
+        ok(row == "attended Completo 2000000", f"RF-3: Asistió como Completo con su precio, $ 20.000: sin visitas previas no hay descuento aunque los beneficios estén activos (spec 009) ({row})")
         cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1})
         ok(secs < 1, f"RNF-4: marcar y ver el resultado en {secs:.2f} s (local, 4G lento simulado)")
         m.locator("[role=tab]:has-text('Atendidos')").click()

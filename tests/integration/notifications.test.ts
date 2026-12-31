@@ -9,7 +9,7 @@ import { appointmentsDeps } from "@/server/appointments";
 import { customersStore } from "@/server/customers";
 import { notificationsDeps, notifierFor, reachableAppointments } from "@/server/notifications";
 import { createDatabase, type Database } from "@/shared/db/client";
-import { purgeDemo } from "../../scripts/purge-demo.mts";
+import { purgeDemo, runPurge } from "../../scripts/purge-demo.mts";
 import { connect, createAuthUser, TEST_DATABASE_URL } from "./db";
 
 vi.mock("server-only", () => ({}));
@@ -232,6 +232,36 @@ describe("Clientes (RF-31, RF-44, caso 21)", () => {
     expect((await notices()).map((n) => n.body)).toEqual(["Real reservó Corte para hoy a las 17:00."]);
     expect((await admin.query("select endpoint from app.push_subscriptions")).rows).toEqual([{ endpoint: "https://push.example.com/real" }]);
     await admin.query("delete from auth.users where id = $1", [demoUser]);
+  });
+
+  it("S-02: demo:purge también borra las suscripciones push de Colo demo (barbero), y el simulacro no toca nada", async () => {
+    // Colo demo no es un cliente: lo único que lo une a la base es su fila de demo_accounts. Si su celular queda suscripto,
+    // sigue recibiendo los avisos reales (nombre, servicio y hora) de los turnos de la barbería.
+    const coloDemo = await createAuthUser(admin, { email: `colo-demo-${RUN}@example.com` });
+    await admin.query("insert into app.demo_accounts (auth_user_id, kind, customer_id) values ($1, 'barber', null)", [coloDemo]);
+    const barberDemo: Actor = { kind: "barber", userId: coloDemo, demo: true };
+    const real = await holder("Real Aviso", 45);
+    const deps = notificationsDeps(db, { push: { send: async () => 201 }, secret: SECRET });
+    await subscribe(deps, barberDemo, { endpoint: "https://push.example.com/colo-demo", keys: { p256dh: "k", auth: "a" } }, now);
+    await subscribe(deps, colo, { endpoint: "https://push.example.com/colo-real", keys: { p256dh: "k", auth: "a" } }, now);
+    await subscribe(deps, real, { endpoint: "https://push.example.com/real", keys: { p256dh: "k", auth: "a" } }, now);
+    const endpoints = async () => (await admin.query("select endpoint from app.push_subscriptions order by endpoint")).rows.map((r) => r.endpoint);
+    const todas = ["https://push.example.com/colo-demo", "https://push.example.com/colo-real", "https://push.example.com/real"];
+    expect(await endpoints()).toEqual(todas);
+
+    // Simulacro (lo que corre `npm run demo:purge` sin --confirmar): cuenta, no borra.
+    const preview = await runPurge(admin, { confirm: false });
+    expect(preview.mode).toBe("preview");
+    expect(preview.lines.find((l) => l.id === "push_subscriptions")?.rows).toBe(1);
+    expect(preview.lines.find((l) => l.id === "demo_accounts")?.rows).toBe(1);
+    expect(await endpoints()).toEqual(todas);
+    expect((await admin.query("select count(*)::int as n from app.demo_accounts")).rows[0].n).toBe(1);
+
+    // Con --confirmar: se va la suscripción de Colo demo; la del Colo real y la del cliente real quedan.
+    await purgeDemo(admin);
+    expect(await endpoints()).toEqual(["https://push.example.com/colo-real", "https://push.example.com/real"]);
+    // Y con las cuentas ya borradas, el usuario de Auth de prueba se puede borrar sin que choque ninguna clave foránea.
+    await admin.query("delete from auth.users where id = $1", [coloDemo]);
   });
 });
 

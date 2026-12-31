@@ -332,7 +332,7 @@ export function LoadTurnoView({ state: s, services, today, on }: { state: LoadSt
   return (
     <Plate as="section" aria-labelledby="titulo-cargar" className="flex flex-col gap-4 px-5 py-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="titulo-cargar" className="text-[22px] font-bold">
+        <h2 id="titulo-cargar" className="text-[20px] font-bold">
           Cargar turno
         </h2>
         <Button variant="texto" onClick={on.close}>

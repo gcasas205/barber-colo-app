@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { Field, Select } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
 import { FieldError } from "../../_sesion/FormBits";
+import { useGuardedAction } from "../../_sesion/useGuardedAction";
 import { saveNoticeAction, type SaveResult } from "./actions";
 import { timeOptions } from "./format";
 import { SaveBar } from "./SaveBar";
@@ -19,7 +20,7 @@ export function NoticesSection(initial: Values) {
   const [baseline, setBaseline] = useState(initial);
   const [values, setValues] = useState(initial);
   const [result, setResult] = useState<SaveResult | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error: netError, run } = useGuardedAction();
   const dirty = values.reminderMinute !== baseline.reminderMinute || values.dailySummaryMinute !== baseline.dailySummaryMinute;
   useUnsavedGuard("avisos", dirty);
   const errors = result && !result.ok ? result.errors : {};
@@ -57,9 +58,10 @@ export function NoticesSection(initial: Values) {
         saved={!!result?.ok}
         dirty={dirty}
         error={errors.form}
+        netError={netError}
         onSave={() =>
-          run(async () => {
-            const r = await saveNoticeAction(values);
+          run(async (call) => {
+            const r = await call(() => saveNoticeAction(values));
             setResult(r);
             if (r.ok) setBaseline(values);
           })

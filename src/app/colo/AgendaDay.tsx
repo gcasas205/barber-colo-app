@@ -1,24 +1,33 @@
 "use client";
 
-import { Bell, BellOff, FileUser, Megaphone, MessageCircle, PenLine, Sparkles } from "lucide-react";
+import { ArrowUp, Bell, BellOff, FileUser, Megaphone, MessageCircle, PenLine, Sparkles, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent } from "react";
+import { useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } from "react";
 import type { AgendaTab, AppointmentStatus } from "@/modules/appointments";
 import { formatArPhone } from "@/modules/customers";
 import { formatDayLong, formatMinute, formatPesos, localDateOf, minuteOfDayOf, type LocalDate } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
+import { PoleBand } from "@/ui/PoleBand";
+import { PriceBreakdown } from "@/ui/PriceBreakdown";
+import { SELECTED } from "@/ui/selected";
 import { StatusMark } from "@/ui/StatusMark";
 import { cx } from "@/ui/cx";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
+import { GuardedAlert } from "../_sesion/GuardedAlert";
+import { useGuardedAction } from "../_sesion/useGuardedAction";
 import { whatsappHref } from "../_reservar/whatsapp";
 import { cancelTurnoAction, freeStartsAction, moveTurnoAction, type AgendaResult } from "./agenda-actions";
 import { ApprovalActions, CorrectAction, MarkActions } from "./AttendanceActions";
+import type { SettlementView } from "./attendance-actions";
+import { chargeReducer, type Charge } from "./charge-state";
+import { ChargePanel } from "./ChargePanel";
 import { keepTurnoAction, nudgeTurnoAction, releaseTurnoAction } from "./confirm-actions";
 import { shareTurnoAction } from "./manual-actions";
 import type { ShareResult } from "./manual-types";
 import { SharePanel } from "./SharePanel";
+import type { TurnoPrice } from "./turno-price";
 
 export type AgendaTurno = {
   id: string;
@@ -33,6 +42,11 @@ export type AgendaTurno = {
   priceCents: number;
   /** Spec 008, RF-23: el precio final si Asistió. */
   finalPriceCents: number | null;
+  /**
+   * Spec 009, RF-23 y RF-26: el precio con sus descuentos (estimado si el turno está activo, cobrado si Asistió). Sin él
+   * (sin descuento, o si falló la lectura del estimado) la tarjeta muestra solo el precio base.
+   */
+  price?: TurnoPrice | null;
   /** `holderName`: spec 004b, la persona es a cargo de ese titular (y `phone` es el del titular). */
   customer: { name: string; nickname: string | null; phone: string | null; isGuest: boolean; holderName: string | null };
   isNew: boolean;
@@ -70,6 +84,7 @@ export function AgendaDay({
   rejectId = null,
   current = null,
   initialTab = "upcoming",
+  initialCharge = null,
 }: {
   day: LocalDate;
   turnos: AgendaTurno[];
@@ -84,13 +99,22 @@ export function AgendaDay({
   /** Spec 008, RF-25: el turno en curso sin marcar (solo hoy). */
   current?: string | null;
   initialTab?: AgendaTab;
+  /** Spec 009: el aviso "Cobrar" con el que arranca (solo para las pruebas de marcado: lo normal es que nazca al marcar). */
+  initialCharge?: Charge | null;
 }) {
+  // Spec 009, RF-25 (plan §6.1, DT-18): el aviso "Cobrar $ X" vive acá y no en `MarkActions`, que se desmonta cuando la agenda se
+  // actualiza y el turno cambia de pestaña. `AgendaScreen` monta esto con `key={day}`: cambiar de día lo reinicia solo.
+  const [charge, dispatchCharge] = useReducer(chargeReducer, initialCharge);
   const now = current ? turnos.find((t) => t.id === current) : undefined;
   const [tab, setTab] = useState<AgendaTab>(initialTab);
   const ids = useId();
   const tabRefs = useRef(new Map<AgendaTab, HTMLButtonElement>());
   const tabInfo = TABS.find((x) => x.id === tab)!;
-  const shown = turnos.filter((t) => t.tab === tab);
+  const inTab = turnos.filter((t) => t.tab === tab);
+  // Pulido D1: el turno en curso se ve una sola vez, en la chapa "Ahora" (RF-25 pide destacarlo arriba, no repetirlo). Los
+  // números de las pestañas lo siguen contando (RF-22): la lista avisa dónde está para que la cuenta y la lista cierren.
+  const shown = inTab.filter((t) => t.id !== now?.id);
+  const nowHere = now && now.tab === tab ? now : null;
   // Teclado (patrón de pestañas): flechas para pasar de una a otra, Inicio y Fin.
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
     const i = TABS.findIndex((x) => x.id === tab);
@@ -106,23 +130,31 @@ export function AgendaDay({
       {blocks.length > 0 ? (
         <ul aria-label="Bloqueos del día" className="flex flex-col gap-2">
           {blocks.map((b) => (
-            <li key={b.start} className="inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-espera-fondo px-4 py-3 font-bold shadow-[inset_0_0_0_2px_var(--espera)]">
-              <Megaphone aria-hidden size={18} strokeWidth={2.5} />
-              {b.allDay ? "Bloqueado todo el día" : `Bloqueado de ${hour(b.start)} a ${localDateOf(new Date(b.end)) === day ? hour(b.end) : "24:00"}`}
-              {b.notice ? `: ${b.notice}` : ""}
+            // Informativo, no un estado de turno: esmalte (el ámbar es de "Sin confirmar" y "Por aprobar").
+            <li key={b.start} className="flex items-start gap-2 rounded-[var(--radius-control)] bg-esmalte-100 px-4 py-3 font-bold text-tinta shadow-[inset_0_0_0_2px_var(--esmalte-200)]">
+              <Megaphone aria-hidden size={18} strokeWidth={2.5} className="mt-1 shrink-0" />
+              <span>
+                {b.allDay ? "Bloqueado todo el día" : `Bloqueado de ${hour(b.start)} a ${localDateOf(new Date(b.end)) === day ? hour(b.end) : "24:00"}`}
+                {b.notice ? `: ${b.notice}` : ""}
+              </span>
             </li>
           ))}
         </ul>
       ) : null}
+      {charge ? <ChargePanel charge={charge} onClose={() => dispatchCharge({ type: "closed" })} /> : null}
       {now ? (
         <section aria-labelledby={`${ids}-ahora`} className="flex flex-col gap-2">
-          <h2 id={`${ids}-ahora`} className="inline-flex items-center gap-2 text-[20px] font-bold">
-            <span aria-hidden className="h-5 w-2 rounded-full bg-poste" /> Ahora
-          </h2>
-          <TurnoItem t={now} day={day} onChanged={onChanged} isNow />
+          {/* DESIGN.md: el poste gira en "Ahora" (con movimiento reducido queda quieto). */}
+          <div className="flex items-center gap-3">
+            <h2 id={`${ids}-ahora`} className="text-[20px] font-bold">
+              Ahora
+            </h2>
+            <PoleBand className="min-w-0 flex-1 rounded-full" />
+          </div>
+          <TurnoItem t={now} day={day} onChanged={onChanged} isNow onCharge={(c) => dispatchCharge({ type: "settled", charge: c })} onVoided={(id) => dispatchCharge({ type: "voided", turnoId: id })} />
         </section>
       ) : null}
-      <div role="tablist" aria-label="Turnos del día por estado" className="grid grid-cols-3 gap-1 rounded-[var(--radius-control)] bg-chapa p-1 shadow-[inset_0_0_0_2px_var(--linea)]" onKeyDown={onKey}>
+      <div role="tablist" aria-label="Turnos del día por estado" className="grid grid-cols-3 gap-1 rounded-[var(--radius-control)] bg-chapa p-1 shadow-[inset_0_0_0_2px_var(--borde-control)]" onKeyDown={onKey}>
         {TABS.map((x) => (
           <button
             key={x.id}
@@ -136,7 +168,7 @@ export function AgendaDay({
             onClick={() => setTab(x.id)}
             className={cx(
               "flex min-h-[64px] min-w-0 flex-col items-center justify-center gap-1 rounded-[calc(var(--radius-control)-4px)] px-1 py-1.5 text-center text-[15px] font-bold leading-tight focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
-              x.id === tab ? "bg-esmalte text-sobre-esmalte" : "text-tinta",
+              x.id === tab ? SELECTED : "text-tinta",
             )}
           >
             {x.label}
@@ -145,16 +177,33 @@ export function AgendaDay({
         ))}
       </div>
       <div role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-${tab}`}>
-        {shown.length === 0 ? (
+        {inTab.length === 0 ? (
           <p className="text-tinta-suave">{tabInfo.empty}</p>
         ) : (
-          <ul className="flex flex-col gap-3" aria-label={tabInfo.label}>
-            {shown.map((t) => (
-              <li key={t.id}>
-                <TurnoItem t={t} day={day} onChanged={onChanged} askRelease={t.id === releaseId} askReject={t.id === rejectId} />
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-col gap-3">
+            {nowHere ? (
+              <p className="inline-flex items-center gap-2 text-[15px] font-bold text-tinta-suave">
+                <ArrowUp aria-hidden size={16} strokeWidth={2.5} /> El turno de las {hour(nowHere.start)} está arriba, en Ahora.
+              </p>
+            ) : null}
+            {shown.length > 0 ? (
+              <ul className="flex flex-col gap-3" aria-label={tabInfo.label}>
+                {shown.map((t) => (
+                  <li key={t.id}>
+                    <TurnoItem
+                      t={t}
+                      day={day}
+                      onChanged={onChanged}
+                      askRelease={t.id === releaseId}
+                      askReject={t.id === rejectId}
+                      onCharge={(c) => dispatchCharge({ type: "settled", charge: c })}
+                      onVoided={(id) => dispatchCharge({ type: "voided", turnoId: id })}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         )}
       </div>
     </div>
@@ -169,6 +218,8 @@ export function TurnoItem({
   askRelease = false,
   askReject = false,
   isNow = false,
+  onCharge,
+  onVoided,
 }: {
   t: AgendaTurno;
   day: LocalDate;
@@ -177,77 +228,99 @@ export function TurnoItem({
   /** Spec 008: abre el rechazo (RF-32) y la chapa "Ahora" (RF-25). */
   askReject?: boolean;
   isNow?: boolean;
+  /**
+   * Spec 009, RF-25: marcó (o corrigió a Asistió) este turno y trae el cobro; y corrigió a Faltó uno cuyo cobro se borró. Los pasa
+   * `AgendaDay` (que guarda el aviso). Fuera de la agenda ("Cargar turno": un turno futuro que no se puede marcar) no se pasan.
+   */
+  onCharge?: (charge: Charge) => void;
+  onVoided?: (turnoId: string) => void;
 }) {
   const [mode, setMode] = useState<"idle" | "cancel" | "move">("idle");
   const who = t.customer.nickname ? `${t.customer.name} (${t.customer.nickname})` : t.customer.name;
   const holder = t.customer.holderName?.replace(/ \(demo\)$/, "") ?? null;
   // 004b, RF-16: con una persona a cargo, el WhatsApp es del titular y el saludo va para él.
   const greet = (holder ?? t.customer.name.replace(/ \(demo\)$/, "")).split(" ")[0];
+  // Spec 009: el aviso "Cobrar" nombra a la persona del turno (la que se atiende, no el titular).
+  const personName = t.customer.name.replace(/ \(demo\)$/, "").split(" ")[0] ?? t.customer.name;
+  const onSettled = onCharge ? (s: SettlementView) => onCharge({ ...s, personName }) : undefined;
   const about = holder ? `el turno de ${t.customer.name.replace(/ \(demo\)$/, "")}` : "tu turno";
+  // Pulido D2: una sola chapa con (1) hora y estado, (2) cliente, (3) servicio, precio y marcas, (4) contacto y (5) las
+  // acciones del turno. Cada pieza es una fila: lo que no corresponde (marcas, "A cargo de", celular) no deja hueco.
   return (
-    <Plate className={cx("flex flex-col gap-3 px-5 py-4", t.isNew && "shadow-[inset_0_0_0_3px_var(--espera)]", isNow && "shadow-[inset_0_0_0_3px_var(--poste)]")}>
-      <div className="flex items-start gap-4">
-        <p className="cifra shrink-0 text-[22px] leading-tight">
-          {hour(t.start)}
-          <span className="block text-[15px] text-tinta-suave">a {hour(t.end)}</span>
-        </p>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="flex flex-wrap items-center gap-2 text-[18px] font-bold">
-            {who}
-            {t.isNew ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-espera-fondo px-2 py-0.5 text-[13px] text-tinta shadow-[inset_0_0_0_2px_var(--espera)]">
-                <Sparkles aria-hidden size={14} strokeWidth={2.5} /> Nuevo
-              </span>
-            ) : null}
-            {t.customer.isGuest ? <span className="rounded-full bg-chapa px-2 py-0.5 text-[13px] shadow-[inset_0_0_0_2px_var(--linea)]">Sin cuenta</span> : null}
+    // El aro de "Ahora" va con `ring`: un `shadow-[…]` aparte lo pisa la sombra de la chapa y nunca se dibujaba.
+    <Plate className={cx("flex flex-col gap-3 px-4 py-3", isNow && "ring-3 ring-inset ring-poste")}>
+      <div className="flex flex-col gap-1">
+        <div data-slot="encabezado" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="cifra text-[22px] leading-tight">
+            {hour(t.start)}
+            <span className="ml-2 text-[15px] text-tinta-suave">a {hour(t.end)}</span>
           </p>
+          <StatusMark status={t.status === "reserved" ? "booked" : t.status} />
+        </div>
+        <p className="flex flex-wrap items-center gap-2 text-[18px] font-bold">
+          {who}
+          {t.isNew ? (
+            // Informativo ("lo vio recién"), no un estado: esmalte con ícono y palabra, no ámbar.
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-esmalte-100 px-2.5 py-1 text-[14px] leading-none text-tinta shadow-[inset_0_0_0_1px_var(--esmalte-200)]">
+              <Sparkles aria-hidden size={15} strokeWidth={2.75} /> Nuevo
+            </span>
+          ) : null}
+          {t.customer.isGuest ? (
+            <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-tinta-suave">
+              <UserRound aria-hidden size={16} strokeWidth={2.5} /> Sin cuenta
+            </span>
+          ) : null}
+        </p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-tinta-suave">
+          {/* Spec 009, RF-23 y RF-26: con descuento, el desglose plegado en una línea (y "Estimado" mientras no se marcó). */}
+          {t.price ? (
+            <div data-slot="precio" className="w-full max-w-[520px]">
+              <PriceBreakdown title={t.serviceName} baseCents={t.price.baseCents} discounts={t.price.discounts} finalCents={t.price.finalCents} totalPercent={t.price.totalPercent} estimated={t.price.estimated} className="text-tinta" />
+            </div>
+          ) : (
+            <p data-slot="precio">
+              {t.serviceName} · <span className="cifra">{formatPesos(t.finalPriceCents ?? t.priceCents)}</span>
+            </p>
+          )}
           {t.origin === "barber" ? (
-            <p className="inline-flex items-center gap-1.5 text-[15px] text-tinta-suave">
+            <p className="inline-flex items-center gap-1.5">
               <PenLine aria-hidden size={16} strokeWidth={2.5} /> Cargado por Colo
             </p>
           ) : null}
-          {holder ? <p className="text-[15px] font-bold text-tinta-suave">A cargo de {holder}</p> : null}
-          <p className="text-[15px] text-tinta-suave">
-            {t.serviceName} · <span className="cifra">{formatPesos(t.finalPriceCents ?? t.priceCents)}</span>
-          </p>
-          <StatusMark status={t.status === "reserved" ? "booked" : t.status} className="self-start" />
-          {t.reachable === undefined ? null : (
-            <p className="inline-flex items-center gap-1.5 text-[15px] font-bold text-tinta-suave">
-              {t.reachable ? (
-                <>
-                  <Bell aria-hidden size={16} strokeWidth={2.5} /> Recibe avisos
-                </>
-              ) : (
-                <>
-                  <BellOff aria-hidden size={16} strokeWidth={2.5} /> Sin avisos
-                </>
-              )}
+          {holder ? <p className="font-bold">A cargo de {holder}</p> : null}
+          {t.reachable === undefined ? null : t.reachable ? (
+            <p data-slot="avisos" className="inline-flex items-center gap-1.5">
+              <Bell aria-hidden size={16} strokeWidth={2.5} /> Recibe avisos
+            </p>
+          ) : (
+            // La excepción (RF-36): sin avisos, Colo usa el WhatsApp. Es la que tiene que notarse.
+            <p data-slot="avisos" className="inline-flex items-center gap-1.5 font-bold text-tinta">
+              <BellOff aria-hidden size={16} strokeWidth={2.5} /> Sin avisos
             </p>
           )}
-          {t.customer.phone ? (
-            <a
-              href={whatsappHref(t.customer.phone, `Hola ${greet}, te escribo por ${about} del ${formatDayLong(localDateOf(new Date(t.start)))} a las ${hour(t.start)}.`)}
-              aria-label={`Escribirle por WhatsApp a ${holder ?? t.customer.name} (${formatArPhone(t.customer.phone)})`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4"
-            >
-              <MessageCircle aria-hidden size={18} strokeWidth={2.5} /> {formatArPhone(t.customer.phone)}
-            </a>
-          ) : null}
-          <Link
-            href={`/colo/clientes/${t.customerId}`}
-            className="inline-flex min-h-[44px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4"
-          >
-            <FileUser aria-hidden size={18} strokeWidth={2.5} /> Ver ficha
-          </Link>
         </div>
+      </div>
+      <div data-slot="contacto" className="flex flex-wrap items-center gap-x-5">
+        {t.customer.phone ? (
+          <a
+            href={whatsappHref(t.customer.phone, `Hola ${greet}, te escribo por ${about} del ${formatDayLong(localDateOf(new Date(t.start)))} a las ${hour(t.start)}.`)}
+            aria-label={`Escribirle por WhatsApp a ${holder ?? t.customer.name} (${formatArPhone(t.customer.phone)})`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={CONTACT_LINK}
+          >
+            <MessageCircle aria-hidden size={18} strokeWidth={2.5} /> {formatArPhone(t.customer.phone)}
+          </a>
+        ) : null}
+        <Link href={`/colo/clientes/${t.customerId}`} className={CONTACT_LINK}>
+          <FileUser aria-hidden size={18} strokeWidth={2.5} /> Ver ficha
+        </Link>
       </div>
       {t.canDecide ? <Decide t={t} askRelease={askRelease} onChanged={onChanged} /> : null}
       {t.status === "pending_approval" ? <ApprovalActions t={t} askReject={askReject} onChanged={onChanged} /> : null}
-      {t.canMark ? <MarkActions t={t} isNow={isNow} onChanged={onChanged} /> : null}
-      {t.canCorrect ? <CorrectAction t={t} onChanged={onChanged} /> : null}
-      {t.tab !== "upcoming" || isNow ? null : mode === "idle" ? (
+      {t.canMark ? <MarkActions t={t} isNow={isNow} onChanged={onChanged} onSettled={onSettled} /> : null}
+      {t.canCorrect ? <CorrectAction t={t} onChanged={onChanged} onSettled={onSettled} onVoided={onVoided} /> : null}
+      {t.tab !== "upcoming" ? null : mode === "idle" ? (
         <>
           {t.nudge ? <ShareAgain id={t.id} label={t.nudge === "confirm" ? "Pedir confirmación por WhatsApp" : "Recordar por WhatsApp"} load={nudgeTurnoAction} /> : null}
           <div className="flex flex-wrap gap-2">
@@ -267,6 +340,9 @@ export function TurnoItem({
   );
 }
 
+/** Teléfono y ficha: enlaces de texto de 52 px (DESIGN.md), en una sola fila. */
+const CONTACT_LINK = "inline-flex min-h-[52px] items-center gap-1.5 font-bold underline decoration-2 underline-offset-4";
+
 /**
  * Spec 005, RF-9 y RF-10: volver a mandar el mensaje de un turno que cargó Colo (con el mismo enlace). El
  * mensaje se pide al tocar y se muestra antes de abrir WhatsApp: abrirlo después de esperar al servidor lo
@@ -274,7 +350,7 @@ export function TurnoItem({
  */
 function ShareAgain({ id, label, load }: { id: string; label: string; load: (id: string) => Promise<ShareResult> }) {
   const [result, setResult] = useState<ShareResult | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error, run } = useGuardedAction();
   if (result?.ok) {
     return (
       <div className="flex flex-col gap-2 border-t-2 border-linea pt-3">
@@ -288,7 +364,8 @@ function ShareAgain({ id, label, load }: { id: string; label: string; load: (id:
   return (
     <div className="flex flex-col gap-2">
       {result ? <FormAlert title="No se pudo armar el mensaje">{result.error}</FormAlert> : null}
-      <Button variant="secundario" className="self-start" disabled={pending} onClick={() => run(async () => setResult(await load(id)))}>
+      <GuardedAlert error={error} />
+      <Button variant="secundario" className="self-start" disabled={pending} onClick={() => run(async (call) => setResult(await call(() => load(id), "read")))}>
         <MessageCircle aria-hidden size={20} strokeWidth={2.5} /> {pending ? "Armando el mensaje…" : label}
       </Button>
     </div>
@@ -312,11 +389,11 @@ function Decide({ t, askRelease, onChanged }: { t: AgendaTurno; askRelease: bool
     if (askRelease) ref.current?.scrollIntoView({ block: "center" });
   }, [askRelease]);
   const [error, setError] = useState<string | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error: netError, run } = useGuardedAction();
   const act = (action: (id: string) => Promise<AgendaResult>) =>
-    run(async () => {
+    run(async (call) => {
       setError(null);
-      const r = await action(t.id);
+      const r = await call(() => action(t.id));
       if (r.ok) onChanged();
       else setError(r.error);
     });
@@ -324,6 +401,7 @@ function Decide({ t, askRelease, onChanged }: { t: AgendaTurno; askRelease: bool
   return (
     <div ref={ref} className="flex flex-col gap-3 border-t-2 border-linea pt-3">
       {error ? <FormAlert title="No se pudo">{error}</FormAlert> : null}
+      <GuardedAlert error={netError} />
       {confirming ? (
         <div role="alert" className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-alerta-fondo p-4 shadow-[inset_0_0_0_2px_var(--alerta)]">
           <p className="font-bold">
@@ -374,13 +452,13 @@ function ChangeForm({
   const [starts, setStarts] = useState<{ start: number; label: string }[] | null>(null);
   const [target, setTarget] = useState<number | null>(null);
   const [result, setResult] = useState<AgendaResult | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error, run } = useGuardedAction();
   const reasonId = useId();
 
   const loadStarts = (d: string) =>
-    run(async () => {
+    run(async (call) => {
       setTarget(null);
-      setStarts(await freeStartsAction(t.id, d));
+      setStarts(await call(() => freeStartsAction(t.id, d), "read"));
     });
 
   return (
@@ -407,8 +485,8 @@ function ChangeForm({
                       aria-pressed={target === s.start}
                       onClick={() => setTarget(s.start)}
                       className={cx(
-                        "cifra min-h-[48px] w-full rounded-[var(--radius-control)] text-[18px] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
-                        target === s.start ? "bg-esmalte text-sobre-esmalte" : "bg-chapa shadow-[inset_0_0_0_2px_var(--linea)]",
+                        "cifra min-h-[52px] w-full rounded-[var(--radius-control)] text-[18px] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
+                        target === s.start ? SELECTED : "bg-chapa shadow-[inset_0_0_0_2px_var(--borde-control)]",
                       )}
                     >
                       {s.label}
@@ -425,13 +503,15 @@ function ChangeForm({
       </Field>
       <FieldError id={reasonId}>{null}</FieldError>
       {result && !result.ok ? <FormAlert title="No se guardó">{result.error}</FormAlert> : null}
+      <GuardedAlert error={error} onRetry={() => loadStarts(moveDay)} />
       <div className="flex flex-wrap gap-2">
         <Button
           variant={mode === "cancel" ? "principal" : "esmalte"}
           disabled={pending || (mode === "move" && !target)}
           onClick={() =>
-            run(async () => {
-              const r = mode === "cancel" ? await cancelTurnoAction(t.id, reason) : await moveTurnoAction(t.id, target, reason);
+            run(async (call) => {
+              setResult(null);
+              const r = await call(() => (mode === "cancel" ? cancelTurnoAction(t.id, reason) : moveTurnoAction(t.id, target, reason)));
               setResult(r);
               if (r.ok) {
                 onClose();

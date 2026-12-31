@@ -5,8 +5,10 @@ import { redirect } from "next/navigation";
 import { addDependent, removeDependent, saveProfile, updateDependent } from "@/modules/customers";
 import { getActor } from "@/server/auth/actor";
 import { customersStore } from "@/server/customers";
+import { type ProfileDefaults, typedOf } from "./profile-values";
 
-export type ProfileState = { fields?: Record<string, string>; form?: string; saved?: boolean };
+/** `typed`: lo que se guardó (con éxito) o lo que se escribió (si falló): el formulario lo muestra, no los valores viejos de la página. */
+export type ProfileState = { fields?: Record<string, string>; form?: string; saved?: boolean; typed?: ProfileDefaults };
 
 /** RF-9 a RF-14: guardar el perfil. La primera vez, después de guardar, lleva a los turnos. */
 export async function saveProfileAction(_prev: ProfileState, form: FormData): Promise<ProfileState> {
@@ -20,9 +22,11 @@ export async function saveProfileAction(_prev: ProfileState, form: FormData): Pr
     // Día y mes van juntos: con uno solo, se rechaza.
     birthday: day || month ? { day, month } : null,
   });
-  if (!result.ok) return result.error === "NOT_ALLOWED" ? { form: "TRY_AGAIN" } : result.error;
+  // React 19 vacía los campos al terminar la acción: sin `typed` volverían a los valores viejos de la página, con éxito o con error.
+  const typed = typedOf(form);
+  if (!result.ok) return result.error === "NOT_ALLOWED" ? { form: "TRY_AGAIN", typed } : { ...result.error, typed };
   if (!actor.profileComplete) redirect("/turnos");
-  return { saved: true };
+  return { saved: true, typed: { ...typed, name: typed.name.trim() } };
 }
 
 /** Spec 004b: lo que vuelve a "Personas a cargo". Los códigos se pasan a palabras en el cliente. */

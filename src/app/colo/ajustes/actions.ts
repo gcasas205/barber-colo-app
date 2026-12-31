@@ -6,7 +6,7 @@ import { z } from "zod";
 import { saveNoticeSettings } from "@/modules/appointments";
 import { normalizeArPhone } from "@/modules/customers";
 import type { Actor } from "@/modules/identity";
-import { deactivateService, moveServiceOrder, reactivateService, saveService } from "@/modules/pricing";
+import { deactivateService, moveServiceOrder, reactivateService, saveBenefit, saveService, setBenefitActive } from "@/modules/pricing";
 import {
   addBlock,
   changeStep,
@@ -18,9 +18,9 @@ import {
   type AffectedAppointment,
 } from "@/modules/schedule";
 import { getActor } from "@/server/auth/actor";
-import { noticeSettingsDeps, scheduleAdminDeps, serviceAdminDeps } from "@/server/settings";
+import { benefitsAdminDeps, noticeSettingsDeps, scheduleAdminDeps, serviceAdminDeps } from "@/server/settings";
 import { formatDayLong, formatMinute, localDateOf, minuteOfDayOf, parseLocalDate, type IsoWeekday } from "@/shared/kernel";
-import { settingsError, WEEKDAY_NAMES } from "./messages";
+import { BENEFIT_TRY_AGAIN, benefitError, settingsError, WEEKDAY_NAMES } from "./messages";
 
 /** Turno que choca con el cambio (spec 004, RF-27), listo para mostrar con su enlace a la agenda. */
 export type AffectedItem = { id: string; day: string; label: string };
@@ -213,4 +213,40 @@ export async function saveNoticeAction(input: unknown): Promise<SaveResult> {
   if (r.ok) return saved();
   if (r.error === "NOT_ALLOWED") redirect("/");
   return failed(Object.fromEntries(Object.entries(r.error).map(([k, code]) => [k, settingsError(code)])));
+}
+
+const benefitSchema = z.object({
+  /** Sin `id` es un alta; con `id`, una edición (el tipo no cambia, RF-2). */
+  id: z.string().nullable(),
+  kind: z.enum(["nth_in_month", "every_nth", "birthday"]),
+  n: z.number().int().nullable(),
+  percent: z.number().int(),
+  windowDays: z.number().int().nullable(),
+});
+
+const benefitFailed = (text: string): SaveResult => failed({ form: text });
+
+/** Spec 009, RF-1 a RF-5: alta o edición de un beneficio. Los errores vuelven en palabras, junto a su campo. */
+export async function saveBenefitAction(input: unknown): Promise<SaveResult> {
+  const actor = await barber();
+  const parsed = benefitSchema.safeParse(input);
+  if (!parsed.success) return benefitFailed(BENEFIT_TRY_AGAIN);
+  const { id, ...draft } = parsed.data;
+  const result = await saveBenefit(benefitsAdminDeps(), actor, id === null ? draft : { id, ...draft }, new Date());
+  if (result.ok) return saved();
+  if (result.error === "NOT_ALLOWED") redirect("/");
+  if (result.error === "NOT_FOUND") return benefitFailed(BENEFIT_TRY_AGAIN);
+  const { field, text } = benefitError(result.error, draft.kind);
+  return failed({ [field]: text });
+}
+
+/** Spec 009, RF-3: apagar, o encender (se valida como un alta: duplicado y suma). El error va en la tarjeta. */
+export async function setBenefitActiveAction(id: unknown, active: unknown): Promise<SaveResult> {
+  const actor = await barber();
+  if (typeof id !== "string" || typeof active !== "boolean") return benefitFailed(BENEFIT_TRY_AGAIN);
+  const result = await setBenefitActive(benefitsAdminDeps(), actor, id, active, new Date());
+  if (result.ok) return saved();
+  if (result.error === "NOT_ALLOWED") redirect("/");
+  if (result.error === "NOT_FOUND") return benefitFailed(BENEFIT_TRY_AGAIN);
+  return benefitFailed(benefitError(result.error, "nth_in_month").text);
 }

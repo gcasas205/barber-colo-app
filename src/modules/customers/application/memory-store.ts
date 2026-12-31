@@ -1,6 +1,7 @@
 import type { DemoKind } from "@/modules/identity";
 import type { CustomerMatch, CustomerRow, CustomersStore, CustomersTx, Linking, ListCursor } from "./ports";
 import { PhoneConflictError } from "./ports";
+import { accumulatesVisits } from "../domain/loyalty";
 
 /** Implementación en memoria para los tests de los casos de uso. Imita las reglas de la base. */
 export function memoryStore() {
@@ -93,6 +94,17 @@ export function memoryStore() {
       customers.set(id, { id, role: "guest", accountUserId: null, fullName, phone, birthday: null, nickname: null, isDemo, createdAt: new Date(clock++), linkedTo: null, registeredBy: "barber" });
       return id;
     },
+    loyaltyProfiles: async (ids) =>
+      [...new Set(ids)].flatMap((id) => {
+        const c = customers.get(id);
+        return c ? [{ customerId: c.id, earns: accumulatesVisits({ role: c.role, registeredBy: c.registeredBy ?? "self" }), birthday: c.birthday }] : [];
+      }),
+    birthdayCandidates: async (pairs) =>
+      active().flatMap((c) =>
+        c.role !== "guest" && c.birthday && pairs.some((p) => p.day === c.birthday!.day && p.month === c.birthday!.month)
+          ? [{ customerId: c.id, fullName: c.fullName, birthday: c.birthday }]
+          : [],
+      ),
     lockCustomers: async (ids) => [...ids].sort().flatMap((id) => (customers.has(id) && !customers.get(id)!.anonymized ? [customers.get(id)!] : [])),
     moveAppointments: async (from, to) => {
       const moved = [...appts].filter(([, a]) => a.customerId === from).map(([id]) => id);

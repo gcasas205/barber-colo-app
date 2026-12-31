@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Pencil, Plus, RotateCcw, TriangleAlert } from "lucide-react";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { SERVICE_LIMITS, type AdminService } from "@/modules/pricing";
 import { formatDuration, formatPesos } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
@@ -9,6 +9,8 @@ import { Field, MoneyInput, Select, Switch, TextInput } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
 import { cx } from "@/ui/cx";
 import { FieldError, FormAlert } from "../../_sesion/FormBits";
+import { GuardedAlert } from "../../_sesion/GuardedAlert";
+import { useGuardedAction } from "../../_sesion/useGuardedAction";
 import { deactivateServiceAction, moveServiceAction, reactivateServiceAction, saveServiceAction, type SaveResult } from "./actions";
 import { SaveBar } from "./SaveBar";
 import { useUnsavedGuard } from "./unsaved";
@@ -25,13 +27,14 @@ export function ServicesSection({ services, step }: { services: AdminService[]; 
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmLast, setConfirmLast] = useState<string | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error: netError, run } = useGuardedAction();
   const offered = services.filter((s) => s.active);
   const removed = services.filter((s) => !s.active);
 
   const act = (fn: () => Promise<SaveResult>, okText: string) =>
-    run(async () => {
-      const r = await fn();
+    run(async (call) => {
+      setMessage(null);
+      const r = await call(fn);
       if (r.ok) setMessage({ ok: true, text: okText });
       else if (r.confirmLast) return;
       else setMessage({ ok: false, text: Object.values(r.errors).join(" ") || "No pudimos guardar. Probá de nuevo." });
@@ -48,6 +51,7 @@ export function ServicesSection({ services, step }: { services: AdminService[]; 
           <FormAlert title="No se guardó">{message.text}</FormAlert>
         )
       ) : null}
+      <GuardedAlert error={netError} />
 
       <ul className="flex flex-col gap-3" aria-label="Servicios que se ofrecen">
         {offered.map((s, i) =>
@@ -88,8 +92,9 @@ export function ServicesSection({ services, step }: { services: AdminService[]; 
                     variant="texto"
                     disabled={pending}
                     onClick={() =>
-                      run(async () => {
-                        const r = await deactivateServiceAction(s.id, false);
+                      run(async (call) => {
+                        setMessage(null);
+                        const r = await call(() => deactivateServiceAction(s.id, false));
                         if (!r.ok && r.confirmLast) setConfirmLast(s.id);
                         else if (r.ok) setMessage({ ok: true, text: `${s.name} ya no se ofrece.` });
                       })
@@ -161,7 +166,7 @@ export function ServicesSection({ services, step }: { services: AdminService[]; 
 function ServiceEditor({ initial, step, onDone }: { initial: Draft; step: number; onDone: (savedText: string | null) => void }) {
   const [draft, setDraft] = useState(initial);
   const [result, setResult] = useState<SaveResult | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error: netError, run } = useGuardedAction();
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   useUnsavedGuard(`servicio-${initial.id ?? "nuevo"}`, dirty);
   const errors = result && !result.ok ? result.errors : {};
@@ -225,9 +230,10 @@ function ServiceEditor({ initial, step, onDone }: { initial: Draft; step: number
         saved={false}
         dirty={dirty}
         error={errors.form}
+        netError={netError}
         onSave={() =>
-          run(async () => {
-            const r = await saveServiceAction({ ...draft, pesos: Number(draft.pesos.replace(/\D/g, "") || 0) });
+          run(async (call) => {
+            const r = await call(() => saveServiceAction({ ...draft, pesos: Number(draft.pesos.replace(/\D/g, "") || 0) }));
             setResult(r);
             if (r.ok) onDone(initial.id ? `Guardaste ${draft.name.trim()}.` : `Agregaste ${draft.name.trim()}.`);
           })

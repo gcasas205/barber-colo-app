@@ -2,6 +2,7 @@ import "server-only";
 import { expirePendingApprovals, processDueActions, runDailyJobs, touchTick } from "@/modules/appointments";
 import { deliverPending } from "@/modules/notifications";
 import { appointmentsDeps } from "./appointments";
+import { runBirthdayStep } from "./birthday";
 import { DELIVERY_BUDGET_MS, notificationsDeps } from "./notifications";
 
 /** Un código para el log, nunca el mensaje (puede traer datos, RNF-3). */
@@ -47,11 +48,24 @@ export const expirePendingApprovalsStep: TickStep = {
     }),
 };
 
+/** Spec 009, RF-35: el aviso de cumpleaños (desde las 10:00 locales, una vez por día). Antes de esa hora no toca la base. */
+export const birthdayNoticesStep: TickStep = {
+  name: "birthdayNotices",
+  run: (now) => runBirthdayStep(now),
+};
+
 /**
- * Pasos del reloj, en orden. La 007 y la 008 insertan los suyos **antes** de `deliverPendingStep`, que va
+ * Pasos del reloj, en orden. La 007, la 008 y la 009 insertan los suyos **antes** de `deliverPendingStep`, que va
  * siempre último para mandar en el mismo minuto lo que crearon los demás (RNF-3).
  */
-export const TICK_STEPS: TickStep[] = [touchTickStep, processDueActionsStep, runDailyJobsStep, expirePendingApprovalsStep, deliverPendingStep];
+export const TICK_STEPS: TickStep[] = [
+  touchTickStep,
+  processDueActionsStep,
+  runDailyJobsStep,
+  expirePendingApprovalsStep,
+  birthdayNoticesStep,
+  deliverPendingStep,
+];
 
 /**
  * RF-46: corre los pasos uno por uno, cada uno en su `try` (uno que falla no frena a los siguientes, caso 22),

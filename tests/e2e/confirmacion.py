@@ -29,7 +29,7 @@ def login(b, account, scheme="light"):
     ctx = b.new_context(viewport={"width": 360, "height": 800}, color_scheme=scheme)
     pg = ctx.new_page()
     pg.goto(B + "/", wait_until="networkidle")
-    pg.click(f"button:has-text('{account}')"); pg.click("button[type=submit]:has-text('Ingresar')")
+    pg.click(f"button:has-text('{account}')")
     pg.wait_for_url(lambda u: "/turnos" in u or "/colo" in u, timeout=15000); pg.wait_for_load_state("networkidle")
     return ctx, pg
 
@@ -73,7 +73,7 @@ with sync_playwright() as p:
     code, out = tick(CRON)
     due = (out or {}).get("processDueActions", {})
     ok(code == 200 and due.get("requested", 0) >= 1 and due.get("expired", 0) >= 1, f"reloj: pedido y vencimiento ({code} {due})")
-    ok(set(out or {}) == {"touchTick", "processDueActions", "runDailyJobs", "expirePendingApprovals", "deliverPending"}, "el reloj responde solo contadores de sus pasos")
+    ok(set(out or {}) == {"touchTick", "processDueActions", "runDailyJobs", "expirePendingApprovals", "birthdayNotices", "deliverPending"}, "el reloj responde solo contadores de sus pasos")
     ok(notices(a) == "customer:confirmation_request", f"pedido en la bandeja del cliente 1 ({notices(a)})")
     ok(status(bb) == "unconfirmed" and notices(bb) == "barber:appointment_unconfirmed", f"B pasó a Sin confirmar y Colo recibió el aviso ({status(bb)}, {notices(bb)})")
     tick(CRON)

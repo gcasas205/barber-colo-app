@@ -148,3 +148,37 @@ describe("confirmación en el enlace (spec 007)", () => {
     expect(html).not.toContain("Cambiar horario");
   });
 });
+
+describe("pulido de la página del enlace", () => {
+  const change = (html: string) => html.match(/<button[^>]*>(?:(?!<\/button>).)*Cambiar horario<\/button>/)![0];
+
+  it("el foco sobre la chapa de esmalte es el claro (foco-esmalte), en «Cambiar horario» y «Cancelar turno»", () => {
+    const html = render(open());
+    expect(change(html)).toContain("foco-esmalte");
+    expect(html).toMatch(/<button[^>]*foco-esmalte[^>]*>Cancelar turno<\/button>/);
+    expect(change(html)).not.toContain("outline-poste");
+  });
+
+  it("con «Confirmar» o «Voy igual» a la vista, «Cambiar horario» baja a texto (un solo botón lleno por chapa)", () => {
+    const late = render(open({ status: "unconfirmed", confirm: { kind: "late" } }));
+    expect(change(late)).toContain("underline");
+    expect(change(late)).not.toContain("bg-sobre-esmalte");
+    expect(change(render(open()))).toContain("bg-sobre-esmalte");
+  });
+
+  it("enlace inválido, error de red y turno cancelado llevan un ícono (no se confunden con una chapa cualquiera)", () => {
+    const icon = /<h1[^>]*><svg[^>]*class="lucide [^"]*"[^>]*aria-hidden="true"/;
+    for (const state of [{ kind: "invalid" }, { kind: "error" }, { kind: "cancelled", late: false }] as LinkState[]) {
+      expect(render(state), state.kind).toMatch(icon);
+    }
+  });
+
+  it("los mensajes de una sola salida ponen el WhatsApp de Colo como botón, y el error de red deja probar de nuevo", () => {
+    expect(render({ kind: "invalid" })).toMatch(/<a[^>]*wa\.me[^>]*>/);
+    expect(render({ kind: "error" })).toMatch(/<button[^>]*>Probar de nuevo<\/button>/);
+  });
+
+  it("pulido C6: el rango de horas va en cifras, como el día y el precio (sin mezclar ceros)", () => {
+    expect(render(open())).toMatch(/<span class="cifra">16:00 a 16:30<\/span>/);
+  });
+});

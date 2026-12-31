@@ -1,7 +1,8 @@
 """Pruebas de punta a punta del ingreso (spec 002, actualizadas a la entrada de la spec 004).
 Uso: python3 -I tests/e2e/login.py (con la app en :3100 y la base local)."""
+import os
 from playwright.sync_api import sync_playwright
-B = "http://localhost:3100"
+B = os.environ.get("E2E_URL", "http://localhost:3100")  # por defecto :3100; E2E_URL apunta a otra copia (por ejemplo :3105)
 fails = []
 def ok(c, m):
     print(("✓ " if c else "✗ ") + m)
@@ -12,16 +13,23 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={"width": 360, "height": 800})
     pg = ctx.new_page(); errs = []
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    # S-01: todo lo que baja el navegador (HTML con la carga de Next y cada .js) se junta para buscar las contraseñas.
+    bodies = []
+    def keep(r):
+        try:
+            if r.request.resource_type in ("script", "document"): bodies.append(r.text())
+        except Exception: pass
+    pg.on("response", keep)
     pg.goto(B + "/", wait_until="networkidle")
     pg.screenshot(path="/tmp/shots/ingresar-360.png", full_page=True)
-    # Contraseña equivocada (RF-1b)
-    pg.fill("input[name=email]:visible", "colo@example.com"); pg.fill("input[name=password]:visible", "mala")
-    pg.click("button:has-text('Ingresar')"); pg.wait_for_selector("main:visible [role=alert]")
-    ok("Revisá el correo y la contraseña" in pg.inner_text("main:visible [role=alert]"), "RF-1b: contraseña equivocada → mensaje sin decir cuál falló")
-    # Cliente de prueba 1 (RF-22): tocar la cuenta completa el formulario
-    pg.click("button:has-text('Cliente de prueba 1')")
-    ok(pg.input_value("input[name=email]:visible") == "cliente1@example.com" and pg.input_value("input[name=password]:visible") != "", "RF-22: la cuenta de prueba completa el formulario")
-    pg.click("button[type=submit]:has-text('Ingresar')"); pg.wait_for_url("**/turnos")
+    bodies.append(pg.content())
+    # S-01: ya no hay formulario de correo y contraseña; las cuentas de prueba son botones que mandan una clave.
+    ok(pg.locator("input[type=password], input[name=email], input[name=password]").count() == 0, "S-01: no hay formulario de correo y contraseña")
+    ok(len(bodies) > 3, f"S-01: se juntó el HTML y los scripts de la página ({len(bodies)} archivos)")
+    ok(not any(w in body for body in bodies for w in ("colo1234", "cliente1234")), "S-01: las contraseñas de las cuentas de prueba no viajan al navegador")
+    # RF-22: tocar la cuenta de prueba entra directo (sin completar ni enviar un formulario).
+    ok(pg.locator("button[name=key][value=cliente1]").count() == 1, "RF-22: cada cuenta de prueba es un botón con su clave")
+    pg.click("button:has-text('Cliente de prueba 1')"); pg.wait_for_url("**/turnos")
     # `visible=true`: Next deja oculta la pantalla de ingreso, que también dice "Modo de prueba" en su ayuda.
     ok(pg.locator("text=Modo de prueba >> visible=true").count() == 0, "RF-22b (oculta desde el 2026-12-25): sin franja 'Modo de prueba'")
     ok(pg.locator("nav[aria-label=Secciones]:visible >> text=Mi perfil").count() == 1, "con sesión, las secciones llevan a 'Mi perfil' (004c)")
@@ -37,7 +45,7 @@ with sync_playwright() as p:
     ok(pg.input_value("input[name=phone]:visible") == "11 3816-3491" and pg.input_value("input[name=name]:visible") == "Martín (demo)", "el perfil guardado vuelve normalizado y con la marca (demo)")
     ok(pg.evaluate("document.cookie").find("sb-") == -1, "RNF-1: la cookie de sesión no se puede leer desde el navegador")
     pg.click("text=Salir >> visible=true >> nth=0"); pg.wait_for_url(B + "/")
-    ok(pg.locator("main:visible input[type=email]").count() == 1, "RF-5: salir vuelve a la pantalla de ingreso")
+    ok(pg.locator("main:visible a:has-text('Entrar con Google')").count() == 1, "RF-5: salir vuelve a la pantalla de ingreso")
 
     # Invitado con un toque (spec 004, RF-4)
     g = b.new_context(viewport={"width": 390, "height": 844}).new_page()
@@ -60,14 +68,14 @@ with sync_playwright() as p:
     # Un cliente de prueba no ve nada de Colo (RF-8, caso 13)
     c = b.new_context(viewport={"width": 390, "height": 844}).new_page()
     c.goto(B + "/", wait_until="networkidle")
-    c.click("button:has-text('Cliente de prueba 2')"); c.click("button[type=submit]:has-text('Ingresar')"); c.wait_for_url("**/turnos")
+    c.click("button:has-text('Cliente de prueba 2')"); c.wait_for_url("**/turnos")
     for path in ("/colo", "/colo/clientes"):
         c.goto(B + path, wait_until="networkidle"); c.wait_for_selector("main:visible h1")
         ok("No tenés acceso" in c.inner_text("main:visible h1") and "Martín" not in c.inner_text("main:visible"), f"RF-8: un cliente que abre {path} no ve datos")
     # Colo (demo)
     pg = b.new_context(viewport={"width": 390, "height": 844}).new_page()
     pg.goto(B + "/", wait_until="networkidle")
-    pg.click("button:has-text('Colo (barbero)')"); pg.click("button[type=submit]:has-text('Ingresar')"); pg.wait_for_url("**/colo")
+    pg.click("button:has-text('Colo (barbero)')"); pg.wait_for_url("**/colo")
     pg.click("nav[aria-label=Secciones]:visible a:has-text('Clientes')"); pg.wait_for_selector("main:visible h1:has-text('Clientes')")
     text = pg.inner_text("main:visible")
     ok("Martín" in text and "Cuenta" in text, "RF-19: Colo ve la lista de clientes")
@@ -79,7 +87,7 @@ with sync_playwright() as p:
     # El cliente no ve su sobrenombre (RF-21)
     m = b.new_context(viewport={"width": 390, "height": 844}).new_page()
     m.goto(B + "/", wait_until="networkidle")
-    m.click("button:has-text('Cliente de prueba 1')"); m.click("button[type=submit]:has-text('Ingresar')"); m.wait_for_url("**/turnos")
+    m.click("button:has-text('Cliente de prueba 1')"); m.wait_for_url("**/turnos")
     m.goto(B + "/perfil", wait_until="networkidle")
     ok("cordobés" not in m.content(), "RF-21: el cliente nunca ve su sobrenombre")
     b.close()

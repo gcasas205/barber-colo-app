@@ -34,11 +34,13 @@ export function CustomerCard({ customer: c, editor, linking }: { customer: Custo
           ) : null}
         </span>
       </div>
-      <p className="cifra text-[17px]">{c.phone ? formatArPhone(c.phone) : "Sin celular todavía"}</p>
-      {/* Spec 008, RF-28: la ficha con la conducta y el historial. */}
-      <Link href={`/colo/clientes/${c.id}`} className="inline-flex min-h-[52px] items-center gap-1.5 self-start font-bold underline decoration-2 underline-offset-4">
-        <FileUser aria-hidden size={18} strokeWidth={2.5} /> Ver ficha
-      </Link>
+      {/* Spec 008, RF-28: la ficha con la conducta y el historial. El celular y la ficha comparten fila. */}
+      <div data-slot="contacto" className="flex flex-wrap items-center justify-between gap-x-4">
+        <p className="cifra text-[17px]">{c.phone ? formatArPhone(c.phone) : "Sin celular todavía"}</p>
+        <Link href={`/colo/clientes/${c.id}`} className="inline-flex min-h-[52px] items-center gap-1.5 font-bold underline decoration-2 underline-offset-4">
+          <FileUser aria-hidden size={18} strokeWidth={2.5} /> Ver ficha
+        </Link>
+      </div>
       {editor}
       {linking}
     </article>

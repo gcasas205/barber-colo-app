@@ -1,6 +1,9 @@
+import { NO_CONNECTION_SAVE } from "./attempt";
+
 /** Textos de error para las personas (RNF-5). Los códigos vienen de los casos de uso; nunca se muestran. */
 const MESSAGES: Record<string, string> = {
-  CREDENTIALS: "No pudimos ingresar. Revisá el correo y la contraseña.",
+  // Spec 002, RF-22 (S-01): las cuentas de prueba. Mismo aviso para todo, sin decir si la cuenta existe.
+  DEMO_UNAVAILABLE: "No pudimos ingresar con esa cuenta de prueba. Probá de nuevo o entrá como invitado.",
   NAME_LENGTH: "El nombre tiene que tener entre 2 y 40 letras.",
   PHONE_INVALID: "Revisá el número: tiene que ser un celular, con código de área.",
   PHONE_FOREIGN: "Revisá el número: tiene que ser un celular, con código de área. Si tu número no es de Argentina, escribile a Colo.",
@@ -12,6 +15,8 @@ const MESSAGES: Record<string, string> = {
   BIRTHDAY_INVALID: "Revisá la fecha: ese día no existe.",
   NICKNAME_LENGTH: "El sobrenombre puede tener hasta 40 letras.",
   TRY_AGAIN: "No pudimos completar el pedido. Probá de nuevo.",
+  // S-07: se cortó la red al enviar un formulario (lo arma `guardedForm`, no un caso de uso).
+  NO_CONNECTION: NO_CONNECTION_SAVE,
 };
 
 export function errorText(code: string | undefined): string | undefined {

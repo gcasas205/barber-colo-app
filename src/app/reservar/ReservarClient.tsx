@@ -2,21 +2,25 @@
 
 import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { APPOINTMENT_POLICY, changeTiming } from "@/modules/appointments";
-import type { Service } from "@/modules/pricing";
+import type { BenefitsSnapshot, Service } from "@/modules/pricing";
 import { computeAvailability, snapshotInput, type ScheduleSnapshot } from "@/modules/schedule";
 import { formatPesos, localDateOf, serverClock, type LocalDate } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { cx } from "@/ui/cx";
 import { Field, TextInput } from "@/ui/Field";
+import { PriceBreakdown } from "@/ui/PriceBreakdown";
 import { Segmented } from "@/ui/Segmented";
+import { confirmNote, reservarEstimate, type ReservarEstimate } from "../_beneficios/estimate";
 import { BookingView } from "../_reservar/BookingView";
 import { ApprovalNotice, BlockedNotice, type BookingEligibilityView } from "../_reservar/ConductNotice";
 import { rescheduleInput } from "../_reservar/reschedule-input";
 import { hour, turnosError, when } from "../_reservar/turno-text";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
+import { GuardedAlert } from "../_sesion/GuardedAlert";
 import { errorText } from "../_sesion/messages";
+import { useGuardedAction } from "../_sesion/useGuardedAction";
 import { bookAction, rescheduleAction, type TurnoResult } from "../turnos/actions";
 import type { TurnoView } from "../turnos/turno-view";
 
@@ -38,6 +42,7 @@ export function ReservarClient({
   turnos,
   turno,
   contact,
+  benefits = null,
 }: {
   services: Service[];
   snapshot: ScheduleSnapshot;
@@ -47,6 +52,8 @@ export function ReservarClient({
   /** Con un turno: cambiar su horario (RF-13). */
   turno: TurnoView | null;
   contact: ContactNeeds;
+  /** Spec 009, RF-24: la foto de beneficios de la cuenta (null: sin estimado, solo el precio). */
+  benefits?: BenefitsSnapshot | null;
 }) {
   const [nowMs, setNowMs] = useState(snapshot.serverNow);
   useEffect(() => {
@@ -117,6 +124,13 @@ export function ReservarClient({
   }
 
   const who = turno ? (turno.isSelf ? null : turno.customerName) : forMember && !forMember.isSelf ? forMember.name : null;
+  // Spec 009, RF-24, caso 40: apenas hay persona, servicio y día (sin horario); al reprogramar, con el precio congelado del turno.
+  const estimate = reservarEstimate(benefits, {
+    customerId: turno ? turno.customerId : (forMember?.customerId ?? ""),
+    countsForBenefits: turno ? turno.countsForBenefits : service.countsForBenefits,
+    basePriceCents: turno ? turno.priceCents : service.priceCents,
+    day: selection.day,
+  });
   return (
     <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-10">
       <section aria-labelledby="titulo-reservar" className="flex min-w-0 flex-col gap-7">
@@ -184,6 +198,8 @@ export function ReservarClient({
           start={selected}
           turno={turno}
           forMember={forMember && !forMember.isSelf ? forMember : null}
+          forName={who}
+          estimate={estimate}
           now={now}
           contact={rescheduling ? { needed: false, name: "", phone: "" } : contact}
           onTaken={() => setSelected(null)}
@@ -194,11 +210,13 @@ export function ReservarClient({
 }
 
 /** RF-10, RF-11: lo que se está por reservar, siempre a la vista, con el botón. */
-function Summary({
+export function Summary({
   service,
   start,
   turno,
   forMember,
+  forName,
+  estimate,
   now,
   contact,
   onTaken,
@@ -207,6 +225,10 @@ function Summary({
   start: number | null;
   turno: TurnoView | null;
   forMember: Member | null;
+  /** De quién es el turno si no es del propio cliente (el estimado y su aviso hablan de esa persona). */
+  forName: string | null;
+  /** Spec 009, RF-24: el descuento estimado del día elegido, o el aviso de que el servicio no suma. */
+  estimate: ReservarEstimate;
   now: Date;
   contact: ContactNeeds;
   onTaken: () => void;
@@ -216,7 +238,7 @@ function Summary({
   const [askContact, setAskContact] = useState(false);
   const [result, setResult] = useState<TurnoResult | null>(null);
   const [lateAsked, setLateAsked] = useState(false);
-  const [pending, run] = useTransition();
+  const { pending, error, run, clearError } = useGuardedAction();
   const nameRef = useRef<HTMLInputElement>(null);
   // Otro horario: lo que dijo el servidor del anterior ya no vale (los datos cargados se conservan).
   const [shownFor, setShownFor] = useState(start);
@@ -224,6 +246,7 @@ function Summary({
     setShownFor(start);
     setResult(null);
     setLateAsked(false);
+    clearError();
   }
   const late = !!turno && (lateAsked || changeTiming({ start: new Date(turno.start), bookedAt: new Date(turno.bookedAt) }, now) === "late");
   const fields = result && !result.ok ? (result.fields ?? {}) : {};
@@ -244,10 +267,11 @@ function Summary({
   function submit() {
     if (start === null) return;
     if (contact.needed && !askContact && !turno) return setAskContact(true); // RF-11: primero, los datos
-    run(async () => {
-      const r = turno
-        ? await rescheduleAction(turno.id, start, late)
-        : await bookAction({ serviceId: service.id, start, name, phone, forCustomerId: forMember?.customerId });
+    run(async (call) => {
+      // Si se corta la red, se queda acá con todo lo escrito y se avisa que se mire si quedó reservado antes de repetir.
+      const r = await call(() =>
+        turno ? rescheduleAction(turno.id, start, late) : bookAction({ serviceId: service.id, start, name, phone, forCustomerId: forMember?.customerId }),
+      );
       // RF-12, RF-13: si sale bien, la acción lleva a Inicio (que arma el mensaje con sus propios datos).
       setResult(r);
       if (r.ok) return;
@@ -260,7 +284,8 @@ function Summary({
     <aside
       aria-labelledby="titulo-tu-reserva"
       className={cx(
-        "sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-col gap-3 border-t-2 border-linea bg-chapa px-4 py-3 shadow-[0_-10px_20px_-16px_rgb(14_23_41/0.5)]",
+        // Arriba de la barra inferior: su alto real es `--alto-barra` (64 px + área segura con piso de 20 px), no 64 px.
+        "sticky bottom-[var(--alto-barra)] z-10 -mx-4 flex flex-col gap-3 border-t-2 border-linea bg-chapa px-4 py-3 shadow-[0_-10px_20px_-16px_rgb(14_23_41/0.5)]",
         "lg:top-32 lg:bottom-auto lg:mx-0 lg:rounded-[var(--radius-chapa)] lg:border-0 lg:p-5 lg:shadow-[var(--shadow-chapa-clara)]",
       )}
     >
@@ -278,10 +303,11 @@ function Summary({
               {when(start)} a {hour(start + service.durationMinutes * 60_000)}
             </span>
           )}
-          <span className="text-tinta-suave"> · {forWho}</span>
+          <span className="whitespace-nowrap text-tinta-suave"> · {forWho}</span>
         </p>
         <p className="cifra shrink-0 text-[20px]">{formatPesos(price)}</p>
       </div>
+      <EstimateNote estimate={estimate} serviceName={service.name} forName={forName} />
       {showContact ? (
         <div className="flex flex-col gap-2 border-t-2 border-linea pt-3">
           <p>Para reservar necesitamos tu nombre y tu celular. Es una sola vez.</p>
@@ -322,6 +348,7 @@ function Summary({
         </p>
       ) : null}
       {formError ? <FormAlert title="No se pudo">{formError}</FormAlert> : null}
+      <GuardedAlert error={error} />
       <Button variant="principal" disabled={start === null || pending} onClick={submit} className="w-full">
         {pending ? "Guardando…" : turno ? (late ? "Cambiar igual" : "Cambiar horario") : "Reservar"}
       </Button>
@@ -329,5 +356,35 @@ function Summary({
         Podés cancelar o cambiar el horario sin problema hasta {APPOINTMENT_POLICY.lateThresholdMinutes / 60} horas antes.
       </p>
     </aside>
+  );
+}
+
+/**
+ * Spec 009, RF-24: el descuento estimado debajo del precio, con `PriceBreakdown` (plegado: total, porcentaje y «Estimado»; el
+ * detalle, a un toque). Es lo que **se estima**, no lo que se cobra: lo definitivo se calcula cuando Colo marca el turno (S-20).
+ * Se anuncia al aparecer (`aria-live`) y sin contenido no ocupa lugar en la barra fija.
+ */
+function EstimateNote({ estimate, serviceName, forName }: { estimate: ReservarEstimate; serviceName: string; forName: string | null }) {
+  return (
+    <div aria-live="polite" className="flex flex-col gap-2 empty:hidden">
+      {estimate?.kind === "discount" ? (
+        <>
+          <PriceBreakdown
+            title="Total"
+            estimated
+            baseCents={estimate.estimate.baseCents}
+            discounts={estimate.estimate.lines}
+            finalCents={estimate.estimate.finalCents}
+            totalPercent={estimate.estimate.totalPercent}
+          />
+          <p className="text-[15px] text-tinta-suave">El descuento se confirma cuando {confirmNote(forName)}.</p>
+        </>
+      ) : null}
+      {estimate?.kind === "not_counted" ? (
+        <p className="text-[15px] text-tinta-suave">
+          {serviceName} no suma para {forName ? `los beneficios de ${forName}` : "tus beneficios"} ni tiene descuento.
+        </p>
+      ) : null}
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 """CSP con nonce en las pantallas (spec 002, RNF-4; desde la 004, todas). Uso: python3 -I tests/e2e/csp.py (app en :3100)."""
+import os
 from playwright.sync_api import sync_playwright
-B = "http://localhost:3100"
+B = os.environ.get("E2E_URL", "http://localhost:3100")  # por defecto :3100; E2E_URL apunta a otra copia (por ejemplo :3105)
 def ok(c, m): print(("✓ " if c else "✗ ") + m)
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -14,7 +15,7 @@ with sync_playwright() as p:
     pg2.on("domcontentloaded", lambda: first.update(theme=pg2.evaluate("document.documentElement.dataset.theme")))
     pg2.goto(B + "/", wait_until="networkidle")
     ok(first.get("theme") == "dark", "el tema elegido abre sin parpadeo en el ingreso (script autorizado por hash)")
-    pg2.click("button:has-text('Cliente de prueba 1')"); pg2.click("button[type=submit]:has-text('Ingresar')")
+    pg2.click("button:has-text('Cliente de prueba 1')")
     pg2.wait_for_url("**/turnos"); pg2.wait_for_selector("main:visible h1")
     pg2.goto(B + "/reservar", wait_until="networkidle")
     ok(pg2.locator("main:visible button[aria-label$='elegir este horario']").count() > 0, "los turnos funcionan con la CSP estricta (scripts de Next con nonce)")

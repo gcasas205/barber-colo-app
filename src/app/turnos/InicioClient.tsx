@@ -3,15 +3,22 @@
 import { CalendarClock, CalendarPlus, CircleCheck, Megaphone, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { APPOINTMENT_POLICY, changeTiming } from "@/modules/appointments";
+import type { BenefitsSnapshot } from "@/modules/pricing";
 import { formatDayLong, formatDayShort, formatPesos, localDateOf, serverClock } from "@/shared/kernel";
 import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
+import { BenefitsCard, benefitsVisible } from "../_beneficios/BenefitsCard";
+import { confirmNote, discountSentence, turnoEstimate, type DiscountEstimate } from "../_beneficios/estimate";
 import { cap, hour, of, TURNO_MESSAGES, turnosError, when } from "../_reservar/turno-text";
 import { FormAlert } from "../_sesion/FormBits";
+import { GuardedAlert } from "../_sesion/GuardedAlert";
+import { useGuardedAction } from "../_sesion/useGuardedAction";
 import { BlockedNotice } from "../_reservar/ConductNotice";
 import { ConfirmBox, StatusChip } from "../_reservar/ConfirmBox";
+import { hasConfirmAction } from "../_reservar/confirm-view";
+import { changeActionClass, TEXT_ACTION } from "../_reservar/plate-actions";
 import { cancelAction, confirmAction, dismissNoticeAction, type TurnoResult } from "./actions";
 import { turnoConfirm, type TurnoView } from "./turno-view";
 
@@ -51,6 +58,8 @@ export function InicioClient({
   cancelId = null,
   serverNow,
   whatsapp = null,
+  benefits = null,
+  guest = false,
 }: {
   name: string | null;
   turnos: TurnoView[];
@@ -62,6 +71,10 @@ export function InicioClient({
   serverNow: number;
   /** Spec 008, RF-19: WhatsApp del local para quien está bloqueado. */
   whatsapp?: string | null;
+  /** Spec 009: la foto de beneficios de la cuenta (null si no hay o si falló la lectura: Inicio sigue sin la tarjeta). */
+  benefits?: BenefitsSnapshot | null;
+  /** Spec 009, RF-31: un invitado con beneficios activos ve solo la nota. */
+  guest?: boolean;
 }) {
   const [nowMs, setNowMs] = useState(serverNow);
   useEffect(() => {
@@ -74,7 +87,6 @@ export function InicioClient({
   // RNF-1 de la 004: al cancelar, se ve enseguida; la pantalla se actualiza de fondo y, cuando llegan los turnos
   // nuevos del servidor (otro arreglo), mandan esos.
   const router = useRouter();
-  const [, startRefresh] = useTransition();
   const [override, setOverride] = useState<{ base: TurnoView[]; turnos: TurnoView[] } | null>(null);
   const current = override && override.base === turnos ? override.turnos : turnos;
   const [message, setMessage] = useState<string | null>(null);
@@ -93,6 +105,44 @@ export function InicioClient({
   const busy = new Set(current.map((t) => t.customerId));
   const free = people.filter((p) => !busy.has(p.customerId));
   const several = people.length > 1;
+  // Spec 009 (RF-27 a RF-31): con tarjeta de beneficios, dos columnas (turnos | beneficios); sin ella, como antes.
+  const withBenefits = benefitsVisible(benefits, people, guest);
+  const cards = (
+    <>
+      {current.length === 0 && !several ? (
+        <Plate className="flex flex-col gap-1 p-5">
+          <p className="text-[17px] font-bold">No tenés turnos reservados.</p>
+          <p className="text-tinta-suave">Elegí el día y el horario, sin escribirle a Colo.</p>
+        </Plate>
+      ) : null}
+      {current.map((t) => (
+        <TurnoCard
+          key={t.id + t.start}
+          turno={t}
+          now={now}
+          title={t.isSelf ? "Tu próximo turno" : `Turno de ${t.customerName}`}
+          askCancel={t.id === cancelId}
+          estimate={turnoEstimate(benefits, t)}
+          onChanged={(next) => setOverride({ base: turnos, turnos: current.map((x) => (x.id === next.id ? next : x)) })}
+          onCancelled={(text) => {
+            setOverride({ base: turnos, turnos: current.filter((x) => x.id !== t.id) });
+            setMessage(text);
+            startTransition(() => router.refresh());
+          }}
+        />
+      ))}
+      {several
+        ? free.map((p) => (
+            <section key={p.customerId} aria-label={p.isSelf ? "Vos" : p.name} className="flex flex-col gap-3">
+              <h2 className="text-[20px] font-bold">{p.isSelf ? "Vos" : p.name}</h2>
+              <Plate className="p-5">
+                <p className="text-tinta-suave">Sin turno reservado.</p>
+              </Plate>
+            </section>
+          ))
+        : null}
+    </>
+  );
 
   return (
     <div className="flex flex-col gap-7">
@@ -104,38 +154,15 @@ export function InicioClient({
       ) : null}
       {notice ? <BarberNotice notice={notice} /> : null}
 
-      <div className="grid gap-7 lg:grid-cols-2 lg:items-start">
-        {current.length === 0 && !several ? (
-          <Plate className="p-5">
-            <p className="text-[17px]">No tenés turnos reservados.</p>
-          </Plate>
-        ) : null}
-        {current.map((t) => (
-          <TurnoCard
-            key={t.id + t.start}
-            turno={t}
-            now={now}
-            title={t.isSelf ? "Tu próximo turno" : `Turno de ${t.customerName}`}
-            askCancel={t.id === cancelId}
-            onChanged={(next) => setOverride({ base: turnos, turnos: current.map((x) => (x.id === next.id ? next : x)) })}
-            onCancelled={(text) => {
-              setOverride({ base: turnos, turnos: current.filter((x) => x.id !== t.id) });
-              setMessage(text);
-              startRefresh(() => router.refresh());
-            }}
-          />
-        ))}
-        {several
-          ? free.map((p) => (
-              <section key={p.customerId} aria-label={p.isSelf ? "Vos" : p.name} className="flex flex-col gap-3">
-                <h2 className="text-[20px] font-bold">{p.isSelf ? "Vos" : p.name}</h2>
-                <Plate className="p-5">
-                  <p className="text-tinta-suave">Sin turno reservado.</p>
-                </Plate>
-              </section>
-            ))
-          : null}
-      </div>
+      {withBenefits ? (
+        // DESIGN.md, inicio del cliente: turno | beneficios. Las chapas de turno, apiladas a la izquierda; los beneficios, a la derecha.
+        <div className="grid gap-7 lg:grid-cols-2 lg:items-start">
+          <div className="flex flex-col gap-7">{cards}</div>
+          <BenefitsCard snapshot={benefits} people={people} now={now} guest={guest} />
+        </div>
+      ) : (
+        <div className="grid gap-7 lg:grid-cols-2 lg:items-start">{cards}</div>
+      )}
 
       {free
         .filter((p) => p.blocked)
@@ -168,7 +195,7 @@ function barberNoticeText(n: NoticeView): string {
 
 /** RF-20 de la 004 (y RF-18 de la 007): lo que hizo Colo, hasta que el cliente lo cierra. */
 function BarberNotice({ notice }: { notice: NoticeView }) {
-  const [pending, run] = useTransition();
+  const { pending, error, run } = useGuardedAction();
   return (
     <Plate className="flex flex-col items-start gap-3 p-5 shadow-[inset_0_0_0_2px_var(--alerta)]" role="alert">
       <p className="inline-flex items-start gap-2 text-[18px] font-bold">
@@ -182,9 +209,10 @@ function BarberNotice({ notice }: { notice: NoticeView }) {
           <span className="font-bold">Motivo:</span> {notice.reason}
         </p>
       )}
-      <Button variant="secundario" disabled={pending} onClick={() => run(() => dismissNoticeAction(notice.eventId))}>
+      <Button variant="secundario" disabled={pending} onClick={() => run(async (call) => void (await call(() => dismissNoticeAction(notice.eventId), "read")))}>
         Entendido
       </Button>
+      <GuardedAlert error={error} />
     </Plate>
   );
 }
@@ -194,6 +222,7 @@ function TurnoCard({
   turno,
   now,
   title,
+  estimate,
   askCancel,
   onCancelled,
   onChanged,
@@ -201,6 +230,8 @@ function TurnoCard({
   turno: TurnoView;
   now: Date;
   title: string;
+  /** Spec 009, RF-23: el descuento estimado (null: solo el precio). */
+  estimate: DiscountEstimate | null;
   /** Spec 006, RF-38: abre la confirmación de cancelar al mostrarse (nunca cancela sola). */
   askCancel: boolean;
   onCancelled: (text: string) => void;
@@ -220,28 +251,30 @@ function TurnoCard({
   }, [askCancel]);
   const [lateAsked, setLateAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, run] = useTransition();
+  const { pending, error: cancelNetError, run } = useGuardedAction();
   const timing = changeTiming({ start: new Date(turno.start), bookedAt: new Date(turno.bookedAt) }, now);
   const late = lateAsked || timing === "late";
   const started = timing === "started";
   const limit = turno.customerReschedules >= APPOINTMENT_POLICY.maxCustomerReschedules;
   const day = localDateOf(new Date(turno.start));
+  const confirmView = turnoConfirm(turno, now);
 
   // Spec 007, RF-11 y RF-13: confirmar o "Voy igual". La tarjeta cambia con la respuesta; Inicio se revalida.
-  const [confirmPending, runConfirm] = useTransition();
+  const { pending: confirmPending, error: confirmNetError, run: runConfirm } = useGuardedAction();
   const [confirmError, setConfirmError] = useState<string | null>(null);
   function confirm() {
     setConfirmError(null);
-    runConfirm(async () => {
-      const r: TurnoResult = await confirmAction(turno.id);
+    runConfirm(async (call) => {
+      const r: TurnoResult = await call(() => confirmAction(turno.id));
       if (r.ok && r.turno) onChanged(r.turno);
       else if (!r.ok) setConfirmError(turnosError(r.error));
     });
   }
 
   function cancel() {
-    run(async () => {
-      const r: TurnoResult = await cancelAction(turno.id, late);
+    setError(null);
+    run(async (call) => {
+      const r: TurnoResult = await call(() => cancelAction(turno.id, late));
       const what = of(turno);
       if (r.ok) return onCancelled(r.late ? `Cancelaste ${what}. Quedó registrado como cancelación tarde.` : `Cancelaste ${what}.`);
       if (r.confirmLate) return setLateAsked(true);
@@ -261,9 +294,30 @@ function TurnoCard({
           <p className="font-bold">Colo tiene que aprobarlo. Si no lo aprueba hasta 1 h antes, se cancela solo.</p>
         ) : null}
         <p className="text-sobre-esmalte-suave">
-          {turno.serviceName} · {hour(turno.start)} a {hour(turno.end)} · <span className="cifra text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
+          {turno.serviceName} · <span className="cifra">{hour(turno.start)} a {hour(turno.end)}</span>
+          {estimate ? null : (
+            <>
+              {" "}
+              · <span className="cifra whitespace-nowrap text-sobre-esmalte">{formatPesos(turno.priceCents)}</span>
+            </>
+          )}
         </p>
-        <ConfirmBox confirm={turnoConfirm(turno, now)} lateSent={turno.lateConfirmed} pending={confirmPending} onConfirm={confirm} error={confirmError} />
+        {estimate ? (
+          <div className="flex flex-col gap-1">
+            <p className="flex flex-wrap items-baseline gap-x-2 text-sobre-esmalte-suave">
+              <s className="cifra whitespace-nowrap">
+                <span className="sr-only">antes </span>
+                {formatPesos(estimate.baseCents)}
+              </s>
+              <span className="cifra whitespace-nowrap text-[21px] font-bold text-sobre-esmalte">{formatPesos(estimate.finalCents)}</span>
+              <span className="font-bold text-sobre-esmalte">estimado</span>
+            </p>
+            <p className="text-[15px] text-sobre-esmalte-suave">
+              {discountSentence(estimate)} Se confirma cuando {confirmNote(turno.isSelf ? null : turno.customerName)}.
+            </p>
+          </div>
+        ) : null}
+        <ConfirmBox confirm={confirmView} lateSent={turno.lateConfirmed} pending={confirmPending} onConfirm={confirm} error={confirmError} />
         {started ? (
           <p className="text-sobre-esmalte-suave">{TURNO_MESSAGES.STARTED}</p>
         ) : !confirming ? (
@@ -271,17 +325,14 @@ function TurnoCard({
             {limit ? (
               <p className="text-[15px] text-sobre-esmalte-suave">{TURNO_MESSAGES.RESCHEDULE_LIMIT}</p>
             ) : (
-              <Link
-                href={`/reservar?cambiar=${encodeURIComponent(turno.id)}`}
-                className="inline-flex min-h-[52px] items-center gap-2 rounded-[var(--radius-control)] bg-chapa px-5 font-bold text-tinta shadow-[var(--shadow-chapa-control)] focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
-              >
+              <Link href={`/reservar?cambiar=${encodeURIComponent(turno.id)}`} className={changeActionClass(hasConfirmAction(confirmView, turno.lateConfirmed))}>
                 <CalendarClock aria-hidden size={20} strokeWidth={2.5} /> Cambiar horario
               </Link>
             )}
             <button
               type="button"
               onClick={() => (setError(null), setConfirming(true))}
-              className="min-h-[52px] px-1 font-bold underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
+              className={TEXT_ACTION}
             >
               Cancelar turno
             </button>
@@ -290,6 +341,8 @@ function TurnoCard({
       </Plate>
 
       {error ? <FormAlert title="No se pudo">{error}</FormAlert> : null}
+      <GuardedAlert error={confirmNetError} />
+      <GuardedAlert error={cancelNetError} />
       {confirming && !started ? (
         <div role="alert" className="flex flex-col gap-3 rounded-[var(--radius-control)] bg-alerta-fondo p-4 shadow-[inset_0_0_0_2px_var(--alerta)]">
           <p className="inline-flex items-start gap-2 font-bold">

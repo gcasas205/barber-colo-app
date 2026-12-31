@@ -34,7 +34,7 @@ publica eventos.
 | 2 | **Agenda** | Soporte | Cuándo atiende el barbero y qué horarios se ofrecen | Agenda, Franjas, Bloqueos |
 | 3 | **Clientes** | Soporte | Quién se atiende, de qué cuenta depende y cómo se lo contacta | Cliente (persona atendida) |
 | 4 | **Conducta** | Soporte | Faltas seguidas y si un cliente puede reservar | Ficha de conducta, Política de faltas |
-| 5 | **Precios y beneficios** | Soporte | Qué servicios hay, cuánto cuestan y duran, y qué descuento corresponde | Servicio, Reglas de beneficio, Visitas computables |
+| 5 | **Precios y beneficios** | Soporte | Qué servicios hay, cuánto cuestan y duran, y qué descuento corresponde | Servicio, Reglas de beneficio (las visitas se cuentan, no se guardan) |
 | 6 | **Notificaciones** | Genérico | Entregar avisos al celular y dentro de la app | Suscripciones, Notificaciones |
 | 7 | **Identidad** | Genérico | Quién inicia sesión y con qué rol | Usuario (lo resuelve el proveedor de login) |
 | 8 | **Estadísticas** | Modelo de lectura | Indicadores, inicio del día y ficha 360 del barbero. Solo lee; nadie depende de él | Nada (ver [`estadisticas-crm.md`](estadisticas-crm.md)) |
@@ -105,9 +105,9 @@ Estos términos se usan igual en la interfaz, en las specs y en el código (en i
 | **Habilitación** (`BookingEligibility`) | Si un cliente puede reservar: `normal`, `requiere aprobación` o `bloqueado`. |
 | **Servicio** (`Service`) | Lo que se reserva: Corte, Completo (corte, barba y cejas) o Claritos. Tiene descripción, duración, precio y si suma para beneficios. |
 | **Precio base** | Precio del servicio congelado en el turno al momento de reservar. |
-| **Beneficio** (`Benefit`) | Regla de descuento: "el N.º corte del mes" o "cada N cortes". |
-| **Visita computable** | Turno marcado como Asistió. Es lo único que cuenta para beneficios. |
-| **Liquidación** (`Settlement`) | Foto del precio de un turno asistido: precio base, descuentos aplicados y precio final. |
+| **Beneficio** (`Benefit`) | Regla de descuento que edita Colo: "el N.º corte del mes" (solo la visita N del mes), "corte n.º N" (cada N cortes: N, 2N, 3N…) o "cumpleaños" (una vez por cumpleaños, con un margen de 0 a 7 días a cada lado). Porcentaje entero de 1 a 100. Se apaga, no se borra. |
+| **Visita computable** | Turno Asistió de un servicio que suma para beneficios y de una persona que acumula (todos menos el invitado que se registró solo). Es lo único que cuenta para beneficios. **No es una tabla**: se cuenta desde los turnos (`appointments.counts_for_benefits`), así no hay contadores que se desincronicen al corregir o al vincular. |
+| **Liquidación** (`Settlement`) | Foto del precio de un turno asistido: precio base, descuentos aplicados (cada uno con el beneficio, el porcentaje y el monto del momento) y precio final. Se calcula **al marcar Asistió**, se guarda en el turno (`discount_cents`, `final_price_cents`) y su detalle en `settlement_discounts`. |
 | **Progreso** | Cuánto le falta a un cliente para cada beneficio (por ejemplo, "7 de 10"). |
 | **Enlace de turno** (`AppointmentLink`) | Dirección secreta para que alguien sin cuenta vea, confirme o cancele un turno. |
 | **Cliente** (`Customer`) | **Persona que se atiende** (la que se corta el pelo). Tiene su propio historial, faltas y beneficios. |
@@ -255,16 +255,12 @@ classDiagram
             <<aggregate root>>
             id
             kind : NTH_IN_MONTH | EVERY_NTH | BIRTHDAY
-            n : int
-            discount : Percentage
+            n : int  (1 a 20, solo visitas)
+            percent : int  (1 a 100)
+            windowDays : int  (0 a 7, solo cumpleaños)
             deactivatedAt?
         }
-        class CountableVisit {
-            <<entity>>
-            customerId
-            appointmentId
-            localDate
-        }
+        %% Sin CountableVisit: las visitas se cuentan desde los turnos Asistió (spec 009, DT-2)
     }
 
     namespace Notificaciones {
@@ -319,7 +315,7 @@ se cumplen siempre. Entre agregados, la consistencia es eventual (vía eventos).
 | **Agenda** | I-8. Las franjas de un mismo día no se superponen. <br>I-9. El paso de la agenda es mayor que cero y divide la hora en partes iguales (5, 10, 15, 20, 30 o 60 min). | RN-01, RN-02, RN-04, RN-30 |
 | **Cliente** | I-10. El teléfono está normalizado (formato internacional) y es único entre clientes no vinculados. Lo tienen el titular y los clientes manuales; las personas a cargo usan el del titular. <br>I-11. Un cliente vinculado no puede volver a vincularse. <br>I-17. Una cuenta tiene exactamente un titular y hasta [5] personas a cargo. <br>I-18. Una persona a cargo no tiene cuenta, email ni teléfono propios. | RF-14, RF-18, RNF-07, P-16 |
 | **Ficha de conducta** | I-12. Las faltas seguidas nunca son negativas y vuelven a cero con una asistencia. <br>I-13. La habilitación se **calcula**, no se guarda: bloqueado manual > faltas ≥ umbral > normal. | RN-12 a RN-17 |
-| **Regla de beneficio** | I-14. N ≥ 1 (salvo BIRTHDAY) y descuento entre 1 % y 100 %. <br>I-14b. BIRTHDAY se aplica como máximo una vez por cliente y año. <br>I-15. Desactivar una regla no altera liquidaciones pasadas. | RN-18 a RN-23, RF-33 |
+| **Regla de beneficio** | I-14. N de 1 a 20 (salvo BIRTHDAY, que lleva un margen de 0 a 7 días) y descuento entero entre 1 % y 100 %; un solo beneficio activo por tipo y N; la suma de los porcentajes de los activos no pasa de 100 % (spec 009, S-4: la valida el caso de uso con la fila de ajustes bloqueada, no un `check`). <br>I-14b. BIRTHDAY se aplica como máximo **una vez por cumpleaños** de cada persona (un cumpleaños del 2/1 con turno el 31/12 es el del año siguiente; el 29/2 cuenta como 28/2 en años no bisiestos); lo impide un índice único en la base. <br>I-15. Desactivar o editar una regla no altera liquidaciones pasadas: cada descuento guarda una copia de los valores del momento. | RN-18 a RN-23, RF-33 |
 | **Servicio** | I-16. Duración mayor que cero y múltiplo del paso de la agenda; precio mayor que cero; nombre único entre los activos. | RN-06, RN-35 a RN-39 |
 
 ## 6. Ciclo de vida del Turno (actualizado)
@@ -382,9 +378,9 @@ stateDiagram-v2
 | `AppointmentReleased` | Turnos | turno | Notificaciones: aviso al cliente |
 | `AppointmentCancelled` | Turnos | turno, por quién, ¿tarde?, motivo | Notificaciones: aviso a la otra parte (con el motivo si canceló el barbero) |
 | `AppointmentRescheduled` | Turnos | turno, horario anterior y nuevo, por quién, ¿tarde?, motivo | Notificaciones: aviso a la otra parte |
-| `AttendanceRegistered` | Turnos | turno, cliente, fecha local, ¿asistió?, liquidación | Conducta: suma o resetea faltas. Precios: registra la visita computable |
+| `AttendanceRegistered` | Turnos | turno, cliente, fecha local, ¿asistió?, liquidación | Conducta: suma o resetea faltas. Precios: nada que registrar (la visita es el propio turno Asistió; la liquidación sale de `settle` y se guarda con la marca) |
 | `NoShowThresholdReached` | Conducta | cliente | Notificaciones: aviso al cliente de la política |
-| `BenefitReached` | Precios | cliente, beneficio | Notificaciones: "tu próximo corte tiene X % off" |
+| `BenefitReached` | Precios | cliente, beneficio | Notificaciones: "tu próximo corte tiene X % off". En la 009 no es un evento diferido: el aviso `benefit_next_cut` se crea en la misma transacción de marcar |
 | `SlotBlocked` | Agenda | rango | Turnos: cancela por barbero los turnos activos del rango |
 
 **Garantía de entrega.** Un evento se registra en la misma operación que el cambio que lo produce
@@ -405,13 +401,32 @@ Son el centro de los tests.
 | `dueActions` | Turnos | turnos activos, ahora, política → recordatorios, pedidos y vencimientos que corresponden ahora |
 | `eligibility` | Conducta | ficha, política → normal / requiere aprobación / bloqueado |
 | `applicableDiscounts` | Precios | servicio, visitas previas del cliente, fecha local del turno, reglas activas → descuentos (ninguno si el servicio no suma para beneficios) |
-| `settle` | Precios | precio base, descuentos → liquidación (suma de porcentajes, redondeo a centavos) |
-| `isBirthdayWeek` | Precios | fecha de nacimiento (día y mes), fecha local del turno, parámetros → sí / no (cuidado con fin de año y 29/2) |
-| `benefitProgress` | Precios | visitas del cliente, hoy, reglas → progreso por beneficio |
+| `settle` | Precios | precio base, descuentos → liquidación. **Cada monto = `floor(base × porcentaje / 100)` sobre el precio base** (nunca sobre el precio ya descontado); el descuento total es la suma de los montos y el detalle por beneficio suma exactamente ese total; si los descuentos pasaran del base se recortan en orden para que el final no sea negativo; un monto 0 se descarta; con 100 % el final es $ 0. Con precios en pesos enteros no hay resto (spec 009, DT-6) |
+| `birthdayOccurrence`, `birthdayWindow`, `birthdayPairsInWindow` | Precios | (día y mes), fecha local, margen → el cumpleaños cuya ventana contiene el día (años y−1, y, y+1: fin de año; 29/2 → 28/2 si no es bisiesto); la ventana con su último día y su vencimiento a las 00:00 del día siguiente; los (día, mes) que cumplen en la ventana de hoy (lo usa el reloj) |
+| `validateBenefit`, `nextCutBenefits` | Precios | borrador y demás activos → válido o el error de RF-2 (forma, duplicado, suma > 100 %); suma de visitas y reglas → los beneficios que tendría el próximo corte (solo de visitas; el del mes solo si el turno es del mes en curso) |
+| `benefitProgress` | Precios | resumen de visitas (total y del mes en curso), hoy, reglas → barra por beneficio de visitas y estado del cumpleaños (sin cargar, pronto, disponible, usado) |
 | `customerHealth` | Clientes | visitas del cliente, ¿turno futuro?, hoy, parámetros → al día / se enfría / perdido (P-13) |
 
+**Cómo se redondea y cuánto vale cada beneficio (spec 009, ejemplos con los tests de `benefits.test.ts`).**
+Los precios y los descuentos son centavos enteros y los porcentajes son enteros, sin decimales binarios. Cada beneficio se calcula
+**sobre el precio base**, se redondea **hacia abajo a centavos enteros** y recién después se suman; el total es esa suma, así el detalle por
+beneficio siempre suma exactamente el descuento total y el precio final es el base menos ese total. Con precios en pesos enteros
+(los que admite Ajustes) no queda resto.
+
+| Caso | Cálculo | Resultado |
+|---|---|---|
+| Corte $ 18.000, 4.º del mes | 10 % de 1.800.000 centavos = 180.000 | descuento $ 1.800, final $ 16.200 |
+| Corte $ 18.000, 4.º del mes y corte n.º 10 | 180.000 + 270.000 | descuento $ 4.500 (25 %), final $ 13.500 |
+| Completo $ 20.000, los tres a la vez | 200.000 + 300.000 + 300.000 | descuento $ 8.000 (40 %), final $ 12.000 |
+| 12.345 centavos con 10 % y 15 % | floor(1.234,5) + floor(1.851,75) = 1.234 + 1.851 | descuento 3.085, final 9.260 (el detalle suma el total) |
+| 999 centavos con dos de 33 % | 329 + 329 | 658; redondear el 66 % de una vez daría 659 y el detalle no sumaría el total |
+| Descuentos que pasan del base | se recortan en orden hasta que la suma sea el base | final $ 0, nunca negativo; con 100 % el turno queda en $ 0 y la visita cuenta igual |
+
+**Qué no existe:** una tabla de visitas (`countable_visits`) ni contadores. La barra "3 de 4" cuenta los turnos Asistió que cuentan del mes
+en curso; "7 de 10" es el total de visitas módulo N. Por eso corregir una marca o vincular un cliente (los turnos se mueven) no desincroniza nada.
+
 **Simplificación que surge del modelo:** el progreso mensual **no se reinicia con una tarea programada**
-(RF-31). Se calcula contando las visitas computables del mes en curso; el 1.º de cada mes el conteo da
+(RF-31). Se calcula contando las visitas del mes en curso (los turnos Asistió que cuentan, con su mes en hora de Buenos Aires); el 1.º de cada mes el conteo da
 cero solo.
 
 ## 9. Decisiones del modelado
@@ -420,7 +435,7 @@ cero solo.
 |---|---|
 | P-04 ✅ | Si el barbero no aprueba ni rechaza una reserva pendiente antes del pedido de confirmación (1 h antes), se rechaza sola y se avisa al cliente. A un cliente que requiere aprobación solo se le ofrecen horarios a [2 h] o más. |
 | P-05 ✅ | El barbero puede cancelar un turno sin consecuencias para el cliente. **Escribe obligatoriamente el motivo**, que le llega al cliente en la notificación. |
-| P-06 ✅ | El barbero puede corregir una marca de asistencia (Asistió ↔ Faltó) hasta **[48 h]** después. Se recalculan faltas seguidas y visitas computables, y queda en el historial. |
+| P-06 ✅ | El barbero puede corregir una marca de asistencia (Asistió ↔ Faltó) hasta **[48 h]** después. Se recalculan las faltas seguidas y la visita cuenta o deja de contar; Asistió → Faltó borra la liquidación de ese turno y Faltó → Asistió la calcula con las visitas previas a ese turno. Los demás turnos ya marcados **no** se recalculan. Queda en el historial. |
 | P-07 ✅ | **Hay reprogramación desde la primera versión** (reglas en P-14). |
 | P-08 ✅ | Al cargar un turno a mano, el barbero busca al cliente por **nombre o teléfono** y solo crea uno nuevo si no existe. |
 | P-09 ✅ | Si un turno quedó SinConfirmar y el cliente vino igual, el barbero puede marcar Asistió directamente. |
@@ -452,11 +467,11 @@ enlace. No es cancelar y reservar de nuevo.
 
 ### P-15 ✅ Descuento de cumpleaños
 
-- Nuevo tipo de beneficio **BIRTHDAY**: [15 %] en un corte cuya fecha caiga en la **semana del
-  cumpleaños** (de [3] días antes a [3] días después), **una vez por año**.
+- Nuevo tipo de beneficio **BIRTHDAY**: [15 %] en un corte cuya fecha caiga en la **ventana del
+  cumpleaños** (de [3] días antes a [3] días después; el margen es editable de 0 a 7 y los textos dicen "hasta el sábado 9", no "esta semana"), **una vez por cumpleaños**.
 - Requiere que el cliente haya cargado día y mes de nacimiento (P-12).
 - Se suma a los otros descuentos (D-05).
-- El cliente recibe una notificación al empezar esa semana con el enlace para reservar.
+- El cliente con cuenta recibe una notificación desde las 10:00 (hora de Buenos Aires) del primer día en que el reloj corre con la ventana abierta, con el enlace para reservar; no si ya usó el descuento ni si está bloqueado (spec 009, S-15).
 
 ### P-16 ✅ Reserva para personas a cargo
 

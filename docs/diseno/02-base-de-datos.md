@@ -18,7 +18,7 @@ Guía: skills `supabase` y `supabase-postgres-best-practices`
 | 2 | **Cada tabla pertenece a un módulo** y solo el código de ese módulo la escribe. Las referencias entre módulos son por clave foránea al identificador, nunca por columnas copiadas. | Dominio §1 |
 | 3 | **La base garantiza lo que nunca puede fallar**: horario único, transiciones válidas, precio inmutable, montos enteros. El resto de las reglas viven en TypeScript. | ADR-04 |
 | 4 | **Instantes en `timestamptz` (UTC)**; fechas del calendario del local en `date`, calculadas en la zona del local. | Constitución, principio 6 |
-| 5 | **Montos en centavos (`integer`)**, sumas en `bigint`, porcentajes en **puntos básicos** (`1500` = 15 %). Nada de `float` ni `numeric` para plata. | Constitución, principio 7 |
+| 5 | **Montos en centavos (`integer`)**, sumas en `bigint`, porcentajes en **puntos básicos** (`1500` = 15 %) — *excepción de la spec 009: los beneficios guardan `percent` entero de 1 a 100, ver 3.5*. Nada de `float` ni `numeric` para plata. | Constitución, principio 7 |
 | 6 | **RLS activado en todas las tablas**, aunque no se expongan (defensa en profundidad). | Skill `supabase`, regla 5 |
 | 7 | **Nombres en inglés, minúscula y `snake_case`**; `text` en lugar de `varchar`; `check` para todos los rangos. | Skill de Postgres (`schema-*`), constitución, principio 10 |
 | 8 | **Claves:** `uuid` en lo que se ve en URLs o se comparte entre módulos (turnos, clientes); `bigint identity` en tablas internas de alto volumen (historial, outbox, notificaciones). | Skill de Postgres (`schema-primary-keys`), volumen de una barbería |
@@ -36,7 +36,6 @@ erDiagram
     CUSTOMERS ||--o{ APPOINTMENTS : "reserva"
     APPOINTMENTS ||--o{ APPOINTMENT_HISTORY : "historial"
     APPOINTMENTS ||--o{ SETTLEMENT_DISCOUNTS : "descuentos"
-    APPOINTMENTS ||--o| COUNTABLE_VISITS : "visita"
     CANCELLATION_REASONS ||--o{ APPOINTMENTS : "motivo"
     SERVICES ||--o{ APPOINTMENTS : "servicio"
     BENEFIT_RULES ||--o{ SETTLEMENT_DISCOUNTS : "aplica"
@@ -72,6 +71,9 @@ erDiagram
         timestamptz confirmation_requested_at
         text link_token_hash "único"
         integer final_price_cents "solo si attended"
+        integer discount_cents "solo si attended (spec 009)"
+        boolean counts_for_benefits "solo si attended: si la visita cuenta (spec 009)"
+        smallint birthday_year "año del cumpleaños que recibió el descuento (spec 009)"
         payment_method payment_method
         integer version
     }
@@ -98,21 +100,16 @@ erDiagram
         benefit_kind kind
         smallint n
         smallint window_days
-        integer discount_bps
+        smallint percent "entero 1 a 100 (spec 009, no puntos básicos)"
         timestamptz deactivated_at "null = activa"
     }
     SETTLEMENT_DISCOUNTS {
         uuid appointment_id PK
         smallint benefit_rule_id PK
-        uuid customer_id
-        integer discount_bps
+        text kind "copia del momento"
+        smallint n "copia del momento"
+        smallint percent "copia del momento"
         integer amount_cents
-        smallint birthday_year
-    }
-    COUNTABLE_VISITS {
-        uuid appointment_id PK
-        uuid customer_id FK
-        date local_date
     }
     NOTIFICATIONS {
         bigint id PK
@@ -191,6 +188,8 @@ create type app.customer_role     as enum ('holder', 'dependent', 'manual');
 | Precio base inmutable | *Trigger* que rechaza cambios de `base_price_cents` después del alta | I-4 |
 | Liquidación solo si asistió | `check ((status = 'attended') = (final_price_cents is not null))` | I-6 |
 | Montos válidos | `base_price_cents >= 0`, `final_price_cents between 0 and base_price_cents` | — |
+| Liquidación coherente (spec 009) | `appointments_settlement_detail` (descuento y "cuenta" van si y solo si es Asistió), `appointments_discount_counts` (un descuento solo en una visita que cuenta), `appointments_discount_amount` (`final = precio − descuento`, con `final_price_cents is not null` explícito) y `appointments_birthday_year` (solo en un Asistió que cuenta). Que Σ de `settlement_discounts` = `discount_cents` **no** es un check (una fila no suma otras): lo prueba la integración | I-6, I-14b |
+| Cumpleaños una vez por cumpleaños (spec 009) | Índice único parcial `appointments_birthday_year_idx on (customer_id, birthday_year) where birthday_year is not null`; pasar el turno a Faltó (`birthday_year = null` en el mismo `update`) lo libera | I-14b |
 | Horario coherente | `ends_at > starts_at` | — |
 | Límite de reprogramaciones | `customer_reschedules between 0 and 2` (el máximo real sale de la política; el `check` es el techo) | I-7b |
 | Enlace secreto | Se guarda **el hash SHA-256 del token**, nunca el token. Único. No tiene vencimiento propio: vale mientras el turno esté activo y no haya terminado (`status` y `ends_at`) | RNF-06 |
@@ -223,12 +222,13 @@ La **habilitación** (normal / requiere aprobación / bloqueado) no se guarda: s
 | Tabla | Columnas clave | Restricciones |
 |---|---|---|
 | `services` | `id smallint`, `name`, `description`, `duration_minutes`, `price_cents`, `counts_for_benefits`, `position`, `deactivated_at` | `price_cents > 0`; `duration_minutes > 0` y múltiplo del paso (lo valida el caso de uso, porque el paso vive en otra tabla); `name` único entre los activos (I-16). Datos iniciales: Corte, Completo, Claritos (D-10) |
-| `benefit_rules` | ver diagrama, `created_at`. Activa = `deactivated_at is null` | `kind in ('nth_in_month','every_nth','birthday')`; `n >= 1` salvo `birthday`; `window_days` solo en `birthday`; `discount_bps between 100 and 10000` (I-14) |
-| `countable_visits` | ver diagrama, `created_at` | Una por turno asistido; índice `(customer_id, local_date)`. Es una **proyección** (sección 3.8) |
-| `settlement_discounts` | ver diagrama, `kind` | **Cumpleaños una vez por año** (I-14b): índice único parcial `(customer_id, birthday_year) where kind = 'birthday'` |
+| `benefit_rules` | ver diagrama, `created_at`, `updated_at`, `window_days`. Activa = `deactivated_at is null`. Semilla: 4.º corte del mes 10 %, corte n.º 10 15 %, cumpleaños 15 % con 3 días | `kind in ('nth_in_month','every_nth','birthday')` (`text` con `check`, no enum); `n between 1 and 20` o nulo (`benefit_rules_n`); `percent between 1 and 100` (I-14); `window_days between 0 and 7`; forma por tipo (`benefit_rules_shape`: cumpleaños con ventana y sin N, los otros con N y sin ventana); índice único parcial `(kind, coalesce(n, 0)) where deactivated_at is null`. `app_server`: `select, insert, update`, **sin `delete`** (se apagan). La suma de activos ≤ 100 % la valida el caso de uso con la fila de ajustes bloqueada |
+| `settlement_discounts` | `appointment_id`, `benefit_rule_id`, `kind`, `n`, `percent`, `amount_cents` (copia de los valores del momento: editar o apagar la regla no cambia lo guardado) | PK `(appointment_id, benefit_rule_id)`; `on delete cascade` con el turno y `restrict` con la regla; checks de `kind`, `percent` 1–100, `amount_cents > 0` y `n` coherente con el tipo; índice de la FK a la regla; `app_server`: `select, insert, delete`. **No lleva `customer_id`** (se desactualizaría al vincular, 005: se obtiene por el turno) ni `birthday_year` (vive en `appointments`) |
 
-Al corregir una asistencia (P-06) se borran la visita computable y los descuentos de ese turno en la
-misma transacción, y se vuelven a crear si corresponde.
+Al corregir una asistencia (P-06) se borran la liquidación y los descuentos de ese turno en la
+misma transacción (un solo `update` con un `delete` de `settlement_discounts` en un `with`), y se vuelven a crear si corresponde.
+
+**Desvíos de la spec 009 respecto de este diseño** (los documenta `specs/009-fidelizacion/plan.md` §2): (1) `percent` entero en lugar de `discount_bps`; (2) **sin `countable_visits`**: las visitas se cuentan desde `appointments` (`counts_for_benefits`) con un índice que ya existía (`appointments_customer_marks_idx`), porque una proyección hay que mantenerla con cada marca, corrección y vinculación; (3) el año del cumpleaños vive en `appointments.birthday_year` y no en `settlement_discounts`; (4) `window_days` es simétrico (los mismos días antes y después); (5) la liquidación del turno se guarda en tres columnas nuevas de `appointments` (`discount_cents`, `counts_for_benefits`, `birthday_year`); el precio base sigue siendo `price_cents`. Relleno de los Asistió anteriores: descuento 0 y `counts_for_benefits` según el servicio y el rol **actual** del cliente (riesgo R-12, consulta previa en `specs/009-fidelizacion/t2-consulta-previa.sql`).
 
 ### 3.6 Notificaciones (`notifications`)
 
@@ -264,8 +264,8 @@ El esquema está normalizado; la redundancia que queda es intencional y de tres 
 | Tipo | Columnas | Por qué existe | Cómo no se desincroniza |
 |---|---|---|---|
 | **Fotos históricas** | `appointments.base_price_cents`, `appointments.ends_at`, `settlement_discounts.kind` | Congelan hechos que pueden cambiar después (precio D-09, duración del servicio, regla de descuento) | No se desincronizan: son el registro de lo que pasó |
-| **Atajos dentro del agregado** | `appointments.status` (vs. historial), `final_price_cents`, `customer_reschedules`, `domain_events.dispatched_at`, `settlement_discounts.customer_id` y `birthday_year` | Velocidad de consulta, restricciones e índices que necesitan el dato en la misma fila | Se escriben en la **misma transacción** que su origen |
-| **Proyecciones entre módulos** | `countable_visits` (Precios), `conduct_records.consecutive_no_shows` (Conducta) | Cada módulo decide con sus propios datos, sin leer las tablas de Turnos (bajo acoplamiento) | Se **recalculan desde cero** con cada evento (idempotentes ante duplicados y correcciones P-06) y una **reconciliación** las compara con el origen |
+| **Atajos dentro del agregado** | `appointments.status` (vs. historial), `final_price_cents`, `discount_cents`, `counts_for_benefits` y `birthday_year` (spec 009), `customer_reschedules`, `domain_events.dispatched_at` | Velocidad de consulta, restricciones e índices que necesitan el dato en la misma fila | Se escriben en la **misma transacción** que su origen |
+| **Proyecciones entre módulos** | ~~`countable_visits` (Precios)~~ (descartada en la spec 009: las visitas se cuentan), `conduct_records.consecutive_no_shows` (Conducta) | Cada módulo decide con sus propios datos, sin leer las tablas de Turnos (bajo acoplamiento) | Se **recalculan desde cero** con cada evento (idempotentes ante duplicados y correcciones P-06) y una **reconciliación** las compara con el origen |
 
 **Reconciliación:** un test de integración y un control en la tarea `retention` (semanal) comparan
 cada proyección con lo que dicen los turnos. Si difieren, se registra una alerta para revisar y se
@@ -364,13 +364,13 @@ muestra como "Ese horario ya no está disponible".
 | 005 PWA | `push_subscriptions`, `notifications`, `notification_settings`, `used_action_tokens` |
 | 006 confirmación | extensiones `pg_cron` y `pg_net`, `system_status`, tareas `tick` y `tick-healthcheck`, secretos en Vault |
 | 007 asistencia | `conduct_settings`, liquidación en `appointments`, `payment_method` |
-| 008 beneficios | `benefit_rules`, `countable_visits`, `settlement_discounts` |
+| 009 fidelización (`20261230100000_loyalty.sql`) | `benefit_rules` con su semilla, `discount_cents`, `counts_for_benefits` y `birthday_year` en `appointments` (con sus checks e índice único), `settlement_discounts`, y los checks de `settings_changes.area` (`beneficios`) y `scheduled_runs.job` (`birthday_week`). Sin `countable_visits` |
 | 010 estadísticas | esquema `stats` con sus vistas, tarea `retention` |
 
 ## 9. Cómo se prueba
 
 - **Tests de integración** (Vitest contra el Postgres local de `supabase start`, ADR-12) para cada garantía de la sección 3.3: doble reserva simultánea, transición inválida, cambio de precio, liquidación sin asistencia, cumpleaños dos veces en el año.
-- **Tests de reconciliación** de las proyecciones: después de una secuencia de asistencias, faltas, correcciones y eventos duplicados, `countable_visits` y `consecutive_no_shows` coinciden con lo que dicen los turnos.
+- **Tests de reconciliación** de las proyecciones: después de una secuencia de asistencias, faltas, correcciones y eventos duplicados, `consecutive_no_shows` coincide con lo que dicen los turnos (las visitas ya no son una proyección: se cuentan).
 - **`supabase db advisors`** en CI para detectar tablas sin RLS, índices faltantes y funciones inseguras.
 - **Tipos generados** (`kysely-codegen`) en CI: si una migración cambia una tabla y el código no se actualiza, falla el typecheck.
 
