@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, CircleCheck, Megaphone, TriangleAlert } from "lucide-react";
+import { CalendarClock, CircleCheck, Link2Off, Megaphone, TriangleAlert, WifiOff, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { APPOINTMENT_POLICY, isActiveStatus } from "@/modules/appointments";
 import type { Service } from "@/modules/pricing";
@@ -11,6 +11,8 @@ import { Button } from "@/ui/Button";
 import { Plate } from "@/ui/Plate";
 import { BookingView } from "../_reservar/BookingView";
 import { ConfirmBox, StatusChip } from "../_reservar/ConfirmBox";
+import { hasConfirmAction } from "../_reservar/confirm-view";
+import { changeActionClass, TEXT_ACTION } from "../_reservar/plate-actions";
 import { ContactLink } from "../_reservar/ContactLink";
 import { rescheduleInput } from "../_reservar/reschedule-input";
 import { SHOW_ACCOUNT_INVITE } from "../_sesion/flags";
@@ -72,14 +74,17 @@ function Body({ state, whatsapp, api }: { state: LinkState; whatsapp: string; ap
       );
     case "invalid":
       return (
-        <Message title="Este enlace ya no es válido" whatsapp={whatsapp}>
+        <Message title="Este enlace ya no es válido" icon={Link2Off} iconClass="text-tinta-suave" whatsapp={whatsapp}>
           Puede que el turno ya haya pasado o que se haya cancelado. Si querés un turno, escribile a Colo.
         </Message>
       );
     case "error":
       return (
         <Plate className="flex flex-col items-start gap-3 p-5">
-          <h1 className="text-[28px] font-bold leading-tight">No pudimos abrir tu turno</h1>
+          <h1 className="flex items-start gap-3 text-[28px] font-bold leading-tight">
+            <WifiOff aria-hidden size={30} strokeWidth={2.5} className="mt-0.5 shrink-0 text-alerta" />
+            No pudimos abrir tu turno
+          </h1>
           <p className="text-tinta-suave">Revisá la conexión y probá de nuevo.</p>
           <Button variant="esmalte" onClick={api.retry}>
             Probar de nuevo
@@ -88,7 +93,12 @@ function Body({ state, whatsapp, api }: { state: LinkState; whatsapp: string; ap
       );
     case "cancelled":
       return (
-        <Message title={state.late ? "Cancelaste tu turno. Quedó registrado como cancelación tarde." : "Cancelaste tu turno."} whatsapp={whatsapp}>
+        <Message
+          title={state.late ? "Cancelaste tu turno. Quedó registrado como cancelación tarde." : "Cancelaste tu turno."}
+          icon={CircleCheck}
+          iconClass="text-ok"
+          whatsapp={whatsapp}
+        >
           El horario quedó libre. Si querés otro turno, escribile a Colo.
         </Message>
       );
@@ -97,10 +107,14 @@ function Body({ state, whatsapp, api }: { state: LinkState; whatsapp: string; ap
   }
 }
 
-function Message({ title, whatsapp, children }: { title: string; whatsapp: string; children: ReactNode }) {
+/** Una salida única: lo que pasó (con ícono) y escribirle a Colo, el botón de la pantalla. */
+function Message({ title, icon: Icon, iconClass, whatsapp, children }: { title: string; icon: LucideIcon; iconClass: string; whatsapp: string; children: ReactNode }) {
   return (
     <Plate className="flex flex-col items-start gap-3 p-5">
-      <h1 className="text-[24px] font-bold leading-tight">{title}</h1>
+      <h1 className="flex items-start gap-3 text-[24px] font-bold leading-tight">
+        <Icon aria-hidden size={28} strokeWidth={2.5} className={`mt-0.5 shrink-0 ${iconClass}`} />
+        {title}
+      </h1>
       <p className="text-tinta-suave">{children}</p>
       <ContactLink number={whatsapp} />
     </Plate>
@@ -220,21 +234,13 @@ function TurnoActions({ turno, onChange, onCancel }: { turno: LinkTurno; onChang
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
       {turno.canReschedule ? (
-        <button
-          type="button"
-          onClick={onChange}
-          className="inline-flex min-h-[52px] items-center gap-2 rounded-[var(--radius-control)] bg-chapa px-5 font-bold text-tinta shadow-[var(--shadow-chapa-control)] focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
-        >
+        <button type="button" onClick={onChange} className={changeActionClass(hasConfirmAction(turno.confirm, turno.lateConfirmed))}>
           <CalendarClock aria-hidden size={20} strokeWidth={2.5} /> Cambiar horario
         </button>
       ) : (
         <p className="text-[15px] text-sobre-esmalte-suave">{LINK_MESSAGES.RESCHEDULE_LIMIT}</p>
       )}
-      <button
-        type="button"
-        onClick={onCancel}
-        className="min-h-[52px] px-1 font-bold underline decoration-2 underline-offset-4 focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
-      >
+      <button type="button" onClick={onCancel} className={TEXT_ACTION}>
         Cancelar turno
       </button>
     </div>
