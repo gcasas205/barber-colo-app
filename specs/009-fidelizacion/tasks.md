@@ -49,7 +49,7 @@ Reglas para trabajar en paralelo:
 
 ## Tareas
 
-- [ ] **T1. [agente] Lógica pura de beneficios y cumpleaños, y textos de los dos avisos.** RF-2, RF-7 a RF-9, RF-11 a RF-19, RF-27 a RF-29, RF-33 a RF-36 (textos), RNF-2, RNF-3
+- [x] **T1. [agente] Lógica pura de beneficios y cumpleaños, y textos de los dos avisos.** RF-2, RF-7 a RF-9, RF-11 a RF-19, RF-27 a RF-29, RF-33 a RF-36 (textos), RNF-2, RNF-3
   - Archivos: crear `src/modules/pricing/domain/benefits.ts`, `benefits.test.ts`, `birthday.ts`, `birthday.test.ts`; editar `src/modules/pricing/index.ts` (**solo** exportar el dominio), `src/modules/notifications/domain/notice.ts`, `render.ts`, `render.test.ts`, y `src/shared/kernel/labels.ts` con su test (`monthName`: **no existe**, verificado).
   - Depende de: Puerta 1 (Ola A).
   - Hecho cuando: existen las funciones con las firmas de `plan.md` §3 (`validateBenefit`, `benefitLabel`, `applicableDiscounts`, `settle`, `benefitProgress`, `nextCutBenefits`, `monthStartOf`, `sameMonth`, `birthdayOccurrence`, `birthdayYear`,
@@ -58,6 +58,20 @@ Reglas para trabajar en paralelo:
     `localDateOf(new Date(expiresAt.getTime() − 1))` es `to`, que `localDateOf(expiresAt)` es el día siguiente, y que el texto "hasta el sábado 9" sale de `to` (nunca se deriva el día de `expiresAt`), en Buenos Aires, UTC y Tokio**; los dos `NoticeKind` nuevos
     (`benefit_next_cut`, `birthday_week`) están en la unión con su texto en `renderNotice` (persona a cargo, uno y varios beneficios, mes, `windowEnd` como `LocalDate`; **`until` no se toca**: ya significa otra cosa) y un test arma el peor caso contra los límites de 80 y 240 caracteres; pasan en Buenos Aires, UTC y Tokio (`npm test`);
     el test de arquitectura sigue en verde (el dominio de Precios solo importa el kernel; la unión de tipos de beneficio está repetida a propósito en `notice.ts`); mutator sin sobrevivientes en `benefits.ts` y `birthday.ts` (los equivalentes, anotados); `npm run check` en verde.
+  - Nota (2026-12-31): hecha. El agente anterior dejó el código en el commit `616ec54` ("wip", sin verificar); esta pasada lo revisó RF por RF
+    contra la spec y el plan sin encontrar defectos, así que **no cambió código de producción**; la evidencia es esta. (1) Rojo: los 18 tests nuevos de `render.test.ts` y
+    `labels.test.ts` fallan contra las versiones anteriores de `render.ts`, `notice.ts` y `labels.ts` (`git checkout 5d40a5f -- …`), y pasan con las actuales; `benefits.ts`
+    y `birthday.ts` no existían antes. (2) Verde, en este orden: `npm run lint` y `npm run typecheck` sin errores; `npx vitest run` 153 archivos / 1867 tests; `npm run test:tz`
+    (UTC y Asia/Tokyo) 144 archivos / 1787 tests cada una, con `tests/architecture.test.ts` incluido (el dominio de Precios solo importa el kernel y `./birthday`; el de Avisos, el kernel).
+    (3) **ub-mode no se corrió: `tools/ub/` no existe en la nube** (no hay crapper, dryer ni mutator). En su lugar se hizo a mano, **sin sustituirlo**: 69 mutaciones puntuales
+    (`<=` por `<`, `floor` por `round`, `+1` de las visitas previas, bordes de la ventana, `expiresAt`, 29/2, topes de `BENEFIT_LIMITS`, orden de los tipos, textos) sobre
+    `benefits.ts`, `birthday.ts`, `render.ts` y `labels.ts`: las suites mataron 67 (uno de los scripts tuvo además 1 mutación sin coincidencia, no contada) y sobrevivieron 2,
+    **equivalentes**: `inMonthNow === rule.n − 1` contra `>=` (el `completed` de `inMonthNow >= n` se evalúa antes) y `done === rule.n − 1` contra `>=` (`done = total % n` nunca pasa de n − 1).
+    Sigue pendiente el mutator real y `crapper`/`dryer` en una máquina con `tools/ub/`. (4) No corrió `npm run build` (no pedido en esta pasada; lo corre `npm run check` en T2 y el CI).
+    Asumido, sin decidir nada de producto: `nextCutBenefits` recibe `thisCounts` y el llamador (T4a) debe ya incluir "la persona acumula" (el invitado no avisa); `render` toma `percent` tal cual
+    (T4a pasa el total de `benefits`); `NoticeBenefit` no se exporta desde `notifications/index.ts` (T1 no lo pedía; si T4a lo necesita, se agrega ahí).
+    Pregunta para Gonzalo (sin decidir, rige la spec): terminada la ventana de cumpleaños, `benefitProgress` devuelve `upcoming` con las fechas del **año siguiente** ("Pronto"), por
+    RF-29 literal; la spec no dice si conviene mostrar "Pronto" faltando casi un año.
 
 - [ ] **T2. [agente] Migración, tipos y pruebas del esquema.** RF-1, RF-2 (parte en la base), RF-10, RF-11, RF-14, RF-18, RF-20, RF-38, RF-39, RNF-1, RNF-3, RNF-8, RNF-9
   - Archivos: crear `supabase/migrations/20261230100000_loyalty.sql`, `tests/integration/loyalty-schema.test.ts`; editar `src/shared/db/types.ts` (con `npm run db:types`), `tests/integration/attendance-schema.test.ts` (su `insert` de turnos Asistió suma `discount_cents` y `counts_for_benefits`)
