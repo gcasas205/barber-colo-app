@@ -6,6 +6,12 @@ const MAX_CELLS = 12;
 
 const whole = (n: number) => (Number.isFinite(n) ? Math.floor(n) : 0);
 
+/** Los números como se dibujan: enteros, `total` ≥ 0 y `done` entre 0 y `total`. Quien muestre la cifra al lado usa esto para no contradecir a la barra. */
+export function normalizeCount(done: number, total: number): { done: number; total: number } {
+  const count = Math.max(0, whole(total));
+  return { done: Math.min(count, Math.max(0, whole(done))), total: count };
+}
+
 /**
  * Cuenta por casilleros (como las marcas de una tarjeta de fidelidad): N casillas, las hechas llenas con `--progreso`
  * y las que faltan huecas con borde de control (se ven también en oscuro: antes eran 1,13:1).
@@ -28,9 +34,8 @@ export function Tally({
   prize?: boolean;
   className?: string;
 }) {
-  const count = whole(total);
+  const { done: hechos, total: count } = normalizeCount(done, total);
   if (count < 1) return null;
-  const hechos = Math.min(count, Math.max(0, whole(done)));
   const alt = label ?? `${hechos} de ${count}`;
 
   if (count > MAX_CELLS) {
