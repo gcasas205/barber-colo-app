@@ -71,9 +71,13 @@ export function AvisosList({ items, now }: { items: AvisoView[]; now: number }) 
             href={i.url}
             className="block rounded-[var(--radius-plate,16px)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
           >
-            <Plate className={i.unread ? "flex flex-col gap-1 p-4 shadow-[inset_4px_0_0_var(--esmalte-800)]" : "flex flex-col gap-1 p-4"}>
+            <Plate className="flex flex-col gap-1 p-4">
               <p className="flex flex-wrap items-center justify-between gap-x-3">
-                <span className="text-[17px] font-bold">{i.title}</span>
+                <span className="inline-flex items-center gap-2 text-[17px] font-bold">
+                  {/* Lo no leído: un punto (y la palabra «Sin leer» abajo). `bg-progreso` se lee también en oscuro. */}
+                  {i.unread ? <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-progreso" /> : null}
+                  {i.title}
+                </span>
                 <span className="text-[14px] text-tinta-suave">{timeAgo(i.createdAt, now)}</span>
               </p>
               <p>{i.body}</p>

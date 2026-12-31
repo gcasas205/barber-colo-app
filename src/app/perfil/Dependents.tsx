@@ -4,7 +4,7 @@ import { CircleCheck, Pencil, Plus, TriangleAlert, UserRound } from "lucide-reac
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useState } from "react";
-import { Button } from "@/ui/Button";
+import { Button, buttonClass } from "@/ui/Button";
 import { Field, Select, TextInput } from "@/ui/Field";
 import { Plate } from "@/ui/Plate";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
@@ -42,7 +42,7 @@ export function Dependents({ items, upcoming, limit }: { items: DependentItem[];
   return (
     <section aria-labelledby="titulo-a-cargo" className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 id="titulo-a-cargo" className="text-[22px] font-bold">
+        <h2 id="titulo-a-cargo" className="text-[20px] font-bold">
           Personas a cargo
         </h2>
         <p className="text-tinta-suave">Hijos u otras personas a las que les sacás turno. Hasta {limit}.</p>
@@ -154,10 +154,7 @@ function DependentRow({
                 : `${item.name} tiene un turno reservado. Para quitarlo, primero cancelá ese turno.`}
             </p>
             <div className="flex flex-wrap gap-2">
-              <Link
-                href="/turnos"
-                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] bg-esmalte px-4 font-bold text-sobre-esmalte focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
-              >
+              <Link href="/turnos" className={buttonClass("esmalte")}>
                 Ir a los turnos
               </Link>
               <Button variant="secundario" onClick={() => (setBlocked(false), setMode("view"))}>
@@ -228,7 +225,7 @@ function DependentForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate aria-label={title}>
-      <h3 className="text-[19px] font-bold">{title}</h3>
+      <h3 className="text-[20px] font-bold">{title}</h3>
       {formError ? <FormAlert title="No pudimos guardar">{formError}</FormAlert> : null}
       <GuardedAlert error={error} />
       <Field label="Nombre">
