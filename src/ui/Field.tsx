@@ -2,8 +2,11 @@ import type { ComponentProps, InputHTMLAttributes, ReactNode, SelectHTMLAttribut
 import { ChevronDown } from "lucide-react";
 import { cx } from "./cx";
 
+// Borde de 2 px con --borde-control (4,28:1 en claro, 4,38:1 en oscuro; WCAG 1.4.11 pide 3:1): --linea (1,39:1) es solo un divisor.
+// Con foco el borde pasa a tinta (en oscuro el esmalte se funde con la chapa) y suma el anillo rojo poste. En contraste forzado las
+// sombras desaparecen: `forced-colors:border-2` deja un borde de verdad.
 const control =
-  "min-h-[52px] w-full rounded-[var(--radius-control)] bg-chapa px-4 text-[17px] text-tinta shadow-[inset_0_0_0_2px_var(--linea)] outline-none transition-shadow focus-visible:shadow-[inset_0_0_0_2px_var(--esmalte-800)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste";
+  "min-h-[52px] w-full rounded-[var(--radius-control)] bg-chapa px-4 text-[17px] text-tinta shadow-[inset_0_0_0_2px_var(--borde-control)] outline-none transition-shadow placeholder:text-tinta-suave focus-visible:shadow-[inset_0_0_0_2px_var(--tinta)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste aria-invalid:shadow-[inset_0_0_0_2px_var(--alerta)] disabled:cursor-not-allowed disabled:opacity-60 forced-colors:border-2";
 
 /** Campo con etiqueta arriba y ayuda debajo. */
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -76,14 +79,20 @@ export function Switch({
       <span
         aria-hidden
         className={cx(
-          "relative h-8 w-14 shrink-0 rounded-full transition-colors peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-poste",
-          checked ? "bg-esmalte" : "bg-esmalte-100 shadow-[inset_0_0_0_2px_var(--linea)]",
+          "relative h-8 w-14 shrink-0 rounded-full transition-colors motion-reduce:transition-none peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-poste",
+          // Encendido: esmalte (en oscuro, con el anillo claro de SELECTED). Apagado: borde de control, como los campos.
+          checked
+            ? "bg-esmalte dark:ring-2 dark:ring-inset dark:ring-sobre-esmalte-suave forced-colors:bg-[Highlight]"
+            : "bg-esmalte-100 shadow-[inset_0_0_0_2px_var(--borde-control)] forced-colors:border-2 forced-colors:border-[CanvasText]",
         )}
       >
         <span
           className={cx(
-            "absolute top-1 h-6 w-6 rounded-full bg-chapa shadow-[0_2px_4px_rgb(14_23_41/0.3)] transition-transform duration-150 ease-out",
-            checked ? "translate-x-7" : "translate-x-1",
+            "absolute top-1 h-6 w-6 rounded-full shadow-[0_2px_4px_rgb(14_23_41/0.3)] transition-transform duration-150 ease-out motion-reduce:transition-none",
+            // La perilla encendida es clara (la chapa, en oscuro, casi se confunde con el esmalte); apagada, del color del borde.
+            checked
+              ? "translate-x-7 bg-sobre-esmalte forced-colors:bg-[HighlightText]"
+              : "translate-x-1 bg-borde-control forced-colors:bg-[CanvasText]",
           )}
         />
       </span>

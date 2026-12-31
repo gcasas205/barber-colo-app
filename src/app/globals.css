@@ -39,6 +39,16 @@
   --alerta-fondo: #f9e3e4;
   --neutro: #5b6577;
   --neutro-fondo: #eceff3;
+  /*
+   * Controles. --linea es solo un divisor (1,39:1 sobre la chapa: no alcanza como borde de un campo, WCAG 1.4.11 pide 3:1).
+   * Campos, desplegables, interruptores y casilleros vacíos se dibujan con --borde-control: 4,28:1 sobre la chapa.
+   */
+  --borde-control: #6f7b90;
+  /* Progreso (casilleros y barra de beneficios): relleno y pista. 13,29:1 y 8,82:1 entre sí en claro. */
+  --progreso: #1d2f52;
+  --progreso-pista: #c9d3e6;
+  /* Barra inferior del celular: 64 px más el área segura del sistema, con piso de 20 px (sin `viewport-fit=cover` env() da 0). */
+  --alto-barra: calc(64px + max(env(safe-area-inset-bottom), 20px));
 }
 
 /*
@@ -67,6 +77,9 @@
   --alerta-fondo: #3a1a20;
   --neutro: #a7b2c7;
   --neutro-fondo: #1a2438;
+  --borde-control: #7083a3; /* 4,38:1 sobre la chapa oscura */
+  --progreso: #8aa4dc; /* 6,75:1 sobre la chapa oscura: el esmalte solo mide 1,27:1 */
+  --progreso-pista: #26344f; /* 5,00:1 contra el relleno */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -91,6 +104,9 @@
     --alerta-fondo: #3a1a20;
     --neutro: #a7b2c7;
     --neutro-fondo: #1a2438;
+    --borde-control: #7083a3;
+    --progreso: #8aa4dc;
+    --progreso-pista: #26344f;
   }
 }
 
@@ -131,6 +147,9 @@
   --color-alerta-fondo: var(--alerta-fondo);
   --color-neutro: var(--neutro);
   --color-neutro-fondo: var(--neutro-fondo);
+  --color-borde-control: var(--borde-control);
+  --color-progreso: var(--progreso);
+  --color-progreso-pista: var(--progreso-pista);
 
   --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
   --font-chapa: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
@@ -152,7 +171,7 @@
     text-size-adjust: 100%;
     /* 004c, RNF-2: lo que recibe el foco no queda tapado por la chapa de arriba ni por la barra de abajo. */
     scroll-padding-top: 8rem;
-    scroll-padding-bottom: 5.5rem;
+    scroll-padding-bottom: calc(var(--alto-barra) + 12px);
   }
   body {
     background: var(--porcelana);
@@ -191,6 +210,17 @@
     font-weight: 750;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
+  }
+}
+
+/*
+ * Foco sobre esmalte (cabecera, barra y riel). El anillo rojo poste mide 2,12:1 sobre el esmalte (WCAG 1.4.11 pide 3:1):
+ * sobre esmalte el anillo es claro (12,13:1). Uso: `foco-esmalte`; para un anillo hacia adentro, sumar `focus-visible:outline-offset-[-3px]`.
+ */
+@utility foco-esmalte {
+  &:focus-visible {
+    outline: 3px solid var(--tinta-sobre-esmalte);
+    outline-offset: 2px;
   }
 }
 
