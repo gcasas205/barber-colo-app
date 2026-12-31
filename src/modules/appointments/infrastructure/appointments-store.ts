@@ -497,12 +497,21 @@ export function createAppointmentsStore(
     },
 
     async setMark(id, m) {
+      // TRANSITORIO (spec 009, T2; lo reemplaza T4b con la liquidación real): hasta entonces no hay descuentos, así que
+      // el descuento es base − final (0), la visita no cuenta y no hay cumpleaños. En Faltó todo va en null (los checks
+      // `appointments_settlement_detail` y `appointments_birthday_year` lo exigen). En el `set`, `price_cents` es el valor
+      // viejo: si cambió el servicio, la base es la del servicio nuevo.
+      const attended = m.status === "attended" && m.finalPriceCents !== null;
+      const basePrice = m.service ? sql<number>`${m.service.priceCents}::int` : sql<number>`price_cents`;
       await db
         .updateTable("app.appointments")
         .set({
           status: m.status,
           marked_at: m.markedAt,
           final_price_cents: m.finalPriceCents,
+          discount_cents: attended ? sql<number>`${basePrice} - ${m.finalPriceCents}::int` : null,
+          counts_for_benefits: attended ? false : null,
+          birthday_year: null,
           ...(m.service ? { service_id: Number(m.service.id), period: range(m.service.period), price_cents: m.service.priceCents } : {}),
           updated_at: new Date(),
         })
