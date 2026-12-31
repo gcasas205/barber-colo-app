@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { listAllServices } from "@/modules/pricing";
+import { listAllServices, listBenefits } from "@/modules/pricing";
 import { getScheduleSettings } from "@/modules/schedule";
 import { getActor } from "@/server/auth/actor";
 import { getNoticeSettings } from "@/modules/appointments";
-import { noticeSettingsDeps, scheduleAdminDeps, serviceAdminDeps } from "@/server/settings";
+import { benefitsAdminDeps, noticeSettingsDeps, scheduleAdminDeps, serviceAdminDeps } from "@/server/settings";
 import { localDateOf } from "@/shared/kernel";
 import { DemoBanner } from "../../_sesion/DemoBanner";
 import { NoAccess } from "../../_sesion/NoAccess";
 import { AppFrame } from "../../_sesion/AppFrame";
+import { BenefitsSection } from "./BenefitsSection";
 import { BlocksSection } from "./BlocksSection";
 import { ColoSignOut } from "../ColoNav";
 import { BookingSection } from "./BookingSection";
@@ -28,12 +29,13 @@ export default async function SettingsPage() {
   if (actor.kind !== "barber") return <NoAccess actor={actor} />; // RF-2
 
   const now = new Date();
-  const [schedule, services, notices] = await Promise.all([
+  const [schedule, services, notices, benefits] = await Promise.all([
     getScheduleSettings(scheduleAdminDeps(), actor, now),
     listAllServices(serviceAdminDeps(), actor),
     getNoticeSettings(noticeSettingsDeps(), actor),
+    listBenefits(benefitsAdminDeps(), actor),
   ]);
-  if (!schedule.ok || !services.ok || !notices.ok) return <NoAccess actor={actor} />;
+  if (!schedule.ok || !services.ok || !notices.ok || !benefits.ok) return <NoAccess actor={actor} />;
   const s = schedule.value;
 
   return (
@@ -68,6 +70,14 @@ export default async function SettingsPage() {
         </h2>
         <p className="text-tinta-suave">Los cambios valen para las reservas nuevas.</p>
         <ServicesSection services={services.value} step={s.config.stepMinutes} />
+      </section>
+
+      <section id="beneficios" aria-labelledby="titulo-beneficios" className="flex scroll-mt-6 flex-col gap-3">
+        <h2 id="titulo-beneficios" className="text-[20px] font-bold">
+          Beneficios
+        </h2>
+        <p className="text-tinta-suave">Descuentos por fidelidad. Valen para los turnos que marques desde que guardás; lo ya cobrado no cambia.</p>
+        <BenefitsSection rules={benefits.value} services={services.value} />
       </section>
 
       <section id="reservas" aria-labelledby="titulo-reservas" className="flex scroll-mt-6 flex-col gap-3">

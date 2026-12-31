@@ -11,8 +11,8 @@ describe("Ajustes: objetivos táctiles de 52 px", () => {
   it("las anclas de sección son enlaces de 52 px con borde de control, y llevan a cada sección", () => {
     const html = renderToStaticMarkup(<SectionAnchors />);
     expect(html).toContain('aria-label="Secciones de Ajustes"');
-    for (const id of ["horarios", "bloqueos", "servicios", "reservas", "avisos"]) expect(html).toContain(`href="#${id}"`);
-    expect(html.match(/min-h-\[52px\]/g)).toHaveLength(5);
+    for (const id of ["horarios", "bloqueos", "servicios", "beneficios", "reservas", "avisos"]) expect(html).toContain(`href="#${id}"`);
+    expect(html.match(/min-h-\[52px\]/g)).toHaveLength(6);
     expect(html).toContain("var(--borde-control)");
     expect(html).not.toContain("min-h-[44px]");
   });

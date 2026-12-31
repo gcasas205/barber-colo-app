@@ -1,3 +1,4 @@
+import type { BenefitError, BenefitKind } from "@/modules/pricing";
 import type { IsoWeekday } from "@/shared/kernel";
 
 /** Nombres de los días para Ajustes: 1 = lunes … 7 = domingo. */
@@ -42,3 +43,38 @@ const MESSAGES: Record<string, string> = {
 };
 
 export const settingsError = (code: string) => MESSAGES[code] ?? MESSAGES.TRY_AGAIN!;
+
+/** Spec 009, RF-2: el mensaje general de Beneficios (el de `plan.md` §6; no se mezcla con el de los otros ajustes). */
+export const BENEFIT_TRY_AGAIN = "No se pudo guardar. Probá de nuevo.";
+
+/** Dónde se muestra un error de Beneficios: junto a su campo (`n`, `percent`, `window`) o arriba del formulario (`form`). */
+export type BenefitField = "n" | "percent" | "window" | "form";
+
+const N_MESSAGE = "El número de corte tiene que estar entre 1 y 20.";
+const WINDOW_MESSAGE = "Los días de margen van de 0 a 7.";
+
+/**
+ * RF-2: los errores de `saveBenefit` y de `setBenefitActive` en palabras y con su campo (RNF-4). Los que el formulario no
+ * puede producir (un número en el cumpleaños, otro tipo al editar) caen en el general. `kind`: el cumpleaños no tiene campo
+ * de número, así que su duplicado va arriba.
+ */
+export function benefitError(error: BenefitError | { code: "KIND_CHANGE" }, kind: BenefitKind): { field: BenefitField; text: string } {
+  switch (error.code) {
+    case "N_REQUIRED":
+    case "N_OUT_OF_RANGE":
+      return { field: "n", text: N_MESSAGE };
+    case "PERCENT_OUT_OF_RANGE":
+      return { field: "percent", text: "El descuento tiene que estar entre 1 y 100 %." };
+    case "WINDOW_REQUIRED":
+    case "WINDOW_OUT_OF_RANGE":
+      return { field: "window", text: WINDOW_MESSAGE };
+    case "DUPLICATE":
+      return { field: kind === "birthday" ? "form" : "n", text: "Ya hay un beneficio activo igual." };
+    case "TOTAL_OVER_100":
+      return { field: "percent", text: `Los beneficios activos no pueden sumar más de 100 %. Con este sumarían ${error.total} %.` };
+    case "N_NOT_ALLOWED":
+    case "WINDOW_NOT_ALLOWED":
+    case "KIND_CHANGE":
+      return { field: "form", text: BENEFIT_TRY_AGAIN };
+  }
+}
