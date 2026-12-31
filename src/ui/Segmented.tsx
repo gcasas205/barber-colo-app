@@ -2,6 +2,7 @@
 
 import { useRef, type KeyboardEvent } from "react";
 import { cx } from "./cx";
+import { SELECTED } from "./selected";
 
 export type SegmentOption = { value: string; label: string; disabled?: boolean; hint?: string };
 
@@ -52,7 +53,7 @@ export function Segmented({
   }
 
   return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1 rounded-[var(--radius-chapa)] bg-esmalte-100 p-1 shadow-[inset_0_0_0_1px_var(--linea)] dark:bg-chapa">
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1 rounded-[var(--radius-chapa)] bg-esmalte-100 p-1 shadow-[inset_0_0_0_2px_var(--borde-control)] dark:bg-chapa">
       {options.map((o, i) => {
         const on = o.value === value;
         return (
@@ -71,12 +72,12 @@ export function Segmented({
             className={cx(
               "flex min-h-[52px] min-w-[8rem] flex-1 flex-col items-center justify-center rounded-[var(--radius-control)] px-4 py-1.5 text-center font-bold transition-colors",
               "focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste",
-              on ? "bg-esmalte text-sobre-esmalte shadow-[var(--shadow-chapa-control)]" : "text-tinta hover:bg-[rgb(29_47_82/0.06)]",
+              on ? SELECTED : "text-tinta hover:bg-[rgb(29_47_82/0.06)]",
               o.disabled && "cursor-not-allowed text-tinta-suave opacity-70 hover:bg-transparent",
             )}
           >
-            <span className="text-[17px]">{o.label}</span>
-            {o.hint ? <span className="text-[13px] font-normal">{o.hint}</span> : null}
+            <span className="min-w-0 break-words text-[17px]">{o.label}</span>
+            {o.hint ? <span className="min-w-0 break-words text-[13px] font-normal">{o.hint}</span> : null}
           </button>
         );
       })}

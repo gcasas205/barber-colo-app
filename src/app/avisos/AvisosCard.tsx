@@ -1,6 +1,6 @@
 "use client";
 
-import { BellOff, BellRing, CircleCheck, Share, SquarePlus, X } from "lucide-react";
+import { BellOff, BellRing, ChevronDown, CircleCheck, Share, SquarePlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { pushSetupState, type NoticeAudience, type PushSetupState } from "@/modules/notifications";
 import { Button } from "@/ui/Button";
@@ -35,7 +35,7 @@ export function AvisosCardView(p: ViewProps) {
   return (
     <Plate className="flex flex-col gap-3 p-5" aria-label="Avisos en el celular">
       <div className="flex items-start justify-between gap-3">
-        <h2 className="inline-flex items-center gap-2 text-[19px] font-bold">
+        <h2 className="inline-flex items-center gap-2 text-[20px] font-bold">
           {p.state === "active" ? <CircleCheck aria-hidden size={22} strokeWidth={2.5} className="text-ok" /> : null}
           {p.state === "denied" || p.state === "unsupported" ? <BellOff aria-hidden size={22} strokeWidth={2.5} /> : null}
           {p.state === "can_activate" || p.state === "install_ios" ? <BellRing aria-hidden size={22} strokeWidth={2.5} /> : null}
@@ -45,7 +45,7 @@ export function AvisosCardView(p: ViewProps) {
           <button
             type="button"
             onClick={p.onClose}
-            className="-mr-2 -mt-2 grid min-h-[44px] min-w-[44px] place-items-center rounded-[var(--radius-control)] focus-visible:outline-3 focus-visible:outline-poste"
+            className="-mr-3 -mt-3 grid min-h-[52px] min-w-[52px] place-items-center rounded-[var(--radius-control)] focus-visible:outline-3 focus-visible:outline-poste"
           >
             <X aria-hidden size={20} strokeWidth={2.5} />
             <span className="sr-only">Cerrar</span>
@@ -112,12 +112,17 @@ function Body(p: ViewProps) {
     case "denied":
       return (
         <>
-          <p>Para recibirlos, habilitá las notificaciones:</p>
-          <ul className="flex list-disc flex-col gap-1 pl-5">
-            <li>Android (Chrome): tocá el candado junto a la dirección, Permisos, Notificaciones y Permitir.</li>
-            <li>iPhone: Ajustes, Notificaciones, El Colo y Permitir notificaciones.</li>
-          </ul>
-          <p className="text-tinta-suave">Igual vas a ver todos los avisos en Avisos (la campana de arriba).</p>
+          <p>Igual vas a ver todos los avisos en Avisos (la campana de arriba). Para recibirlos en el celular, habilitá las notificaciones.</p>
+          <details className="group">
+            <summary className="inline-flex min-h-[52px] cursor-pointer list-none items-center gap-2 font-bold [&::-webkit-details-marker]:hidden">
+              Cómo habilitarlos
+              <ChevronDown aria-hidden size={20} strokeWidth={2.5} className="group-open:rotate-180" />
+            </summary>
+            <ul className="flex list-disc flex-col gap-1 pb-1 pl-5">
+              <li>Android (Chrome): tocá el candado junto a la dirección, Permisos, Notificaciones y Permitir.</li>
+              <li>iPhone: Ajustes, Notificaciones, El Colo y Permitir notificaciones.</li>
+            </ul>
+          </details>
         </>
       );
     default:

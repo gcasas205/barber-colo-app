@@ -149,3 +149,47 @@ describe("Inicio con aprobación y bloqueo (spec 008)", () => {
     expect(html).toContain("Para reservar un turno para Tomi, comunicate con Colo.");
   });
 });
+
+// Pulido C5 y foco: una sola acción llena por chapa, y el foco legible sobre el esmalte.
+describe("acciones de la chapa del turno (pulido C5)", () => {
+  const mine = (p: Partial<TurnoView>) => ({ ...turno("c1", "Martín", true, "16:00"), ...p });
+  const change = (html: string) => html.match(/<a[^>]*href="\/reservar\?cambiar=t-c1"[^>]*>/)![0];
+  const lateHtml = (over: Partial<TurnoView> = {}) => render({ turnos: [mine({ status: "unconfirmed", confirmationRequestedAt: at("15:00"), ...over })], serverNow: at("15:35") });
+
+  it("sin nada que confirmar, «Cambiar horario» es el botón de la chapa", () => {
+    for (const html of [render({ turnos: [mine({})] }), render({ turnos: [mine({ status: "confirmed" })], serverNow: at("15:10") })]) {
+      expect(change(html)).toContain("bg-sobre-esmalte");
+      expect(change(html)).not.toContain("underline");
+    }
+  });
+
+  it("con «Confirmar» o «Voy igual» a la vista, «Cambiar horario» baja a enlace de texto: un solo botón lleno por chapa", () => {
+    for (const html of [render({ turnos: [mine({ confirmationRequestedAt: at("15:00") })], serverNow: at("15:10") }), lateHtml()]) {
+      expect(change(html)).toContain("underline");
+      expect(change(html)).not.toContain("bg-sobre-esmalte");
+      expect(html).toContain("Cambiar horario");
+    }
+  });
+
+  it("si ya avisó «Voy igual», ya no hay botón lleno y «Cambiar horario» vuelve a ser botón", () => {
+    expect(change(lateHtml({ lateConfirmed: true }))).toContain("bg-sobre-esmalte");
+  });
+
+  it("sobre el esmalte, el foco es el anillo claro (foco-esmalte): el rojo poste mide 2,12:1 ahí", () => {
+    const html = render({ turnos: [mine({})] });
+    expect(change(html)).toContain("foco-esmalte");
+    expect(html).toMatch(/<button[^>]*foco-esmalte[^>]*>Cancelar turno<\/button>/);
+    expect(change(html)).not.toContain("outline-poste");
+  });
+
+  it("sin turnos, dice qué hacer en vez de quedarse en la negativa", () => {
+    const html = render({});
+    expect(html).toContain("No tenés turnos reservados.");
+    expect(html).toContain("Elegí el día y el horario, sin escribirle a Colo.");
+  });
+
+  it("pulido C6: el rango de horas va en cifras (sin el cero tachado del texto) igual que el día y el precio", () => {
+    const html = render({ turnos: [mine({})] });
+    expect(html).toMatch(/<span class="cifra">16:00 a 16:30<\/span>/);
+  });
+});

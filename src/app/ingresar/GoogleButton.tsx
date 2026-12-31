@@ -1,4 +1,5 @@
 import { buttonClass } from "@/ui/Button";
+import { cx } from "@/ui/cx";
 import { FormAlert } from "../_sesion/FormBits";
 import { errorText } from "../_sesion/messages";
 
@@ -12,12 +13,26 @@ export function GoogleError() {
 /**
  * Spec 011, RF-1 y RF-11: "Entrar con Google". Es un enlace (una navegación), no un formulario: la CSP no lo frena (DT-1) y anda
  * sin JavaScript. La ruta decide a dónde vuelve la persona (RF-6). Texto visible y logo decorativo (RNF-4); 52 px de alto.
+ *
+ * - `prominent`: 56 px, la acción principal de la pantalla (DESIGN.md). Es el caso del ingreso, donde Google es lo principal y
+ *   por eso el rojo poste no aparece: el botón lleva los colores de su marca (blanco, borde gris, «G» de colores), no los de la app.
+ * - `onEsmalte`: va dentro de un cartel de esmalte. El anillo rojo del foco mide 2,12:1 sobre el esmalte, así que usa el claro
+ *   (`foco-esmalte`, 12,13:1). Sobre porcelana se queda el rojo de siempre: el claro no se vería.
+ *
  * A VERIFICAR (DT-8): la «G» y el estilo contra la guía de marca vigente de Google
  * (https://developers.google.com/identity/branding-guidelines): «G» a color, sobre blanco, dentro del borde del botón.
  */
-export function GoogleButton({ label = "Entrar con Google" }: { label?: string }) {
+export function GoogleButton({
+  label = "Entrar con Google",
+  prominent = false,
+  onEsmalte = false,
+}: {
+  label?: string;
+  prominent?: boolean;
+  onEsmalte?: boolean;
+}) {
   return (
-    <a href="/auth/google" className={buttonClass("google", "w-full")}>
+    <a href="/auth/google" className={buttonClass("google", cx("w-full", prominent && "min-h-[56px]", onEsmalte && "foco-esmalte"))}>
       <GoogleG />
       {label}
     </a>

@@ -76,18 +76,16 @@ describe("BookingView", () => {
     expect(html.indexOf("10:15")).toBeLessThan(html.indexOf("De 14:00 a 20:00"));
   });
 
-  it("muestra la semana con la cantidad de libres y navegación (RF-4)", () => {
+  it("muestra la semana con navegación (RF-4)", () => {
     const html = render();
-    expect(html).toContain("34 libres");
     expect(html).toContain('aria-label="Semana siguiente"');
     expect(html).not.toContain('aria-label="Semana anterior"');
   });
 
-  it("los días sin lugar o fuera de la ventana no se pueden elegir (RF-5)", () => {
+  it("los días sin horarios no se pueden elegir (RF-5) y lo dicen: «Sin turnos»", () => {
     const html = render();
-    expect(html).toMatch(/<span role="img" aria-label="domingo 29 de noviembre, sin lugar"/);
-    expect(html).toMatch(/<span role="img" aria-label="lunes 23 de noviembre, fuera de fecha"/);
-    expect(html).toMatch(/<button[^>]*aria-label="jueves 26 de noviembre, 34 horarios libres"/);
+    expect(html).toMatch(/<span role="img" aria-label="domingo 29 de noviembre, sin turnos"/);
+    expect(html).toMatch(/<button[^>]*aria-label="jueves 26 de noviembre, hay horarios libres"/);
   });
 
   it("un día elegido sin lugar ofrece ir al próximo con lugar (RF-6)", () => {
@@ -112,6 +110,80 @@ describe("BookingView", () => {
     const html = renderToStaticMarkup(<NoServices whatsapp="+5491138163491" />);
     expect(html).toContain("Por ahora no hay turnos online");
     expect(html).toContain("11 3816-3491");
+  });
+});
+
+/** Los botones de día de la tira, en el orden en que salen. */
+const dayCells = (html: string) => [...html.matchAll(/<(?:button|span role="img")[^>]*aria-label="([a-záéíóú]+ \d+ de [a-z]+), ([^"]*)"/g)].map((m) => [m[1], m[2]]);
+
+describe("tira de días (pulido C2)", () => {
+  it("empieza hoy: los días de antes (y los de más allá de la ventana) no ocupan lugar", () => {
+    const html = render();
+    expect(html).not.toContain("lunes 23 de noviembre");
+    expect(dayCells(html)[0]).toEqual(["martes 24 de noviembre", "hoy, hay horarios libres"]);
+    const lastWeek = render({
+      window: { first: d("2026-11-24"), last: d("2026-11-26") },
+      week: base.week.map((x) => ({ ...x, inWindow: x.date >= d("2026-11-24") && x.date <= d("2026-11-26") })),
+    });
+    expect(dayCells(lastWeek).map(([day]) => day)).toEqual(["martes 24 de noviembre", "miércoles 25 de noviembre", "jueves 26 de noviembre"]);
+  });
+
+  it("hoy se rotula «Hoy» en lugar del día de la semana, y su nombre completo sigue empezando igual para lectores y e2e", () => {
+    const html = render();
+    expect(html).toMatch(/aria-label="martes 24 de noviembre, hoy, hay horarios libres"[^>]*>(?:(?!<\/button>).)*>Hoy</);
+    expect(html).not.toMatch(/>Mar</);
+    expect(html).toMatch(/>Mié</);
+  });
+
+  it("cada día es un objetivo táctil de al menos 72×76 px y la tira se desplaza con la yema", () => {
+    const html = render();
+    expect(html.match(/min-w-\[72px\]/g)?.length).toBe(6);
+    expect(html.match(/min-h-\[76px\]/g)?.length).toBe(6);
+    expect(html).toMatch(/<ul[^>]*overflow-x-auto[^>]*snap-x/);
+  });
+
+  it("no cuenta horarios: «N libres» era el mismo número todos los días (pasos de 15 min) y no ayudaba a elegir", () => {
+    const html = render();
+    expect(html).not.toMatch(/\d+ libres/);
+    expect(html).not.toContain("34 horarios libres");
+  });
+
+  it("«Sin turnos» aparece solo cuando de verdad no hay horarios (día cerrado, lleno o ya pasada la hora)", () => {
+    const html = render({ week: base.week.map((x, i) => ({ ...x, count: i === 1 || i === 6 ? 0 : 34 })) });
+    expect(html.match(/>Sin turnos</g)).toHaveLength(2);
+    expect(dayCells(html).filter(([, status]) => status!.endsWith("sin turnos")).map(([day]) => day)).toEqual(["martes 24 de noviembre", "domingo 29 de noviembre"]);
+  });
+
+  it("un día elegido sin horarios sigue siendo un botón marcado (para ofrecer el próximo con lugar)", () => {
+    const html = render({ day: d("2026-11-29"), starts: [], nextDayWithRoom: d("2026-11-30") });
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*aria-label="domingo 29 de noviembre, sin turnos"/);
+  });
+
+  it("las flechas de semana miden 52 px, como todo lo táctil", () => {
+    const html = render({ previousWeek: d("2026-11-16") });
+    expect(html).toMatch(/<button[^>]*aria-label="Semana anterior"[^>]*class="[^"]*h-\[52px\][^"]*w-\[52px\]/);
+    expect(html).toMatch(/<button[^>]*aria-label="Semana siguiente"[^>]*class="[^"]*h-\[52px\][^"]*w-\[52px\]/);
+    expect(html).not.toContain("h-12 w-12");
+  });
+});
+
+describe("lo elegido y el borde de los controles (DESIGN.md)", () => {
+  it("lo elegido usa la constante compartida SELECTED: anillo claro en oscuro y colores del sistema en contraste forzado", () => {
+    const html = render({}, corte);
+    expect(html).toMatch(/aria-pressed="true"[^>]*class="[^"]*dark:ring-sobre-esmalte-suave[^"]*forced-colors:bg-\[Highlight\]/);
+  });
+
+  it("servicios, días y horarios sin elegir se dibujan con el borde de control (3:1), no con la línea de divisiones", () => {
+    const html = render();
+    expect(html.match(/aria-pressed="false"/g)?.length ?? 0).toBeGreaterThanOrEqual(5);
+    for (const m of html.matchAll(/<button[^>]*aria-pressed="false"[^>]*class="([^"]*)"/g)) {
+      expect(m[1]).toContain("var(--borde-control)");
+      expect(m[1]).not.toContain("--shadow-chapa-clara");
+    }
+  });
+
+  it("los títulos de franja usan las cifras de los botones de horario (no mezclan ceros)", () => {
+    expect(render()).toMatch(/<h3 class="cifra[^"]*">De 10:00 a 13:00<\/h3>/);
   });
 });
 

@@ -38,7 +38,7 @@ with sync_playwright() as p:
     check(pg.url == url, "RF-15: la dirección no cambió")
     data = [r for r in requests if "/_next/static" not in r and "_rsc=" not in r]  # _rsc = precarga de enlaces de la cabecera
     check(not data, f"RF-15: ningún pedido de datos al elegir ({len(requests)} pedidos: {[r[-40:] for r in requests]})")
-    check(pg.locator("span[role='img'][aria-label*='sin lugar']").count() >= 1, "RF-5: los días sin lugar no son botones")
+    check(pg.locator("span[role='img'][aria-label*='sin turnos']").count() >= 1, "RF-5: los días sin turnos no son botones")
 
     # RF-16: con la página abierta, al pasar 40 minutos desaparecen los primeros horarios de hoy.
     # Sin el reloj falso de Playwright: con él `TZDate` (@date-fns/tz) responde en UTC y el resultado dependía de la hora del día

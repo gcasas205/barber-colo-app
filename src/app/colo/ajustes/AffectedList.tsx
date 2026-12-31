@@ -11,7 +11,7 @@ export function AffectedList({ items }: { items?: AffectedItem[] }) {
         <li key={a.id}>
           <Link
             href={`/colo?dia=${a.day}`}
-            className="inline-flex min-h-[44px] items-center gap-2 font-bold underline decoration-2 underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
+            className="inline-flex min-h-[52px] items-center gap-2 font-bold underline decoration-2 underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-poste"
           >
             <CalendarClock aria-hidden size={18} strokeWidth={2.5} /> {a.label}
           </Link>
