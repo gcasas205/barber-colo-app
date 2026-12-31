@@ -1,5 +1,7 @@
 """Pruebas de punta a punta de la página de horarios (cambio 01; desde la spec 004c, en /reservar). Uso: python3 -I tests/e2e/booking.py [URL]"""
 import sys
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3100/"
@@ -39,13 +41,30 @@ with sync_playwright() as p:
     check(pg.locator("span[role='img'][aria-label*='sin lugar']").count() >= 1, "RF-5: los días sin lugar no son botones")
 
     # RF-16: con la página abierta, al pasar 40 minutos desaparecen los primeros horarios de hoy.
+    # Sin el reloj falso de Playwright: con él `TZDate` (@date-fns/tz) responde en UTC y el resultado dependía de la hora del día
+    # (de noche la pantalla creía que era otro día). La pantalla suma al reloj del servidor el tiempo transcurrido
+    # (`serverClock`, performance.now) y lo repinta con un latido de 30 s: se adelanta performance.now y se dispara el latido.
     pg2 = b.new_page(viewport={"width": 390, "height": 844})
-    pg2.clock.install()
+    pg2.add_init_script("""(() => {
+      const ticks = []; const setInterval0 = window.setInterval.bind(window);
+      window.setInterval = (fn, ms, ...args) => { if (ms === 30000) ticks.push(fn); return setInterval0(fn, ms, ...args); };
+      const now0 = performance.now.bind(performance); let skipped = 0;
+      performance.now = () => now0() + skipped;
+      window.__avanzar = (ms) => { skipped += ms; ticks.forEach((fn) => fn()); };
+    })()""")
     enter(pg2, BASE); pg2.wait_for_load_state("networkidle")
+    ahora = datetime.now(ZoneInfo("America/Argentina/Buenos_Aires")); ahora_min = ahora.hour * 60 + ahora.minute
     first_before = pg2.locator("#titulo-horarios ~ div li").first.inner_text()
     heading = pg2.inner_text("#titulo-horarios")
-    pg2.clock.run_for(40 * 60 * 1000)
+    pg2.evaluate("window.__avanzar(40 * 60 * 1000)"); pg2.wait_for_timeout(500)
     first_after = pg2.locator("#titulo-horarios ~ div li").first.inner_text() if pg2.locator("#titulo-horarios ~ div li").count() else "(ninguno)"
-    check(not heading.startswith("Hoy") or first_after != first_before, f"RF-16: {heading.split('·')[0].strip()}: primer horario {first_before} → {first_after} tras 40 min")
+    # Premisa: el primer horario de hoy es de los que se vencen en 40 minutos (con el aviso mínimo de 30 min, el que sigue a "ahora").
+    # Antes de abrir, o con otra anticipación, no desaparece nada y el chequeo no aplica: se avisa, no se da por bueno.
+    h, m = (int(x) for x in first_before.split(":")[:2]) if ":" in first_before else (99, 0)
+    if heading.startswith("Hoy") and h * 60 + m < ahora_min + 40 + 30:
+        check(first_after != first_before, f"RF-16: {heading.split('·')[0].strip()}: primer horario {first_before} → {first_after} tras 40 min")
+    else:
+        print(f"· RF-16 no se pudo probar ahora ({ahora:%H:%M} en Buenos Aires: '{heading.split('·')[0].strip()}', primer horario {first_before}): "
+              "solo aplica con la agenda abierta y un primer horario de hoy cercano")
     b.close()
 sys.exit(0 if ok else 1)
