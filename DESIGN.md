@@ -5,6 +5,9 @@ colors:
   blanco-porcelana: "#f3f5f4"
   chapa-blanca: "#ffffff"
   linea: "#d5dbe3"
+  borde-control: "#6f7b90"
+  progreso: "#1d2f52"
+  progreso-pista: "#c9d3e6"
   esmalte-noche: "#0e1729"
   esmalte-profundo: "#15223d"
   esmalte-azul: "#1d2f52"
@@ -180,7 +183,7 @@ Una paleta de cartel esmaltado: un azul profundo que estructura, un rojo que se 
 ### Primary
 - **Esmalte azul** (#1d2f52): chapas importantes (próximo turno, "Ahora"), chapa superior, riel lateral, barra inferior y toda selección (día, horario, persona).
 - **Esmalte claro** (#2a4170): hover de los controles en esmalte.
-- **Esmalte niebla / velo** (#c9d3e6 / #e6ebf4): selección de texto, casilleros vacíos de los beneficios, fondo del selector de persona.
+- **Esmalte niebla / velo** (#c9d3e6 / #e6ebf4): selección de texto, fondo del selector de persona y pista de las barras de progreso (en claro; los casilleros vacíos llevan borde de control, no relleno).
 
 ### Secondary
 - **Rojo poste** (#b8262f): la acción principal de la pantalla (Reservar turno, Asistió), el anillo de foco, el contador de avisos y las rayas del poste. Hover: **Rojo poste profundo** (#951d25).
@@ -194,13 +197,24 @@ Una paleta de cartel esmaltado: un azul profundo que estructura, un rojo que se 
 ### Neutral
 - **Blanco porcelana** (#f3f5f4): fondo de toda la app. Frío, nunca crema.
 - **Chapa blanca** (#ffffff): superficies de contenido.
-- **Línea** (#d5dbe3): divisiones entre filas y borde de controles secundarios.
+- **Línea** (#d5dbe3): solo divisiones entre filas y bordes de chapas. Mide 1,39:1 sobre la chapa: **no** sirve como borde de un control.
+- **Borde de control** (`--borde-control`, #6f7b90 en claro y #7083a3 en oscuro; 4,28:1 y 4,38:1 sobre la chapa): el borde de campos, desplegables, interruptores apagados y casilleros vacíos. WCAG 1.4.11 pide 3:1 para el límite de un control.
+- **Progreso** (`--progreso`, esmalte #1d2f52 en claro y #8aa4dc en oscuro, 13,29:1 y 6,75:1 sobre la chapa) y **pista** (`--progreso-pista`, #c9d3e6 y #26344f): relleno de casilleros y barras de beneficios. El esmalte solo mide 1,27:1 sobre la chapa oscura, por eso el relleno cambia de valor.
 - **Tinta** (#15223d) y **tinta suave** (#47536b, 7:1 sobre porcelana): texto principal y secundario.
 - **Sobre esmalte** (#f3f5f4) y **sobre esmalte suave** (#b9c4da, 7,6:1): texto sobre chapas azules.
 
-En modo oscuro el fondo pasa a #0b1220, las chapas blancas a #131d31 y el rojo poste a #c03a43 (5,35:1 con texto blanco). La estructura no cambia.
+En modo oscuro el fondo pasa a #0b1220 (es también el `themeColor` del viewport en `layout.tsx`), las chapas blancas a #131d31 y el rojo poste a #c03a43 (5,35:1 con texto blanco). La estructura no cambia.
+
+### Contraste medido (fórmula WCAG 2.x sobre los valores de `globals.css`)
+`src/ui/tokens.test.ts` calcula estos pares leyendo `globals.css`: si alguien cambia un color y baja de umbral, el test falla.
+- **Borde de control** sobre chapa, porcelana y esmalte velo: ≥ 3:1 en claro y oscuro (4,28 / 3,90 en claro; 4,38 / 4,87 en oscuro).
+- **Elegido en oscuro:** esmalte sobre chapa 1,27:1 → anillo `sobre-esmalte-suave` de 2 px, 9,59:1 sobre la chapa y 10,67:1 sobre la porcelana.
+- **Foco sobre esmalte:** rojo poste 2,12:1 (claro) y 2,48:1 (oscuro) → anillo `sobre-esmalte`, 12,13:1.
+- **Progreso:** relleno 13,29:1 (claro) y 6,75:1 (oscuro) sobre la chapa; 8,82:1 y 5,00:1 contra la pista.
 
 ### Named Rules
+**La regla del límite visible.** Todo control se dibuja con un límite de 3:1 o más (`--borde-control`); `--linea` queda para dividir filas. Lo elegido nunca se distingue solo por el esmalte: en oscuro suma el anillo claro (`SELECTED`, `src/ui/selected.ts`).
+
 **La regla de las tres voces.** El esmalte es la marca y la estructura; el rojo poste es la única acción principal de cada pantalla; los colores de estado aparecen solo cuando el dato es un estado. Nunca se intercambian.
 
 **La regla del estado con nombre.** Un estado se muestra siempre con color, ícono y palabra. El color solo no alcanza: hay daltónicos, mayores y pantallas al sol.
@@ -231,7 +245,7 @@ En modo oscuro el fondo pasa a #0b1220, las chapas blancas a #131d31 y el rojo p
   - reservar: formulario | resumen fijo de 360 px;
   - inicio del cliente: turno | beneficios.
 - **Grillas de horarios:** 3 columnas en el celular, 4 desde 640 px y 5 desde 1280 px.
-- **Barra inferior** de 64 px en el celular, con el área segura del sistema; en web la reemplaza el riel.
+- **Barra inferior** en el celular: 64 px más el área segura del sistema, con un piso de 20 px (sin `viewport-fit=cover`, `env(safe-area-inset-bottom)` da 0 y la barra quedaba pegada al borde). Es la variable `--alto-barra` de `globals.css` = `calc(64px + max(env(safe-area-inset-bottom), 20px))` (84 px sin área segura). **Todo lo que se ancla arriba de la barra** (resumen fijo de Reservar, padding inferior del contenido) usa `var(--alto-barra)`, por ejemplo `bottom-[var(--alto-barra)]` o `pb-[var(--alto-barra)]`, nunca un `64px` escrito a mano. `scroll-padding-bottom` ya suma esa altura más 12 px. En web la reemplaza el riel.
 - **Ritmo de 4 px:** 4, 8, 12, 16, 20, 28, 32 y 40.
 
 ## Elevation & Depth
@@ -259,6 +273,7 @@ Esquinas redondeadas de cartel: 14 px en chapas, 12 px en controles y pastillas 
 - **Secundario:** chapa blanca con borde interior de 2 px en línea (Liberar, Rechazar, Cambiar horario).
 - **Texto:** subrayado de 2 px a 4 px de distancia (Cancelar).
 - **Hover / Focus / Active:** se oscurece el fondo en 150 ms; foco con anillo de 3 px en rojo poste a 3 px de distancia; al tocar, escala 0,98.
+- **Foco sobre esmalte** (cabecera, barra inferior, riel): el rojo poste mide solo 2,12:1 sobre el esmalte. Se usa la utilidad `foco-esmalte` (anillo de 3 px en `sobre-esmalte`, 12,13:1, a 2 px; para uno hacia adentro, sumar `focus-visible:outline-offset-[-3px]`). El anillo global de `:focus-visible` lleva un radio de 6 px de respaldo para lo que no tiene radio propio.
 
 ### Chips de estado
 - **Style:** pastilla con fondo velo del estado, ícono de 15 px con trazo 2,75 y la palabra en Label. No se parte en dos renglones.
@@ -270,9 +285,9 @@ Esquinas redondeadas de cartel: 14 px en chapas, 12 px en controles y pastillas 
 - **Internal Padding:** 20 px; filas de lista de 72 px de alto con 20 px a los lados, separadas por una línea.
 
 ### Inputs / selección
-- **Campos de texto, monto y lista:** chapa blanca de 52 px, borde interior de 2 px en línea, 12 px de radio y texto de 17 px; con foco, el borde pasa a esmalte y aparece el anillo rojo poste. Etiqueta en negrita de 15 px arriba y ayuda de 14 px abajo. Los montos llevan "$" fijo a la izquierda y cifras tabulares.
-- **Interruptores:** checkbox nativo con forma de interruptor de 56 × 32 px; encendido en esmalte azul, apagado en esmalte velo con borde. Siempre con su texto y, si hace falta, una línea que explica qué pasa al apagarlo.
-- Radios estándar ocultos visualmente dentro de etiquetas grandes: días (78 px de ancho con barra de ocupación y "N libres"), horarios (56 px, cifra de 21 px) y persona (control segmentado sobre esmalte velo). Lo elegido pasa a esmalte azul. Foco visible en rojo poste.
+- **Campos de texto, monto y lista:** chapa blanca de 52 px, borde interior de 2 px en `--borde-control`, 12 px de radio y texto de 17 px; el placeholder va en tinta suave; con foco, el borde pasa a tinta (en oscuro el esmalte se funde con la chapa) y aparece el anillo rojo poste; con error (`aria-invalid`), el borde pasa a alerta y la frase del error va debajo; deshabilitado, al 60 %. En contraste forzado las sombras desaparecen: llevan un borde real. Etiqueta en negrita de 15 px arriba y ayuda de 14 px abajo. Los montos llevan "$" fijo a la izquierda y cifras tabulares.
+- **Interruptores:** checkbox nativo con forma de interruptor de 56 × 32 px; encendido en esmalte azul (en oscuro, con anillo claro) y perilla clara; apagado en esmalte velo con borde de control y perilla del mismo color. Siempre con su texto y, si hace falta, una línea que explica qué pasa al apagarlo.
+- Radios estándar ocultos visualmente dentro de etiquetas grandes: días (78 px de ancho con barra de ocupación y "N libres"), horarios (56 px, cifra de 21 px) y persona (control segmentado con borde de control). Lo elegido es la constante `SELECTED` de `src/ui/selected.ts`: esmalte azul con texto claro y, en oscuro, el anillo claro de 2 px; en contraste forzado, `Highlight`. Las pestañas de la agenda de Colo usan la misma. Foco visible en rojo poste.
 
 ### Navigation
 - **Celular:** barra inferior de esmalte con ícono de 22 px y etiqueta de 13 px; la sección actual en blanco porcelana con una pastilla clara detrás del ícono.
@@ -283,7 +298,10 @@ Esquinas redondeadas de cartel: 14 px en chapas, 12 px en controles y pastillas 
 - Rayas diagonales rojo, blanco y azul que avanzan en 1,6 s, como un poste de barbero girando. Solo en tres lugares: la carga (el borde del logo gira y el bigote hace un tic cada 2,4 s), la confirmación de una reserva y el turno "Ahora" del barbero. Con movimiento reducido queda quieto.
 
 ### Beneficios (casilleros)
-- Una casilla por corte necesario; las hechas en esmalte, las que faltan en esmalte velo con borde. Se leen también como texto ("3 de 4").
+- **`Tally`** (`src/ui/Tally.tsx`): una casilla de 16 px de alto y 3 px de radio por corte necesario; las hechas llenas con `--progreso`, las que faltan huecas con borde de 2 px en `--borde-control` (visibles también en oscuro). `prize` marca la última con una estrella (el premio). Desde 13 unidades pasa a una barra continua con la misma pista y relleno. Se lee como imagen con texto alternativo (`label`, por defecto "3 de 4"). Sin color de marca en los datos: nada de rojo poste.
+- **`BenefitProgress`** (`src/ui/BenefitProgress.tsx`): una fila por beneficio, dentro de una chapa con `divide-y`. Título, cifra visible ("3 de 4", oculta a los lectores porque la barra ya la dice), casilleros y una frase de estado con ícono y palabra: *Aplica en tu próximo corte* (verde), *Ya lo usaste* (gris), *Activo esta semana* (verde) y *Más adelante* (gris) para el cumpleaños; "Te faltan N cortes." y "Con tu primer corte empezás a sumar." como frase corriente. El estado lo manda la pantalla (la regla vive en el dominio). `audience="colo"` habla en tercera persona para la ficha; `compact` achica el relleno.
+- **`PriceBreakdown`** (`src/ui/PriceBreakdown.tsx`): precio base, un renglón por descuento ("− $ 1.800") y el precio final de 21 px con el porcentaje total. Plegado por defecto en una línea "Corte $ 13.500 −25 %" y "Ver detalle" de 52 px (`<details>`, anda sin JavaScript); el chip "Estimado" (ícono de reloj) avisa que los descuentos se confirman al marcar Asistió (RN-06b). Sin descuentos es solo "Corte · $ 18.000". Los montos son centavos enteros formateados con `formatPesos`; un monto inválido se ve como una raya.
+- Los estados de beneficios y de precio usan el mismo `Chip` (`src/ui/Chip.tsx`, tonos ok, espera, alerta y neutro) que los estados de turno (`StatusMark`).
 
 ## Do's and Don'ts
 
@@ -293,12 +311,15 @@ Esquinas redondeadas de cartel: 14 px en chapas, 12 px en controles y pastillas 
 - **Do** escribir horarios y montos con la cifra tabular de Archivo.
 - **Do** mantener todo objetivo táctil en 52 px o más, y el texto corrido en 17 px.
 - **Do** reservar la línea interior para las chapas grandes de esmalte.
+- **Do** dibujar el borde de todo control con `--borde-control` y marcar lo elegido con `SELECTED` (anillo claro en oscuro).
+- **Do** anclar lo que va sobre la barra inferior a `var(--alto-barra)`.
 - **Do** usar el poste solo en la carga, la confirmación y "Ahora", y apagarlo con movimiento reducido.
 
 ### Don't:
 - **Don't** usar madera, pergamino, tipografías de época ni bigotes como ornamento: el logo es el único bigote.
 - **Don't** pasar el fondo a crema: el blanco porcelana es frío (#f3f5f4).
 - **Don't** rotular párrafos ni secciones en letras de chapa.
-- **Don't** usar el rojo poste como decoración ni en dos botones de la misma pantalla.
+- **Don't** usar el rojo poste como decoración ni en dos botones de la misma pantalla, ni como anillo de foco sobre esmalte (usá `foco-esmalte`).
+- **Don't** usar `--linea` como borde de un campo ni el esmalte solo como marca de "elegido" en oscuro.
 - **Don't** imitar relieve, chapa abollada ni brillo metálico con CSS.
 - **Don't** usar rótulos chicos encima de los títulos ni mosaicos de "número grande con etiqueta" como estructura.
