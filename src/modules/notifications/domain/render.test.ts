@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { localDate } from "@/shared/kernel";
+import type { NoticeData } from "./notice";
 import { NOTICE_LIMITS, relativeDay, renderNotice } from "./render";
 
 const at = (hhmm: string, day = "2026-12-17") => new Date(`${day}T${hhmm}:00-03:00`);
@@ -453,5 +455,169 @@ describe("renderNotice: avisos de la spec 008 (RF-7, RF-12 a RF-15)", () => {
     expect(() => renderNotice("no_show_recorded", "customer", past, now)).toThrow("Aviso no_show_recorded sin count");
     expect(() => renderNotice("approval_requested", "barber", turno, now)).toThrow("Aviso approval_requested sin count");
     expect(() => renderNotice("booking_expired", "customer", {}, now)).toThrow("Aviso booking_expired sin start");
+  });
+});
+
+describe("renderNotice: avisos de la spec 009 (RF-33 a RF-35)", () => {
+  // El jueves 28 de enero de 2027 a las 16:00 se marca la 3.ª visita del mes: el aviso sale esa tarde.
+  const marked = at("18:00", "2027-01-28");
+  const turno = { personName: "Juan Pérez", start: at("16:00", "2027-01-28") };
+  const mes = { kind: "nth_in_month", n: 4, percent: 10 } as const;
+  const cinco = { kind: "every_nth", n: 5, percent: 5 } as const;
+  const diez = { kind: "every_nth", n: 10, percent: 15 } as const;
+  type Benefits = NonNullable<NoticeData["benefits"]>;
+  const render = (kind: "benefit_next_cut" | "birthday_week", data: NoticeData) => renderNotice(kind, "customer", data, marked);
+
+  describe("benefit_next_cut: tu próximo corte tiene descuento", () => {
+    it("un beneficio del mes, con el mes del turno marcado", () => {
+      expect(render("benefit_next_cut", { ...turno, percent: 10, benefits: [mes] })).toEqual({
+        title: "Tu próximo corte tiene 10 % de descuento",
+        body: "Por tu 4.º corte de enero (10 %). Tocá para reservar.",
+      });
+    });
+
+    it("un beneficio por cantidad de cortes", () => {
+      expect(render("benefit_next_cut", { ...turno, percent: 15, benefits: [diez] })).toEqual({
+        title: "Tu próximo corte tiene 15 % de descuento",
+        body: "Por tu corte n.º 10 (15 %). Tocá para reservar.",
+      });
+    });
+
+    it("caso 26: con los dos a la vez el título dice el total y el texto el motivo de cada uno", () => {
+      expect(render("benefit_next_cut", { ...turno, percent: 25, benefits: [mes, diez] })).toEqual({
+        title: "Tu próximo corte tiene 25 % de descuento",
+        body: "Por tu 4.º corte de enero (10 %) y tu corte n.º 10 (15 %). Tocá para reservar.",
+      });
+    });
+
+    it("con tres o más, separa con comas y cierra con 'y'", () => {
+      expect(render("benefit_next_cut", { ...turno, percent: 30, benefits: [mes, cinco, diez] }).body).toBe(
+        "Por tu 4.º corte de enero (10 %), tu corte n.º 5 (5 %) y tu corte n.º 10 (15 %). Tocá para reservar.",
+      );
+    });
+
+    it("persona a cargo (P-16): el aviso va al titular nombrando a la persona, con 'su'", () => {
+      const tomi = { ...turno, personName: "Tomi Pérez", forName: "tomi Pérez" };
+      expect(render("benefit_next_cut", { ...tomi, percent: 25, benefits: [mes, diez] })).toEqual({
+        title: "El próximo corte de tomi tiene 25 % de descuento",
+        body: "Por su 4.º corte de enero (10 %) y su corte n.º 10 (15 %). Tocá para reservar.",
+      });
+      expect(render("benefit_next_cut", { ...tomi, forName: "Tomi Pérez (demo)", percent: 15, benefits: [diez] }).title).toBe(
+        "El próximo corte de Tomi tiene 15 % de descuento",
+      );
+    });
+
+    it("el mes sale del día local del turno marcado, no de UTC (caso 7: 23:30 del 31/1 es enero)", () => {
+      const lateJanuary = { percent: 10, benefits: [mes], start: at("23:30", "2027-01-31") }; // 02:30 del 1/2 en UTC
+      expect(render("benefit_next_cut", lateJanuary).body).toBe("Por tu 4.º corte de enero (10 %). Tocá para reservar.");
+      const earlyFebruary = { ...lateJanuary, start: at("00:00", "2027-02-01") };
+      expect(render("benefit_next_cut", earlyFebruary).body).toBe("Por tu 4.º corte de febrero (10 %). Tocá para reservar.");
+    });
+
+    it("un beneficio por cantidad de cortes no necesita el turno (no nombra el mes)", () => {
+      expect(render("benefit_next_cut", { percent: 15, benefits: [diez] }).body).toBe("Por tu corte n.º 10 (15 %). Tocá para reservar.");
+    });
+
+    it("un cumpleaños en la lista (hoy no lo manda nadie) se nombra igual", () => {
+      expect(render("benefit_next_cut", { percent: 15, benefits: [{ kind: "birthday", n: null, percent: 15 }] }).body).toBe(
+        "Por tu cumpleaños (15 %). Tocá para reservar.",
+      );
+    });
+
+    it("si falta un dato que el texto necesita, falla", () => {
+      expect(() => render("benefit_next_cut", { benefits: [diez] })).toThrow("Aviso benefit_next_cut sin percent");
+      expect(() => render("benefit_next_cut", { percent: 15 })).toThrow("Aviso benefit_next_cut sin benefits");
+      expect(() => render("benefit_next_cut", { percent: 15, benefits: [] })).toThrow("Aviso benefit_next_cut sin benefits");
+      expect(() => render("benefit_next_cut", { percent: 10, benefits: [mes] })).toThrow("Aviso benefit_next_cut sin start");
+      expect(() => render("benefit_next_cut", { percent: 10, benefits: [{ kind: "every_nth", n: null, percent: 10 }] })).toThrow(
+        "Aviso benefit_next_cut con un beneficio sin n",
+      );
+    });
+  });
+
+  describe("birthday_week: tu cumpleaños tiene descuento", () => {
+    // Cumpleaños el miércoles 6/1/2027 con margen 3: la ventana termina el sábado 9 (último día, inclusive).
+    const windowEnd = localDate("2027-01-09");
+
+    it("el texto dice hasta qué día vale, con el día de la semana (RF-35)", () => {
+      expect(render("birthday_week", { personName: "Juan Pérez", percent: 15, windowEnd })).toEqual({
+        title: "Tu cumpleaños tiene descuento",
+        body: "Tu corte tiene 15 % de descuento hasta el sábado 9. Tocá para reservar.",
+      });
+    });
+
+    it("persona a cargo: el aviso va al titular nombrando a la persona", () => {
+      expect(render("birthday_week", { personName: "Tomi Pérez", forName: "Tomi Pérez", percent: 15, windowEnd })).toEqual({
+        title: "El cumpleaños de Tomi tiene descuento",
+        body: "El corte de Tomi tiene 15 % de descuento hasta el sábado 9. Tocá para reservar.",
+      });
+    });
+
+    it("el día sale de `windowEnd` (un LocalDate): no cambia con la hora ni con el día en que se arma el texto", () => {
+      const days = ["2027-01-02", "2027-01-08", "2027-01-09", "2027-01-10"] as const;
+      for (const day of days) {
+        for (const hhmm of ["00:00", "10:00", "23:30"]) {
+          const body = renderNotice("birthday_week", "customer", { percent: 15, windowEnd }, at(hhmm, day)).body;
+          expect(body, `${day} ${hhmm}`).toBe("Tu corte tiene 15 % de descuento hasta el sábado 9. Tocá para reservar.");
+        }
+      }
+    });
+
+    it("una ventana que cruza de mes dice el día y su número, sin el mes", () => {
+      expect(render("birthday_week", { percent: 10, windowEnd: localDate("2027-02-03") }).body).toBe(
+        "Tu corte tiene 10 % de descuento hasta el miércoles 3. Tocá para reservar.",
+      );
+      expect(render("birthday_week", { percent: 10, windowEnd: localDate("2027-01-01") }).body).toBe(
+        "Tu corte tiene 10 % de descuento hasta el viernes 1. Tocá para reservar.",
+      );
+    });
+
+    it("si falta un dato que el texto necesita, falla", () => {
+      expect(() => render("birthday_week", { windowEnd })).toThrow("Aviso birthday_week sin percent");
+      expect(() => render("birthday_week", { percent: 15 })).toThrow("Aviso birthday_week sin windowEnd");
+    });
+  });
+
+  describe("peor caso contra los límites de 80 y 240 caracteres (los check de la base)", () => {
+    const len = (text: string) => Array.from(text).length;
+    const septiembre = { start: at("16:00", "2026-09-28") };
+    const worstBenefits: Benefits = [
+      { kind: "nth_in_month", n: 20, percent: 100 },
+      { kind: "every_nth", n: 20, percent: 100 },
+      { kind: "every_nth", n: 10, percent: 100 },
+    ];
+    const name = (chars: number) => "Á".repeat(chars);
+
+    it("tres beneficios, 100 % y un nombre de 30 letras caben sin recortarse", () => {
+      const next = render("benefit_next_cut", { ...septiembre, forName: name(30), percent: 100, benefits: worstBenefits });
+      expect(len(next.title)).toBeLessThanOrEqual(NOTICE_LIMITS.title);
+      expect(len(next.body)).toBeLessThanOrEqual(NOTICE_LIMITS.body);
+      expect(next.title.endsWith("…")).toBe(false);
+      expect(next.body.endsWith("…")).toBe(false);
+      const birthday = render("birthday_week", { forName: name(30), percent: 100, windowEnd: localDate("2026-09-30") });
+      expect(len(birthday.title)).toBeLessThanOrEqual(NOTICE_LIMITS.title);
+      expect(len(birthday.body)).toBeLessThanOrEqual(NOTICE_LIMITS.body);
+      expect(birthday.title.endsWith("…")).toBe(false);
+      expect(birthday.body.endsWith("…")).toBe(false);
+    });
+
+    it("un nombre de 80 caracteres (el máximo de la base) o 300 se recorta al límite con '…'", () => {
+      for (const chars of [80, 300]) {
+        const next = render("benefit_next_cut", { ...septiembre, forName: name(chars), percent: 100, benefits: worstBenefits });
+        expect(len(next.title)).toBe(NOTICE_LIMITS.title);
+        expect(next.title.endsWith("Á…")).toBe(true);
+        const birthday = render("birthday_week", { forName: name(chars), percent: 100, windowEnd: localDate("2026-09-30") });
+        expect(len(birthday.title)).toBe(NOTICE_LIMITS.title);
+        expect(len(birthday.body)).toBeLessThanOrEqual(NOTICE_LIMITS.body);
+      }
+    });
+
+    it("una lista de beneficios larguísima se recorta a 240 sin romper el texto", () => {
+      const many: Benefits = Array.from({ length: 12 }, (_, i) => ({ kind: "every_nth", n: i + 1, percent: 1 }));
+      const next = render("benefit_next_cut", { ...septiembre, percent: 12, benefits: many });
+      expect(len(next.body)).toBe(NOTICE_LIMITS.body);
+      expect(next.body.endsWith("…")).toBe(true);
+      expect(next.body.startsWith("Por tu corte n.º 1 (1 %), tu corte n.º 2 (1 %)")).toBe(true);
+    });
   });
 });

@@ -1,7 +1,11 @@
 """Demo en video de la app (recorrido guionado y grabado con Playwright). Solo local, contra un entorno de pruebas.
 
-Uso (con la app en :3100, la base local recién reseteada y las variables de prueba exportadas):
-    python3 -I tests/e2e/demo_video.py [--out CARPETA] [--only 1,2,5] [--no-assemble]
+Uso (con la app en :3100 —o en otro puerto local con --base—, la base local recién reseteada y las variables de prueba exportadas):
+    python3 -I tests/e2e/demo_video.py [--out CARPETA] [--only 1,2,5] [--no-assemble] [--base http://localhost:PUERTO] [--name SALIDA.mp4]
+    --base: URL de la app local (por defecto http://localhost:3100; el guion se niega a correr contra otra cosa que no sea localhost).
+    --name: nombre del MP4 final dentro de --out (por defecto demo-barber-colo.mp4).
+    TICK_URL (opcional): copia de la app, con la hora adelantada, a la que se le pide el reloj SOLO para el aviso de cumpleaños
+    (el paso del reloj corre desde las 10:00 de Buenos Aires; si se graba antes, el cartel del capítulo 17 y el de cierre lo dicen).
 
 Qué hace: ejecuta los capítulos en orden, cada segmento en su propio contexto de Playwright con `record_video_dir`,
 y al final convierte cada clip a MP4 (H.264, 30 fps), los normaliza a 1280x720 (los verticales, centrados sobre fondo
@@ -26,11 +30,15 @@ ap.add_argument("--out", default="/tmp/demo-video")
 ap.add_argument("--only", default="")
 ap.add_argument("--no-assemble", action="store_true")
 ap.add_argument("--base", default="http://localhost:3100")
+ap.add_argument("--name", default="demo-barber-colo.mp4")
 ARGS = ap.parse_args()
 
 B = ARGS.base.rstrip("/")
-if not (B.startswith("http://localhost") or B.startswith("http://127.0.0.1")):
-    sys.exit("Este guion solo corre contra la app local (cambia datos y adelanta horas con SQL).")
+TICK_B = os.environ.get("TICK_URL", B).rstrip("/")
+for _u in (B, TICK_B):
+    if not re.match(r"^http://(localhost|127\.0\.0\.1)(:\d+)?(/|$)", _u):
+        sys.exit("Este guion solo corre contra la app local (cambia datos y adelanta horas con SQL).")
+SHIFTED = TICK_B != B   # el aviso de cumpleaños sale de una copia de la app con la hora adelantada
 OUT = Path(ARGS.out); RAW = OUT / "raw"; CAPS = OUT / "capitulos"; FRAMES = OUT / "cuadros"
 for d in (RAW, CAPS, FRAMES): d.mkdir(parents=True, exist_ok=True)
 CRON = os.environ["CRON_SECRET"]
@@ -47,8 +55,8 @@ def sql(q):
     out = subprocess.run(["docker", "exec", "supabase_db_barber-colo", "psql", "-U", "postgres", "-tAqc", q], capture_output=True, text=True, check=True)
     return out.stdout.strip()
 
-def tick():
-    req = urllib.request.Request(B + "/api/cron/tick", method="POST", headers={"x-cron-secret": CRON})
+def tick(base=None):
+    req = urllib.request.Request((base or B) + "/api/cron/tick", method="POST", headers={"x-cron-secret": CRON})
     try:
         with urllib.request.urlopen(req, timeout=20) as r: return r.status
     except urllib.error.HTTPError as e: return e.code
@@ -249,18 +257,20 @@ CHAPTER_ERRORS = []
 
 # ---------------------------------------------------------------- carteles de título y cierre (HTML grabado en el navegador)
 
-def card_html(kicker, title, lead, items, foot="", accent=ORANGE, item_delay=0.9):
+def card_html(kicker, title, lead, items, foot="", accent=ORANGE, item_delay=0.9, k=1.0):
+    """`k`: factor de tamaño de letra para los carteles con mucho texto (el cierre usa 0.82 para que entre en 720 px)."""
+    px = lambda n: f"{n * k:.1f}px"
     lis = "".join(f'<li style="animation-delay:{1.0 + i * item_delay:.1f}s"><span class="dot"></span><span>{t}</span></li>' for i, t in enumerate(items))
     return f"""<!doctype html><html lang="es"><meta charset="utf-8"><body style="margin:0;background:{NAVY};color:#fff;font-family:{FONT};width:1280px;height:720px;overflow:hidden">
 <style>
- .wrap{{padding:58px 84px;box-sizing:border-box;height:720px;display:flex;flex-direction:column;justify-content:center}}
- .k{{color:{accent};letter-spacing:.14em;text-transform:uppercase;font-weight:800;font-size:19px;margin-bottom:16px}}
- h1{{font-size:56px;line-height:1.08;margin:0 0 16px;font-weight:800}}
- .lead{{font-size:27px;line-height:1.32;color:#d6def0;margin:0 0 30px;max-width:1040px}}
- ul{{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:15px}}
- li{{display:flex;gap:16px;align-items:flex-start;font-size:25px;line-height:1.3;color:#f3f6ff;opacity:0;animation:in .6s ease-out forwards;max-width:1080px}}
+ .wrap{{padding:{px(58)} 84px;box-sizing:border-box;height:720px;display:flex;flex-direction:column;justify-content:center}}
+ .k{{color:{accent};letter-spacing:.14em;text-transform:uppercase;font-weight:800;font-size:{px(19)};margin-bottom:{px(16)}}}
+ h1{{font-size:{px(56)};line-height:1.08;margin:0 0 {px(16)};font-weight:800}}
+ .lead{{font-size:{px(27)};line-height:1.32;color:#d6def0;margin:0 0 {px(30)};max-width:1040px}}
+ ul{{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:{px(15)}}}
+ li{{display:flex;gap:16px;align-items:flex-start;font-size:{px(25)};line-height:1.3;color:#f3f6ff;opacity:0;animation:in .6s ease-out forwards;max-width:1080px}}
  .dot{{flex:none;width:13px;height:13px;border-radius:50%;background:{accent};margin-top:11px}}
- .foot{{margin-top:30px;font-size:21px;color:#9fb0d4;max-width:1080px}}
+ .foot{{margin-top:{px(30)};font-size:{px(21)};color:#9fb0d4;max-width:1080px}}
  @keyframes in{{from{{opacity:0;transform:translateY(12px)}}to{{opacity:1;transform:none}}}}
  .bar{{position:absolute;left:0;right:0;bottom:0;height:12px;background:repeating-linear-gradient(135deg,#fff 0 22px,#c8202f 22px 44px,#1f3a8a 44px 66px)}}
 </style><div class="wrap"><div class="k">{kicker}</div><h1>{title}</h1><p class="lead">{lead}</p><ul>{lis}</ul><div class="foot">{foot}</div></div><div class="bar"></div></body></html>"""
@@ -293,10 +303,11 @@ def setup_world(b):
 def ch0_titulo(b):
     html = card_html("Recorrido en un entorno de pruebas", "Turnos para El Colo", "Así funciona la app para reservar turnos sin WhatsApp: lo que ve el cliente y lo que usa Colo.",
         ["Esto es un <b>recorrido en un entorno de pruebas local</b>: no es la app publicada ni hay clientes reales.",
-         "Los <b>clientes, celulares y turnos son inventados</b>. Algunos se cargaron de antemano para poder mostrar cada pantalla.",
+         "Los <b>clientes, celulares y turnos son inventados</b>. Algunos se cargaron de antemano para poder mostrar cada pantalla, también los de la fidelización.",
          "Se entra con <b>cuentas de prueba de un toque</b>. Grabado automáticamente con un guion.",
+         "Incluye la <b>fidelización</b> (beneficios y descuentos). Los descuentos que se ven al reservar son <b>estimados</b>: se confirman cuando Colo marca Asistió.",
          "Al final, un cartel dice <b>qué no se muestra</b>."], foot="El Colo · Barbería y Peluquería")
-    return [card_segment(b, "00-titulo", html, 11.0)]
+    return [card_segment(b, "00-titulo", html, 14.0)]
 
 def ch1_ingreso(b):
     s = Seg(b, "01-ingreso", "mobile", chap="1 · Ingreso")
@@ -759,9 +770,248 @@ def ch12_ajustes_servicios(b):
     point(pg, av, pause=3.4)
     return [s.close()]
 
-def ch13_estetica(b):
+# ---------------------------------------------------------------- fidelización (spec 009)
+
+ACTIVE_SQL = "('reserved', 'confirmed', 'unconfirmed', 'pending_approval')"
+MONTH_START_SQL = "((date_trunc('month', now() at time zone 'America/Argentina/Buenos_Aires')) at time zone 'America/Argentina/Buenos_Aires')"
+
+def visita(customer, start, minutes=30):
+    """Una visita anterior ya liquidada (Asistió, sin descuento): material de partida cargado con SQL, fuera de cámara."""
+    return sql(f"""insert into app.appointments (customer_id, service_id, period, status, price_cents, booked_at, slot_set_at, marked_at, final_price_cents, discount_cents, counts_for_benefits)
+      select '{customer}', id, tstzrange(date_trunc('minute', {start}), date_trunc('minute', {start}) + interval '{minutes} min', '[)'), 'attended', price_cents,
+             date_trunc('minute', {start}) - interval '5 days', date_trunc('minute', {start}) - interval '5 days', date_trunc('minute', {start}) + interval '{minutes} min', price_cents, 0, true
+      from app.services where name = 'Corte' returning id""").splitlines()[0]
+
+def hour_of(i): return sql(f"select to_char(lower(period) at time zone 'America/Argentina/Buenos_Aires', 'HH24:MI') from app.appointments where id = '{i}'")
+def flat(loc): return re.sub(r"\s+", " ", loc.inner_text()).replace("\u00a0", " ")
+def cobrar(pg): return main_(pg).locator("section[role=status]:has-text('Cobrar')")
+def card_hour(pg, hh): return main_(pg).locator(f"[role=tabpanel] li:has-text('{hh}')").first
+def benefits(pg): return main_(pg).locator("section[aria-labelledby=titulo-beneficios]")
+def need(cond, msg):
+    """Si lo que se ve no es lo que el cartel va a decir, el capítulo falla (no se graba un cartel falso)."""
+    if not cond: raise AssertionError(msg)
+
+def prep_fidelizacion():
+    """Fuera de cámara: deja a «Cliente de prueba 1» con 2 visitas del mes ya liquidadas, una 3.ª visita (pasó hace un rato) y una
+    4.ª en curso (Ahora), para llegar al 4.º corte del mes sin esperar semanas. Los beneficios tienen que estar en sus valores iniciales."""
+    one = customer_of("cliente1@example.com")
+    now_ba = datetime.now(BA)
+    need(now_ba - now_ba.replace(day=1, hour=0, minute=0, second=0, microsecond=0) > timedelta(hours=4),
+         "faltan menos de 4 h desde el 1.º del mes en Buenos Aires: las visitas de partida no entrarían en el mismo mes; grabar después")
+    reglas = sql("select kind || '|' || coalesce(n::text, '') || '|' || percent || '|' || (deactivated_at is null) from app.benefit_rules order by kind, n nulls last")
+    need(reglas.splitlines() == ["birthday||15|true", "every_nth|10|15|true", "nth_in_month|4|10|true"], f"los beneficios no están en sus valores iniciales: {reglas!r}")
+    acct = sql(f"select account_user_id from app.customers where id = '{one}'")
+    sql(f"update app.appointments set status = 'cancelled' where customer_id in (select id from app.customers where account_user_id = '{acct}') and status in {ACTIVE_SQL}")
+    sql(f"update app.appointments set status = 'cancelled' where status in {ACTIVE_SQL} and lower(period) between now() - interval '3 hours' and now() + interval '1 hour'")
+    # Visitas de este mes que ya tenga (por ejemplo, la «Asistió con otro servicio» del capítulo 8): no pueden quedar después del 3.er turno.
+    sql(f"""update app.appointments set period = tstzrange(lower(period) - interval '3 hours', upper(period) - interval '3 hours', '[)'),
+            marked_at = marked_at - interval '3 hours', booked_at = booked_at - interval '3 hours', slot_set_at = slot_set_at - interval '3 hours'
+            where customer_id = '{one}' and status = 'attended' and counts_for_benefits and lower(period) > now() - interval '50 minutes' and lower(period) >= {MONTH_START_SQL} + interval '3 hours'""")
+    k = int(sql(f"select count(*) from app.appointments where customer_id = '{one}' and status = 'attended' and counts_for_benefits and lower(period) >= {MONTH_START_SQL}"))
+    need(k <= 2, f"el cliente ya tiene {k} visitas este mes: no se puede mostrar el 4.º corte")
+    for off in (100, 60)[:2 - k]: visita(one, f"now() - interval '{off} min'")
+    t3 = turno(one, "now() - interval '35 min'", minutes=20)
+    t4 = turno(one, "now() - interval '5 min'")
+    TOTAL.update(one=one, t3=t3, t4=t4, h3=hour_of(t3), h4=hour_of(t4))
+    tick()
+
+def ch13_beneficios(b):
+    s = Seg(b, "13-beneficios", "desktop", state=TOTAL["state"]["colo"], chap="13 · Fidelización: beneficios en Ajustes")
+    pg = s.start("/colo/ajustes#beneficios", text="Fidelización: Colo define los descuentos por fidelidad en Ajustes → Beneficios")
+    sec = main_(pg).locator("#beneficios"); sec.wait_for(timeout=15000)
+    look(pg, 1.5)
+    t = flat(sec)
+    need(all(x in t for x in ["4.º corte del mes 10 % de descuento", "Corte n.º 10 15 % de descuento", "Cumpleaños 15 % · 3 días antes y 3 después"]), f"los beneficios iniciales no son los esperados: {t[:300]}")
+    point(pg, sec.locator("li:has-text('4.º corte del mes')"), pause=0.6)
+    cap(pg, "Hay tres beneficios desde el inicio: 4.º corte del mes (10 %), corte n.º 10 (15 %) y cumpleaños (15 %)"); look(pg, 3.6)
+    suma = sec.locator("text=Los beneficios activos suman 40 %.")
+    point(pg, suma, pause=0.5)
+    cap(pg, "La app avisa cuánto suman los beneficios activos y cuánto sale un Corte en el peor caso"); look(pg, 3.6)
+    tap(pg, sec.locator("button[aria-label='Editar 4.º corte del mes']"), pause=0.8)
+    cap(pg, "Se puede editar el porcentaje (el tipo de beneficio no se cambia)"); look(pg, 1.6)
+    pct = sec.get_by_label("Descuento (%)")
+    write(pg, pct, "90", pause=0.6)
+    tap(pg, sec.locator("button:text-is('Guardar cambios')"), pause=0.5)
+    sec.locator("text=Los beneficios activos no pueden sumar más de 100 %. Con este sumarían 120 %.").wait_for(timeout=10000)
+    cap(pg, "Si la suma pasa de 100 %, no deja guardar: dice cuánto sumaría (120 %)"); look(pg, 3.6)
+    tap(pg, sec.locator("button:text-is('Cancelar')"), pause=0.8)
+    cap(pg, "Se cancela: no se guardó nada"); look(pg, 1.6)
+    tap(pg, sec.locator("button[aria-label='Apagar Cumpleaños']"), pause=0.5)
+    sec.locator("text=Apagaste Cumpleaños.").wait_for(timeout=10000)
+    cap(pg, "También se puede apagar un beneficio: queda «Apagado» y deja de sumar"); look(pg, 3.0)
+    tap(pg, sec.locator("button[aria-label='Encender Cumpleaños']"), pause=0.5)
+    sec.locator("text=Encendiste Cumpleaños.").wait_for(timeout=10000)
+    cap(pg, "Se vuelve a encender con sus valores. Los cambios valen para los turnos que se marquen desde ahora"); look(pg, 3.4)
+    return [s.close()]
+
+def ch14_progreso(b):
+    prep_fidelizacion()
+    s = Seg(b, "14-progreso", "mobile", state=TOTAL["state"]["c1"], chap="14 · El cliente ve su progreso")
+    pg = s.start("/turnos", text="Fidelización: en Inicio el cliente ve «Tus beneficios», con una barra de progreso")
+    sec = benefits(pg); sec.wait_for(timeout=15000)
+    t = flat(sec)
+    need("2 de 4" in t and "Te faltan 2 cortes este mes." in t and "2 de 10" in t, f"el progreso no es 2 de 4 / 2 de 10: {t[:300]}")
+    look(pg, 1.2)
+    point(pg, sec.locator("text=4.º corte del mes").first, pause=0.4)
+    cap(pg, "4.º corte del mes: lleva 2 de 4 cortes. La barra se llena con cada visita"); look(pg, 3.4)
+    point(pg, sec.locator("text=Corte n.º 10").first, pause=0.4)
+    cap(pg, "Corte n.º 10: cuenta todos sus cortes (2 de 10)"); look(pg, 3.0)
+    point(pg, sec.locator("text=Cumpleaños").first, pause=0.4)
+    cap(pg, "Cumpleaños: todavía «Sin cargar»; se carga en Mi perfil"); look(pg, 3.0)
+    return [s.close()]
+
+def ch15_descuento(b):
+    TOTAL["cap"] = {}
+    a = Seg(b, "15-descuento-a", "mobile", state=TOTAL["state"]["colo"], chap="15 · Colo marca Asistió: descuento y cobro")
+    pg = a.start("/colo", text="Colo marca Asistió. Primero la 3.ª visita del mes: todavía sin descuento")
+    c3 = card_hour(pg, TOTAL["h3"]); c3.wait_for(timeout=15000)
+    point(pg, c3, pause=1.4)
+    tap(pg, c3.locator("button:text-is('Asistió')"), pause=0.5)
+    cobrar(pg).first.wait_for(timeout=10000)
+    pt = flat(cobrar(pg).first)
+    need(re.search(r"\$\s*18\.000", pt) and "Descuento total" not in pt, f"el cobro de la 3.ª visita no es $ 18.000 sin descuento: {pt[:150]}")
+    scroll_top(pg, pause=1.0)
+    cap(pg, "Aparece «Cobrar $ 18.000»: es el precio base, sin descuento"); look(pg, 3.6)
+    a_ = a.close()
+
+    s2 = Seg(b, "15-descuento-b", "mobile", state=TOTAL["state"]["c1"], chap="15 · Colo marca Asistió: descuento y cobro")
+    pg = s2.start("/turnos", text="El cliente ya ve su avance: 3 de 4 y que su próximo corte tiene descuento")
+    sec = benefits(pg); sec.wait_for(timeout=15000)
+    t = flat(sec)
+    need("3 de 4" in t and "Tu próximo corte tiene 10 % de descuento." in t, f"el cliente no ve 3 de 4 con el aviso del próximo corte: {t[:300]}")
+    point(pg, sec.locator("text=Tu próximo corte tiene 10 % de descuento.").first, pause=3.0)
+    tap(pg, bell(pg), pause=0.5)
+    ventana(pg).wait_for(timeout=8000); ventana(pg).locator("li").first.wait_for(timeout=8000)
+    need("Tu próximo corte tiene 10 % de descuento" in flat(ventana(pg)), "el aviso del próximo corte no está en la campana")
+    cap(pg, "Y le llegó un aviso: «Tu próximo corte tiene 10 % de descuento»"); look(pg, 3.6)
+    b_ = s2.close()
+
+    c = Seg(b, "15-descuento-c", "mobile", state=TOTAL["state"]["colo"], chap="15 · Colo marca Asistió: descuento y cobro")
+    pg = c.start("/colo", text="Ahora está en curso el 4.º corte del mes: la tarjeta ya muestra el descuento estimado")
+    ahora = main_(pg).locator("section:has(h2:text-is('Ahora'))"); ahora.wait_for(timeout=15000)
+    at = flat(ahora)
+    need(re.search(r"\$\s*16\.200", at) and "−10 %" in at and "Estimado" in at, f"Ahora no muestra el estimado 16.200 (−10 %): {at[:200]}")
+    point(pg, ahora, pause=3.4)
+    tap(pg, ahora.locator("button:text-is('Asistió')"), pause=0.5)
+    cobrar(pg).first.filter(has_text="16.200").wait_for(timeout=10000)
+    pt = flat(cobrar(pg).first)
+    need("Descuento total" in pt and "1.800" in pt and "(10 %)" in pt and "4.º corte del mes" in pt and "18.000" in pt, f"el desglose no es el esperado: {pt[:250]}")
+    cap(pg, "«Cobrar $ 16.200»: precio base $ 18.000 y 4.º corte del mes − $ 1.800 (10 %)"); look(pg, 4.4)
+    cap(pg, "El aviso sigue a la vista aunque se cambie de pestaña")
+    tap(pg, main_(pg).locator("[role=tab]:has-text('Atendidos')"), pause=1.0)
+    need(cobrar(pg).count() == 1, "el aviso de cobro se perdió al cambiar de pestaña")
+    tap(pg, main_(pg).locator("[role=tab]:has-text('Próximos')"), pause=1.0)
+    tap(pg, cobrar(pg).first.locator("button:text-is('Listo')"), pause=0.8)
+    cap(pg, "«Listo» lo cierra. El descuento definitivo se calcula al marcar Asistió; antes es un estimado"); look(pg, 3.6)
+    return [a_, b_, c.close()]
+
+def ch16_ficha_correccion(b):
+    one = TOTAL["one"]
+    s = Seg(b, "16-ficha", "mobile", state=TOTAL["state"]["colo"], chap="16 · Ficha y corrección")
+    pg = s.start(f"/colo/clientes/{one}", text="La ficha del cliente ahora tiene «Beneficios»: su progreso y los descuentos otorgados")
+    ft = flat(main_(pg))
+    need("4 de 4" in ft and "Descuentos otorgados: 1 ·" in ft and "1.800" in ft, f"la ficha no muestra 4 de 4 y el descuento otorgado: {ft[:300]}")
+    point(pg, main_(pg).locator("h2:text-is('Beneficios')"), pause=0.8)
+    look(pg, 2.0)
+    point(pg, main_(pg).locator("text=Descuentos otorgados").first, pause=0.5)
+    cap(pg, "Descuentos otorgados: 1 por $ 1.800 (el 4.º corte de este mes)"); look(pg, 3.4)
+    a = s.close()
+
+    c = Seg(b, "16-correccion", "mobile", state=TOTAL["state"]["colo"], chap="16 · Ficha y corrección")
+    pg = c.start("/colo", text="Si Colo se equivocó, corrige hasta 48 h después. Acá lo pasa a «No vino»")
+    tap(pg, main_(pg).locator("[role=tab]:has-text('Atendidos')"), pause=1.0)
+    card = card_hour(pg, TOTAL["h4"]); card.wait_for(timeout=10000)
+    tap(pg, card.locator("button:text-is('Corregir')"), pause=0.6)
+    need("¿No vino? Se borran el cobro y los descuentos, y se le avisa la falta." in flat(card), "no aparece el texto de la corrección a «No vino»")
+    cap(pg, "Corregir a «No vino» borra el cobro y los descuentos, y le avisa la falta"); look(pg, 3.4)
+    tap(pg, card.locator("button:text-is('Cambiar a No vino')"), pause=0.8)
+    for _ in range(40):
+        if status(TOTAL["t4"]) == "no_show": break
+        pg.wait_for_timeout(250)
+    need(status(TOTAL["t4"]) == "no_show", "la corrección a No vino no se guardó")
+    cap(pg, "Corregido: ya no hay cobro ni descuento en ese turno"); look(pg, 2.4)
+    d = c.close()
+
+    e = Seg(b, "16-cliente", "mobile", state=TOTAL["state"]["c1"], chap="16 · Ficha y corrección")
+    pg = e.start("/turnos", text="Y el progreso del cliente baja: vuelve a 3 de 4")
+    sec = benefits(pg); sec.wait_for(timeout=15000)
+    t = flat(sec)
+    need("3 de 4" in t and "Completaste" not in t, f"el progreso no bajó a 3 de 4: {t[:300]}")
+    point(pg, sec.locator("text=3 de 4").first, pause=3.4)
+    return [a, d, e.close()]
+
+def ch17_cumple(b):
+    one, d = TOTAL["one"], TOTAL["day"]
+    today = datetime.now(BA).date(); birthday = today + timedelta(days=2)
+    s = Seg(b, "17-cumple-a", "mobile", state=TOTAL["state"]["c1"], chap="17 · Cumpleaños")
+    pg = s.start("/perfil", text="Cumpleaños: el cliente lo carga en Mi perfil (es opcional, sin año)")
+    form = main_(pg).locator("form:has(select[name=birthDay])")
+    form.locator("select[name=birthDay]").wait_for(timeout=15000)
+    cap(pg, "Para el ejemplo, un cumpleaños que cae dentro de dos días"); look(pg, 1.2)
+    point(pg, form.locator("legend:has-text('Cumpleaños')"), pause=0.8)
+    form.locator("select[name=birthDay]").select_option(str(birthday.day)); look(pg, 0.6)
+    form.locator("select[name=birthMonth]").select_option(str(birthday.month)); look(pg, 0.8)
+    tap(pg, form.locator("button[type=submit]"), pause=0.5)
+    main_(pg).locator("[role=status]:has-text('Guardado')").wait_for(timeout=10000)
+    cap(pg, "Guardado. El descuento de cumpleaños vale 3 días antes y 3 días después"); look(pg, 2.4)
+    pg.reload(wait_until="networkidle")
+    form = main_(pg).locator("form:has(select[name=birthDay])")
+    need(form.locator("select[name=birthDay]").input_value() == str(birthday.day) and form.locator("select[name=birthMonth]").input_value() == str(birthday.month), "el cumpleaños no quedó guardado al reabrir Mi perfil")
+    point(pg, form.locator("legend:has-text('Cumpleaños')"), pause=0.5)
+    cap(pg, "Al volver a abrir Mi perfil, el cumpleaños sigue cargado"); look(pg, 2.6)
+    a = s.close()
+    # Fuera de cámara: el aviso de cumpleaños lo emite el reloj (paso del reloj desde las 10:00 de Buenos Aires).
+    tick(TICK_B)
+    sent = int(sql(f"select count(*) from app.notifications where customer_id = '{one}' and kind = 'birthday_week'"))
+    need(sent == 1, f"el reloj no emitió el aviso de cumpleaños ({sent}); grabar después de las 10:00 de Buenos Aires o con TICK_URL a una copia con la hora adelantada")
+
+    s2 = Seg(b, "17-cumple-b", "mobile", state=TOTAL["state"]["c1"], chap="17 · Cumpleaños")
+    pg = s2.start("/turnos", text="Ya está dentro del período: Inicio muestra el cumpleaños como «Disponible»")
+    sec = benefits(pg); sec.wait_for(timeout=15000)
+    t = flat(sec)
+    need("Disponible" in t and "Tu corte tiene 15 % de descuento hasta el" in t, f"el cumpleaños no figura Disponible: {t[-250:]}")
+    point(pg, sec.locator("text=Disponible").first, pause=3.0)
+    tap(pg, bell(pg), pause=0.5)
+    ventana(pg).wait_for(timeout=8000); ventana(pg).locator("li").first.wait_for(timeout=8000)
+    need("Tu cumpleaños tiene descuento" in flat(ventana(pg)), "el aviso de cumpleaños no está en la campana")
+    cap(pg, "Y le llegó el aviso «Tu cumpleaños tiene descuento»"); look(pg, 3.4)
+    b_ = s2.close()
+
+    s3 = Seg(b, "17-cumple-c", "mobile", state=TOTAL["state"]["c1"], chap="17 · Cumpleaños")
+    pg = s3.start("/reservar", text="Al reservar, el descuento se estima apenas se elige el día: todavía sin horario")
+    m = main_(pg)
+    radio = m.locator("[role=radiogroup] [role=radio]:has-text('Para mí')")
+    if radio.count(): tap(pg, radio, pause=0.8)
+    for _ in range(3):
+        btn = m.locator(f"button[aria-label^='{day_label(d)},']")
+        if btn.count(): break
+        m.locator("button[aria-label='Semana siguiente']").click()
+    tap(pg, btn, pause=1.0)
+    aside = m.locator("aside")
+    at = flat(aside)
+    need("elegí un horario" in at and "Estimado" in at and re.search(r"\$\s*15\.300", at) and "−15 %" in at, f"el resumen no muestra el estimado 15.300 (−15 %): {at[:250]}")
+    need("El descuento se confirma cuando Colo marca tu turno." in at, "falta la aclaración de que el descuento se confirma al marcar")
+    cap(pg, "Sin elegir horario ya dice: Total $ 15.300 (−15 %), «Estimado»")
+    point(pg, aside, pause=3.2)
+    tap(pg, aside.locator("summary:has-text('Ver detalle')"), pause=0.8)
+    need(re.search(r"\$\s*2\.700", flat(aside)) and "Cumpleaños (15 %)" in flat(aside), "el detalle no muestra Cumpleaños (15 %) − $ 2.700")
+    cap(pg, "El detalle: precio base $ 18.000, cumpleaños − $ 2.700. Se confirma cuando Colo marca el turno"); look(pg, 4.0)
+    starts = m.locator("button[aria-label$='elegir este horario']"); starts.first.wait_for(timeout=10000)
+    cap(pg, "Se elige el horario y se reserva como siempre")
+    s_ = starts.nth(2); label = s_.inner_text().strip()
+    tap(pg, s_, pause=0.8)
+    m.locator(f"aside:has-text('{label}')").wait_for()
+    tap(pg, m.locator("aside button:has-text('Reservar')"), pause=0.5)
+    pg.wait_for_url("**/turnos*", timeout=20000)
+    art = main_(pg).locator("article[aria-label='Tu próximo turno']"); art.wait_for(timeout=15000)
+    at = flat(art)
+    need("antes $" in at and re.search(r"\$\s*15\.300", at) and "estimado" in at, f"Inicio no muestra el estimado en el próximo turno: {at[-250:]}")
+    cap(pg, "En Inicio, el turno muestra «antes $ 18.000» y $ 15.300 «estimado»"); look(pg, 4.0)
+    return [a, b_, s3.close()]
+
+def ch18_estetica(b):
     d = TOTAL["day"]
-    s = Seg(b, "13-escritorio", "desktop", scheme="light", state=TOTAL["state"]["colo"], chap="13 · Escritorio y tema oscuro")
+    s = Seg(b, "18-escritorio", "desktop", scheme="light", state=TOTAL["state"]["colo"], chap="18 · Escritorio y tema oscuro")
     pg = s.start(f"/colo?dia={d.isoformat()}", text="En computadora, el panel de Colo usa un riel lateral con las secciones")
     look(pg, 3.0)
     tap(pg, pg.locator("button[role=switch][aria-label='Tema oscuro']"), pause=1.0)
@@ -772,22 +1022,24 @@ def ch13_estetica(b):
     tap(pg, pg.locator("nav[aria-label=Secciones]:visible a:has-text('Agenda')"), pause=1.0)
     look(pg, 1.5)
     a = s.close()
-    s2 = Seg(b, "13-escritorio-cliente", "desktop", scheme="dark", state=TOTAL["state"]["c1"], chap="13 · Escritorio y tema oscuro")
+    s2 = Seg(b, "18-escritorio-cliente", "desktop", scheme="dark", state=TOTAL["state"]["c1"], chap="18 · Escritorio y tema oscuro")
     pg = s2.start("/turnos", text="El cliente también puede usar la app en computadora, con tema oscuro")
     look(pg, 3.6)
     tap(pg, pg.locator("nav[aria-label=Secciones]:visible a:has-text('Reservar')"), pause=1.0)
     pg.wait_for_url("**/reservar*"); look(pg, 2.6)
     return [a, s2.close()]
 
-def ch14_cierre(b):
+def ch19_cierre(b):
+    cumple = ("El <b>aviso de cumpleaños</b> lo emitió una copia de la app con la hora adelantada: el reloj real lo envía desde las 10:00 de Buenos Aires y se grabó de madrugada. No se vio con el reloj real de producción."
+              if SHIFTED else "El <b>aviso de cumpleaños</b> salió del reloj de la app local, que lo envía desde las 10:00 de Buenos Aires. No se vio con el reloj de producción.")
     html = card_html("Para tener en cuenta", "Qué NO se vio en este video", "Este recorrido fue en un entorno de pruebas local, con datos inventados. Falta o no se muestra:",
         ["<b>Ingreso real con Google</b>: no se puede automatizar; se prueba a mano. Acá se entró con cuentas de prueba.",
-         "<b>Notificaciones push reales en el celular</b>: solo se vio la campana y la bandeja de avisos.",
-         "<b>Fidelización y descuentos</b>: todavía en desarrollo, no están incluidos.",
-         "Para mostrar en minutos lo que tarda horas o días (pedido de confirmación, turnos de ayer, faltas anteriores), esos turnos de prueba se cargaron de antemano en la base y el reloj de avisos se disparó a mano.",
-         "Los horarios, precios y duraciones que se ven son los cargados hasta ahora y se editan en Ajustes."],
-        foot="Gracias por mirar · El Colo · Barbería y Peluquería", item_delay=1.0)
-    return [card_segment(b, "14-cierre", html, 15.0)]
+         "<b>Notificaciones push reales en el celular</b>: solo se vio la campana y la bandeja de avisos. " + cumple,
+         "<b>Descuentos estimados</b>: lo que se ve al reservar o en Inicio es una estimación; el descuento definitivo se calcula cuando Colo marca Asistió.",
+         "Para mostrar en minutos lo que tarda horas o días (pedido de confirmación, turnos de ayer, faltas anteriores, <b>visitas del mes para llegar al 4.º corte</b>), esos turnos de prueba se cargaron de antemano en la base y el reloj de avisos se disparó a mano.",
+         "Los horarios, precios, duraciones y porcentajes que se ven son los cargados hasta ahora y se editan en Ajustes."],
+        foot="Gracias por mirar · El Colo · Barbería y Peluquería", item_delay=1.0, k=0.8)
+    return [card_segment(b, "19-cierre", html, 22.0)]
 
 CHAPTERS = [
     (0, "Presentación", ch0_titulo),
@@ -803,8 +1055,13 @@ CHAPTERS = [
     (10, "Clientes: búsqueda, ficha y bloqueo", ch10_clientes),
     (11, "Ajustes: horarios y bloqueos", ch11_ajustes_horarios),
     (12, "Ajustes: servicios, anticipación y WhatsApp", ch12_ajustes_servicios),
-    (13, "Escritorio y tema oscuro", ch13_estetica),
-    (14, "Cierre", ch14_cierre),
+    (13, "Fidelización: beneficios en Ajustes", ch13_beneficios),
+    (14, "El cliente ve su progreso", ch14_progreso),
+    (15, "Colo marca Asistió: descuento y cobro", ch15_descuento),
+    (16, "Ficha y corrección", ch16_ficha_correccion),
+    (17, "Cumpleaños", ch17_cumple),
+    (18, "Escritorio y tema oscuro", ch18_estetica),
+    (19, "Cierre", ch19_cierre),
 ]
 
 # ---------------------------------------------------------------- armado final
@@ -868,7 +1125,7 @@ def assemble(results):
         ff("-ss", f"{min(dur * 0.55, dur - 0.1):.2f}", "-i", str(chap), "-frames:v", "1", str(FRAMES / f"capitulo-{num:02d}.png"))
         print(f"  capítulo {num:>2} · {title}: {dur:.1f} s")
     lst = OUT / "lista.txt"; lst.write_text("".join(f"file '{c[2]}'\n" for c in clips))
-    final = OUT / "demo-barber-colo.mp4"
+    final = OUT / ARGS.name
     ff("-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", "-movflags", "+faststart", str(final))
     return final, clips
 

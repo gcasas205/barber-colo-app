@@ -70,10 +70,22 @@ export interface AppAppointmentEvents {
 }
 
 export interface AppAppointments {
+  /**
+   * Año del cumpleaños que recibió el descuento en este turno; uno por persona y año.
+   */
+  birthday_year: number | null;
   booked_at: Generated<Timestamp>;
   confirmation_requested_at: Timestamp | null;
+  /**
+   * Si la visita cuenta para los beneficios (servicio que suma y persona que acumula), congelado al marcar; solo en Asistió.
+   */
+  counts_for_benefits: boolean | null;
   customer_id: string;
   customer_reschedules: Generated<number>;
+  /**
+   * Descuento total de la liquidación; solo en Asistió (spec 009).
+   */
+  discount_cents: number | null;
   final_price_cents: number | null;
   id: Generated<string>;
   late_confirmed_at: Timestamp | null;
@@ -88,6 +100,17 @@ export interface AppAppointments {
   slot_set_at: Generated<Timestamp>;
   status: AppAppointmentStatus;
   updated_at: Generated<Timestamp>;
+}
+
+export interface AppBenefitRules {
+  created_at: Generated<Timestamp>;
+  deactivated_at: Timestamp | null;
+  id: Generated<number>;
+  kind: string;
+  n: number | null;
+  percent: number;
+  updated_at: Generated<Timestamp>;
+  window_days: number | null;
 }
 
 export interface AppCustomerBlocks {
@@ -249,6 +272,15 @@ export interface AppSettingsChanges {
   id: Generated<Int8>;
 }
 
+export interface AppSettlementDiscounts {
+  amount_cents: number;
+  appointment_id: string;
+  benefit_rule_id: number;
+  kind: string;
+  n: number | null;
+  percent: number;
+}
+
 export interface AppSystemStatus {
   id: Generated<number>;
   last_tick_at: Timestamp | null;
@@ -270,6 +302,7 @@ export interface DB {
   "app.agenda_views": AppAgendaViews;
   "app.appointment_events": AppAppointmentEvents;
   "app.appointments": AppAppointments;
+  "app.benefit_rules": AppBenefitRules;
   "app.customer_blocks": AppCustomerBlocks;
   "app.customer_links": AppCustomerLinks;
   "app.customers": AppCustomers;
@@ -285,6 +318,7 @@ export interface DB {
   "app.scheduled_runs": AppScheduledRuns;
   "app.services": AppServices;
   "app.settings_changes": AppSettingsChanges;
+  "app.settlement_discounts": AppSettlementDiscounts;
   "app.system_status": AppSystemStatus;
   "app.user_activity": AppUserActivity;
   "app.weekly_ranges": AppWeeklyRanges;

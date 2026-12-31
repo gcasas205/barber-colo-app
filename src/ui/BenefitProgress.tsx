@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, CheckCheck, Clock3, Gift } from "lucide-react";
+import { Check, CheckCheck, CircleDashed, Clock3, Gift } from "lucide-react";
 import { buttonClass } from "./Button";
 import { Chip } from "./Chip";
 import { cx } from "./cx";
@@ -30,10 +30,13 @@ type Base = {
 export type CountBenefit = Base & { status: "empty" | "progress" | "next" | "used"; done: number; total: number; unit?: BenefitUnit };
 
 /**
- * Cumpleaños (P-15). `active`: es la semana. `scheduled`: todavía falta. `missing`: sin fecha cargada; con `href`
- * (adonde se carga, solo para el cliente) ofrece el enlace.
+ * Cumpleaños (P-15). `active`: está en su ventana. `scheduled`: todavía falta. `spent`: ya lo usó. `missing`: sin fecha
+ * cargada; con `href` (adonde se carga, solo para el cliente) ofrece el enlace.
+ * - `stateLabel`: la palabra del estado, si la pantalla la quiere distinta de «Activo esta semana» / «Más adelante»
+ *   (la ventana puede durar hasta 15 días: la spec 009 dice «Disponible» y «Pronto»). Con `missing` agrega el chip.
+ * - `linkLabel`: el texto del enlace de `missing` («Cargá tu cumpleaños en tu Perfil»).
  */
-export type BirthdayBenefit = Base & { status: "active" | "scheduled" | "missing"; href?: string };
+export type BirthdayBenefit = Base & { status: "active" | "scheduled" | "spent" | "missing"; href?: string; stateLabel?: string; linkLabel?: string };
 
 export type BenefitProgressProps = CountBenefit | BirthdayBenefit;
 
@@ -58,7 +61,8 @@ const COPY = {
 
 const NOTE = "text-[15px] text-tinta-suave";
 
-const isBirthday = (p: BenefitProgressProps): p is BirthdayBenefit => p.status === "active" || p.status === "scheduled" || p.status === "missing";
+const isBirthday = (p: BenefitProgressProps): p is BirthdayBenefit =>
+  p.status === "active" || p.status === "scheduled" || p.status === "spent" || p.status === "missing";
 
 /**
  * Progreso de un beneficio de fidelización: título, cifra («3 de 4»), casilleros con el premio al final y una
@@ -82,18 +86,28 @@ export function BenefitProgress(props: BenefitProgressProps) {
             <p className={titleClass}>{title}</p>
             {props.status === "active" ? (
               <Chip tone="ok" icon={Check} className="self-start">
-                Activo esta semana
+                {props.stateLabel ?? "Activo esta semana"}
               </Chip>
             ) : null}
             {props.status === "scheduled" ? (
               <Chip tone="neutro" icon={Clock3} className="self-start">
-                Más adelante
+                {props.stateLabel ?? "Más adelante"}
+              </Chip>
+            ) : null}
+            {props.status === "spent" ? (
+              <Chip tone="neutro" icon={CheckCheck} className="self-start">
+                {props.stateLabel ?? "Usado"}
+              </Chip>
+            ) : null}
+            {props.status === "missing" && props.stateLabel ? (
+              <Chip tone="neutro" icon={CircleDashed} className="self-start">
+                {props.stateLabel}
               </Chip>
             ) : null}
             {props.status === "missing" ? (
               link ? (
                 <Link href={link} className={buttonClass("texto", "self-start")}>
-                  {copy.noBirthday}
+                  {props.linkLabel ?? copy.noBirthday}
                 </Link>
               ) : (
                 <p className={NOTE}>{copy.noBirthday}</p>

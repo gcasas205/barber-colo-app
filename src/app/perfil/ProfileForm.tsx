@@ -8,25 +8,14 @@ import { guardedForm } from "../_sesion/attempt";
 import { FieldError, FormAlert } from "../_sesion/FormBits";
 import { errorText, NEEDS_CONTACT } from "../_sesion/messages";
 import { saveProfileAction, type ProfileState } from "./actions";
+import { type ProfileDefaults, typedOf } from "./profile-values";
 
 export const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
-export type ProfileDefaults = { name: string; phone: string; birthDay: number | null; birthMonth: number | null };
-
-type FormState = ProfileState & { typed?: ProfileDefaults };
-
-/** Lo que la persona había escrito, para no perderlo si se corta la red (el formulario se vacía solo al terminar la acción). */
-const typedOf = (form: FormData): ProfileDefaults => ({
-  name: String(form.get("name") ?? ""),
-  phone: String(form.get("phone") ?? ""),
-  birthDay: Number(form.get("birthDay")) || null,
-  birthMonth: Number(form.get("birthMonth")) || null,
-});
-
 /** RF-9 a RF-14: nombre, teléfono y cumpleaños (opcional, sin año). */
 export function ProfileForm({ defaults, complete, contact }: { defaults: ProfileDefaults; complete: boolean; contact: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(
-    guardedForm<FormState>(saveProfileAction, (prev, form) => ({ ...prev, form: "NO_CONNECTION", typed: typedOf(form) })),
+  const [state, action, pending] = useActionState<ProfileState, FormData>(
+    guardedForm<ProfileState>(saveProfileAction, (prev, form) => ({ ...prev, form: "NO_CONNECTION", typed: typedOf(form) })),
     {},
   );
   const shown = state.typed ?? defaults;
@@ -82,7 +71,7 @@ export function ProfileForm({ defaults, complete, contact }: { defaults: Profile
             ))}
           </Select>
         </div>
-        {!defaults.birthDay ? (
+        {!shown.birthDay ? (
           <p id="ayuda-cumple" className="inline-flex items-start gap-1.5 text-[15px] text-tinta-suave">
             <Info aria-hidden size={18} strokeWidth={2.5} className="mt-0.5 shrink-0" />
             Si no cargás tu cumpleaños, no vas a tener el descuento de cumpleaños.

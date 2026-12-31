@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDayLong, formatDayShort, formatWeekdayDay, weekdayShort } from "./labels";
+import { formatDayLong, formatDayShort, formatWeekdayDay, monthName, weekdayShort } from "./labels";
 import { localDate } from "./local-date";
 
 describe("nombres de días y meses en español", () => {
@@ -18,5 +18,13 @@ describe("nombres de días y meses en español", () => {
     expect(formatWeekdayDay(localDate("2026-12-17"))).toBe("jueves 17");
     expect(formatWeekdayDay(localDate("2027-01-01"))).toBe("viernes 1");
     expect(formatWeekdayDay(localDate("2026-12-20"))).toBe("domingo 20");
+  });
+
+  it("da el nombre del mes de un día, en minúscula (spec 009: el aviso 'de enero')", () => {
+    const first = (month: string) => localDate(`2027-${month}-01`);
+    const names = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+    names.forEach((name, i) => expect(monthName(first(String(i + 1).padStart(2, "0")))).toBe(name));
+    expect(monthName(localDate("2026-12-31"))).toBe("diciembre");
+    expect(monthName(localDate("2027-02-28"))).toBe("febrero");
   });
 });

@@ -9,7 +9,9 @@ import { Button } from "@/ui/Button";
 import { Field, TextInput } from "@/ui/Field";
 import { Chip, type ChipTone } from "@/ui/Chip";
 import { Plate } from "@/ui/Plate";
+import { PriceBreakdown } from "@/ui/PriceBreakdown";
 import { StatusMark } from "@/ui/StatusMark";
+import { BenefitsCard } from "../../_beneficios/BenefitsCard";
 import { whatsappHref } from "../../_reservar/whatsapp";
 import { attempt, NO_CONNECTION } from "../../_sesion/attempt";
 import { FormAlert } from "../../_sesion/FormBits";
@@ -160,10 +162,23 @@ export function CustomerFileView({ file: initial }: { file: FileView }) {
         )}
       </section>
 
-      {/*
-        D5 (spec 009): "Beneficios" va acá, entre Conducta y Turnos: un <section aria-labelledby="titulo-beneficios"> con
-        `BenefitProgress` (`audience="colo"`, `compact`) de `src/ui`, y ahí mismo un "Ir a Ajustes → Beneficios".
-      */}
+      {/* Spec 009, RF-32: las barras de la persona (las mismas de su Inicio, en tercera persona) y lo que ya recibió en descuentos. */}
+      {file.benefits ? (
+        <div className="flex flex-col gap-3">
+          <BenefitsCard
+            snapshot={file.benefits.snapshot}
+            people={[{ customerId: file.id, name: file.name.replace(/ \(demo\)$/, "").split(" ")[0] ?? file.name, isSelf: false }]}
+            now={new Date(file.benefits.snapshot.asOf)}
+            audience="colo"
+            title="Beneficios"
+          />
+          <p className="font-bold">
+            {file.benefits.discounts.count > 0
+              ? `Descuentos otorgados: ${file.benefits.discounts.count} · ${formatPesos(file.benefits.discounts.cents)}`
+              : "Todavía no recibió descuentos."}
+          </p>
+        </div>
+      ) : null}
       <section aria-labelledby="titulo-historial" className="flex flex-col gap-3">
         <h2 id="titulo-historial" className="text-[20px] font-bold">
           Turnos
@@ -181,10 +196,16 @@ export function CustomerFileView({ file: initial }: { file: FileView }) {
                     </p>
                     <StatusMark status={i.status === "reserved" ? "booked" : i.status} />
                   </div>
-                  {/* D5 (spec 009): acá entra el desglose de descuentos de ese turno (`PriceBreakdown`, plegado en una línea). */}
-                  <p data-slot="precio" className="text-tinta-suave">
-                    {i.serviceName} · <span className="cifra">{formatPesos(i.finalPriceCents ?? i.priceCents)}</span>
-                  </p>
+                  {/* Spec 009, RF-26: un turno Asistió con descuento muestra base, descuento y final, y el detalle por beneficio. */}
+                  {i.price ? (
+                    <div data-slot="precio" className="max-w-[520px]">
+                      <PriceBreakdown title={i.serviceName} baseCents={i.price.baseCents} discounts={i.price.discounts} finalCents={i.price.finalCents} totalPercent={i.price.totalPercent} className="text-tinta" />
+                    </div>
+                  ) : (
+                    <p data-slot="precio" className="text-tinta-suave">
+                      {i.serviceName} · <span className="cifra">{formatPesos(i.finalPriceCents ?? i.priceCents)}</span>
+                    </p>
+                  )}
                   {i.events.length > 0 ? (
                     <ul className="flex flex-col gap-0.5 text-[15px] text-tinta-suave">
                       {i.events.map((ev, n) => (

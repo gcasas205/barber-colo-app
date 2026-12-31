@@ -118,16 +118,16 @@ Los valores entre corchetes son **parámetros configurables por el barbero**; el
 - RN-13. El sistema cuenta las **faltas seguidas** de cada cliente: los turnos marcados como Faltó sin ninguna asistencia en el medio.
 - RN-14. El contador **vuelve a cero** en cuanto el cliente tiene un turno marcado como Asistió. Las cancelaciones (a tiempo o tarde) no lo cambian.
 - RN-15. Con [1 o 2] faltas seguidas: se le avisa al cliente cuál es la política, sin otra consecuencia.
-- RN-16. Con [3] faltas seguidas: el cliente necesita **seña** para reservar. Mientras no exista la seña online (spec 009), sus reservas quedan **pendientes de aprobación del barbero**, que las acepta o las rechaza.
+- RN-16. Con [3] faltas seguidas: el cliente necesita **seña** para reservar. Mientras no exista la seña online (spec 010), sus reservas quedan **pendientes de aprobación del barbero**, que las acepta o las rechaza.
 - RN-17. El barbero puede **bloquear** o **desbloquear** a un cliente a mano en cualquier momento.
 
 ### 6.4 Fidelización
 - RN-18. **Visitas del mes**: el **4.º corte** de un cliente dentro de un mismo mes calendario tiene [10 %] de descuento. El conteo vuelve a cero el primer día de cada mes.
 - RN-19. **Corte número N**: el corte número [10] (contando desde siempre) tiene [15 %] de descuento. Después, el contador vuelve a empezar.
 - RN-20. Solo cuentan los turnos en estado **Asistió** de servicios que **suman para beneficios** (Corte y Completo; Claritos no). Los descuentos también se aplican solo a esos servicios.
-- RN-21. Si en un mismo corte aplican varios descuentos, **se suman** (ejemplo: 10 % + 15 % = 25 % sobre el precio). Por ahora no hay tope.
+- RN-21. Si en un mismo corte aplican varios descuentos, **se suman** (ejemplo: 10 % + 15 % = 25 % sobre el precio). Por ahora no hay un tope de descuento por turno, pero sí un piso lógico: la suma de los porcentajes de **todos** los beneficios activos no puede pasar de 100 % (spec 009, S-4), para que el precio final nunca sea negativo; Ajustes no deja guardar una suma mayor y muestra el peor caso.
 - RN-22. El barbero carga y edita los porcentajes y las condiciones de cada beneficio.
-- RN-23. El cliente ve una **barra de progreso** para cada beneficio ("3 de 4 cortes este mes", "7 de 10 cortes").
+- RN-23. El cliente ve una **barra de progreso** para cada beneficio de visitas ("3 de 4 cortes este mes", "7 de 10 cortes"). El de cumpleaños no tiene nada que contar: se muestra como un **estado con ícono y palabra** (sin cargar, pronto, disponible, usado; spec 009, S-10).
 - RN-24. El cobro se hace en el local; la app no procesa el pago del corte.
 
 ### 6.5 Turnos cargados a mano
@@ -167,7 +167,7 @@ Los valores entre corchetes son **parámetros configurables por el barbero**; el
 - RF-07. CUANDO el barbero cambia el precio de un servicio, EL SISTEMA muestra el nuevo precio en las reservas que se hagan desde ese momento.
 
 ### Reservas (cliente)
-- RF-08. CUANDO un cliente elige un servicio y un día, EL SISTEMA muestra solo los horarios de inicio en los que **ese servicio entra completo** sin superponerse con otros turnos ni con bloqueos, con el precio, el descuento que le correspondería y el precio final.
+- RF-08. CUANDO un cliente elige un servicio y un día, EL SISTEMA muestra solo los horarios de inicio en los que **ese servicio entra completo** sin superponerse con otros turnos ni con bloqueos, y, **una sola vez en el resumen** (apenas hay persona, servicio y día elegidos, sin hacer falta el horario), el precio, el descuento que le correspondería y el precio final estimado: el descuento es el mismo para todos los horarios de un mismo día (spec 009, RF-24).
 - RF-09. CUANDO un cliente reserva un horario libre, EL SISTEMA crea el turno en estado Reservado y notifica al barbero.
 - RF-10. SI dos clientes intentan reservar el mismo horario, ENTONCES EL SISTEMA confirma solo la primera reserva y a la segunda le informa que el horario ya no está disponible.
 - RF-11. SI el cliente ya tiene un turno futuro activo, ENTONCES EL SISTEMA no le permite reservar otro y le muestra el que tiene.
@@ -199,7 +199,7 @@ Los valores entre corchetes son **parámetros configurables por el barbero**; el
 - RF-29. CUANDO un turno pasa a Asistió, EL SISTEMA actualiza el progreso de beneficios del cliente.
 - RF-30. CUANDO el próximo corte de un cliente cumple la condición de uno o más beneficios, EL SISTEMA se lo notifica y muestra en el turno la suma de los descuentos y el precio final.
 - RF-31. CUANDO empieza un mes nuevo, EL SISTEMA pone en cero el progreso de "visitas del mes" de todos los clientes.
-- RF-32. EL SISTEMA muestra al cliente una barra de progreso por cada beneficio activo.
+- RF-32. EL SISTEMA muestra al cliente una barra de progreso por cada beneficio de visitas activo y, para el cumpleaños, un estado con ícono y palabra (spec 009, S-10).
 - RF-33. CUANDO el barbero crea, edita o desactiva un beneficio, EL SISTEMA lo aplica desde ese momento sin modificar los descuentos de turnos ya terminados.
 
 ### Recordatorio y reservas con poca anticipación
@@ -230,7 +230,7 @@ Los valores entre corchetes son **parámetros configurables por el barbero**; el
 | RNF-05 | Concurrencia | Es imposible que existan dos turnos activos en el mismo horario. Lo garantiza el servidor, no la interfaz. |
 | RNF-06 | Seguridad | Login con Google (OAuth). Toda acción del barbero se valida en el servidor por rol. Un cliente solo puede ver y modificar sus propios turnos. Los enlaces de turno usan tokens aleatorios largos y solo dan acceso a ese turno. |
 | RNF-07 | Privacidad | Se guardan solo los datos mínimos (nombre, email, teléfono e historial de turnos). Se cumple la Ley 25.326 de Protección de Datos Personales: el cliente puede pedir que se borren sus datos. La página del enlace no muestra el teléfono ni el historial. |
-| RNF-08 | Montos | Precios y descuentos se calculan sin errores de redondeo (enteros en centavos o decimales exactos). El turno guarda el precio, el descuento y el precio final que se le mostraron al cliente. |
+| RNF-08 | Montos | Precios y descuentos se calculan sin errores de redondeo (enteros en centavos o decimales exactos). El turno guarda el precio base (congelado al reservar) y, al marcar Asistió, el descuento y el precio final **calculados en ese momento** (RN-06b); lo que se le mostró al cliente antes es un estimado y puede diferir si Colo cambió un beneficio en el medio (spec 009, S-20). |
 | RNF-09 | Rendimiento | La agenda del día carga en menos de 2 s con conexión 4G. |
 | RNF-10 | Disponibilidad | Si las notificaciones fallan, la app sigue funcionando; los avisos no enviados quedan registrados y se muestran dentro de la app. |
 | RNF-11 | Costo | Debe poder funcionar en planes gratuitos o de muy bajo costo, porque es un solo barbero. |
@@ -243,10 +243,10 @@ Los valores entre corchetes son **parámetros configurables por el barbero**; el
 - Varios barberos o varias sucursales.
 - Venta de productos (ceras y otros) dentro de la app.
 - Reservar varios servicios en un mismo turno (por ejemplo, Corte + Claritos): se reserva el servicio que los incluye o dos turnos.
-- Cobro online del corte. La **seña online** (por ejemplo, con Mercado Pago) queda para la spec 009.
+- Cobro online del corte. La **seña online** (por ejemplo, con Mercado Pago) queda para la spec 010.
 - Envío automático de mensajes por WhatsApp (bot o API). En v1 el barbero comparte el enlace a mano con un mensaje ya escrito.
 - Lista de espera cuando se libera un turno.
-- Tope máximo de descuento acumulado.
+- Tope máximo de descuento acumulado distinto del piso de 100 % de RN-21 (la suma de los beneficios activos no pasa de 100 %).
 - Estadísticas avanzadas o reportes de facturación.
 
 ## 10. Backlog de specs (orden propuesto)
@@ -262,10 +262,11 @@ Los valores entre corchetes son **parámetros configurables por el barbero**; el
 | 006 | `pwa-notificaciones` | Manifest, instalación, permisos, Web Push con acciones y avisos dentro de la app | 34 + avisos de las demás | ✅ |
 | 007 | `confirmacion` | Recordatorio del día anterior, pedido 1 h antes, ventana de 30 min, SinConfirmar, reservas con poca anticipación y resumen diario | 19–23, 35–39 | ✅ |
 | 008 | `asistencia-faltas` | Marcar asistencia, faltas seguidas, aprobación, bloqueo e historial | 24–28 | ✅ |
-| 009 | `fidelizacion` | Descuento del 4.º corte del mes, del corte 10 y de cumpleaños, suma de descuentos y barras de progreso | 29–33, P-15 | ✅ antes de publicar (2026-11-22) |
+| 009 | `fidelizacion` | Descuento del 4.º corte del mes, del corte 10 y de cumpleaños, suma de descuentos (con piso de 100 %) y barras de progreso | 29–33, P-15 | ✅ antes de publicar (2026-11-22); implementada, sin mergear (2026-12-31) |
 | 010 | `sena-online` | Seña con Mercado Pago para clientes con 3 faltas seguidas | — | v2 |
-| P | `publicacion` | **Antes de publicar:** ingreso con Google, cuenta real de Colo (`BARBER_EMAIL`), apagar y borrar la demo, hosting definitivo (D-16) | 01–03 | ✅ |
-| 011 | `estadisticas-crm` | Indicadores por período, ficha 360, salud del cliente y "a quién escribirle hoy" (ver `docs/estadisticas-crm.md`) | P-10 a P-13 | ✅ antes de publicar (2026-11-22) |
+| P | `publicacion` | **Antes de publicar:** ingreso con Google (código en la spec 011) y cuenta real de Colo (`BARBER_EMAIL`), apagar y borrar la demo, hosting definitivo (D-16); checklist en `docs/publicacion.md` | 01–03 | ✅ |
+| 011 | `ingreso-google` | Entrar con Google; Colo se reconoce por `BARBER_EMAIL` (D-13) | 01–03 | ✅ código en `main`; falta la parte [persona] |
+| — | `estadisticas-crm` | Indicadores por período, ficha 360, salud del cliente y "a quién escribirle hoy" (ver `docs/estadisticas-crm.md`). **Sin número todavía**: el 011 pasó a ser `specs/011-ingreso-google` | P-10 a P-13 | ✅ antes de publicar (2026-11-22) |
 
 > La 001 va primero porque toda la lógica de turnos depende de calcular bien los horarios libres, y es
 > la parte con más riesgo de errores de fechas (como pasaba con la racha en el Diario de Estudio).
@@ -297,7 +298,7 @@ Los valores entre corchetes son **parámetros configurables por el barbero**; el
 | D-09 | Se respeta el precio que vio el cliente al reservar. |
 | D-10 | Servicios con turno: Corte ($ 18.000), Completo — corte, barba y cejas ($ 20.000) — y Claritos ($ 70.000), cada uno con su duración, que define el barbero. Las ceras son un producto, fuera de los turnos. Los beneficios (visitas y descuentos) aplican solo a Corte y Completo. Fuente: pizarra de precios del local, 2026-11-20. |
 | D-11 | **Usuarios de prueba temporales** en el mismo entorno, para probar la app como Colo y como cliente: **Colo (demo)** y dos clientes de prueba, que se eligen con botones en la pantalla de login, sin claves. Son temporales y se quitan antes del lanzamiento. Resguardos: (1) se activan con una variable de entorno; (2) el ingreso de prueba **se apaga solo** en cuanto existe el primer cliente real, para que la cuenta de Colo (demo) nunca vea datos de clientes reales; (3) los datos de prueba se marcan y se borran juntos. Decidido el 2026-11-21; va en la spec 002. **Actualizado (2026-11-21):** los usuarios de prueba **no se apagan solos**; se desactivan a mano cuando Gonzalo decida publicar la app real. |
-| D-19 | **Orden hasta publicar** (2026-11-22): 004b → 005 → 006 → 007 → 008 → 009 → 011 → publicación. La seña con Mercado Pago (010) queda para después de publicar. |
+| D-19 | **Orden hasta publicar** (2026-11-22): 004b → 005 → 006 → 007 → 008 → 009 → estadísticas (sin número) → publicación. El ingreso con Google es la spec 011 y ya tiene su código. La seña con Mercado Pago (010) queda para después de publicar. |
 | D-18 | **El ingreso es la pantalla principal** (2026-11-22, spec 004): para ver los horarios hay que ingresar o entrar como invitado (con un toque). Después, la principal es la de turnos. Nombre y celular se piden recién al reservar, solo si faltan. Colo entra a su agenda del día. |
 | D-17 | **Sin Google por ahora** (2026-11-21): mientras se prueba, se entra con correo y contraseña (solo cuentas de prueba, listadas en la pantalla de ingreso como en Corralap) o como invitado. Google y la cuenta real de Colo van en la spec de publicación. |
 | D-16 | **Hosting definitivo pendiente:** Vercel queda para desarrollo y demo; al publicar la app real se elige otro hosting. Mientras tanto, nada debe depender de servicios propios de Vercel. |

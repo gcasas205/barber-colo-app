@@ -14,6 +14,8 @@ export type TurnoView = {
   end: number;
   status: ActiveStatus;
   priceCents: number;
+  /** Spec 009 (RF-23, RF-24): si el servicio suma para los beneficios (lo trae `base()` sin otra consulta). */
+  countsForBenefits: boolean;
   customerReschedules: number;
   bookedAt: number;
   /** Spec 007: cuándo salió el pedido de confirmación (null: todavía no) y si ya avisó "Voy igual". */
@@ -37,6 +39,7 @@ export function toTurnoView(a: Appointment, isSelf: boolean): TurnoView | null {
     end: a.end.getTime(),
     status: a.status,
     priceCents: a.priceCents,
+    countsForBenefits: a.serviceCountsForBenefits ?? false,
     customerReschedules: a.customerReschedules,
     bookedAt: a.bookedAt.getTime(),
     confirmationRequestedAt: a.confirmationRequestedAt?.getTime() ?? null,

@@ -7,7 +7,9 @@ import { appointmentsDeps } from "@/server/appointments";
 import { getActor } from "@/server/auth/actor";
 import { queries } from "@/server/composition";
 import { customersStore } from "@/server/customers";
+import { loyaltyData } from "@/server/loyalty";
 import { pushPublicKey } from "@/server/notifications";
+import { benefitPeople, loadBenefits } from "../_beneficios/estimate";
 import { eligibilities } from "../_reservar/eligibility";
 import { AppFrame } from "../_sesion/AppFrame";
 import { DemoBanner } from "../_sesion/DemoBanner";
@@ -57,6 +59,8 @@ export default async function InicioPage({ searchParams }: PageProps<"/turnos">)
   const conduct = actor.customerId ? await eligibilities(actor, base.map((p) => p.customerId)) : new Map();
   const people: Person[] = base.map((p) => ({ ...p, blocked: conduct.get(p.customerId)?.eligibility === "blocked" }));
   const whatsapp = people.some((p) => p.blocked) ? await queries().contactWhatsapp() : null;
+  // Spec 009 (RF-6, RNF-4): la foto de beneficios, solo de las personas de esta cuenta, en 2 consultas (un invitado, 1). Si falla, Inicio sigue sin la tarjeta.
+  const benefits = await loadBenefits(loyaltyData(), benefitPeople(actor, profile, dependents), now, (code) => console.warn("[beneficios] no se pudo leer el progreso:", code));
   const listo = params.listo;
   const done: Done =
     (listo === "reserva" || listo === "cambio") && typeof params.turno === "string" ? { kind: listo, turnoId: params.turno } : null;
@@ -76,6 +80,8 @@ export default async function InicioPage({ searchParams }: PageProps<"/turnos">)
         cancelId={cancelId}
         serverNow={now.getTime()}
         whatsapp={whatsapp}
+        benefits={benefits}
+        guest={actor.kind === "guest"}
       />
       {/* Spec 006, RF-5: con un turno futuro, se ofrece activar los avisos (se puede cerrar). */}
       {turnos.length > 0 ? <AvisosCard publicKey={pushPublicKey()} audience="customer" dismissible /> : null}

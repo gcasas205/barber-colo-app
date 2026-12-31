@@ -11,3 +11,15 @@ export interface ConductTx {
 }
 
 export type ConductDeps = { transaction<T>(fn: (tx: ConductTx) => Promise<T>): Promise<T> };
+
+/** RF-19, P-16: si la persona tiene un bloqueo abierto y si lo tiene su titular (si es una persona a cargo). */
+export type BlockState = { blocked: boolean; holderBlocked: boolean };
+
+/**
+ * Spec 009, T8: el estado de bloqueo de muchas personas en UNA consulta (el reloj lo pide para todos los candidatos del
+ * aviso de cumpleaños). Tiene la misma forma que `blockState` de una persona y quien decide usa la misma regla pura
+ * (`eligibility`). Un id que no es UUID o que no existe figura como "sin bloqueo".
+ */
+export interface BlockReads {
+  blockStates(customerIds: string[]): Promise<Map<string, BlockState>>;
+}

@@ -1,5 +1,5 @@
-import { daysBetween, formatMinute, formatPesos, formatWeekdayDay, localDateOf, minuteOfDayOf } from "@/shared/kernel";
-import type { NoticeAudience, NoticeData, NoticeKind } from "./notice";
+import { daysBetween, formatMinute, formatPesos, formatWeekdayDay, localDateOf, minuteOfDayOf, monthName } from "@/shared/kernel";
+import type { NoticeAudience, NoticeBenefit, NoticeData, NoticeKind } from "./notice";
 
 /** Largos máximos (los `check` de `app.notifications`). */
 export const NOTICE_LIMITS = { title: 80, body: 240 } as const;
@@ -100,6 +100,42 @@ function noShowRecorded(c: Ctx): Text {
   return {
     title: forName ? `Las reservas de ${forName} las aprueba Colo` : "Tus reservas las aprueba Colo",
     body: `${head} Desde ahora, ${forName ? "sus" : "tus"} reservas las tiene que aprobar Colo. Cuando ${forName ? "venga" : "vengas"} a un turno, vuelve todo a la normalidad.`,
+  };
+}
+
+// Spec 009.
+/** "a", "a y b", "a, b y c". */
+const listOf = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`);
+
+/** "4.º corte de enero (10 %)", "corte n.º 10 (15 %)": el mes sale del día local del turno marcado. */
+function benefitReason(c: Ctx, b: NoticeBenefit): string {
+  if (b.kind === "birthday") return `cumpleaños (${b.percent} %)`;
+  if (b.n === null) throw new Error(`Aviso ${c.kind} con un beneficio sin n`);
+  const what = b.kind === "nth_in_month" ? `${b.n}.º corte de ${monthName(localDateOf(need(c.kind, c.d, "start")))}` : `corte n.º ${b.n}`;
+  return `${what} (${b.percent} %)`;
+}
+
+/** RF-33: al titular nombrando a la persona si es a cargo ("su"); si no, "tu". */
+function benefitNextCut(c: Ctx): Text {
+  const percent = need(c.kind, c.d, "percent");
+  const benefits = need(c.kind, c.d, "benefits");
+  if (benefits.length === 0) throw new Error(`Aviso ${c.kind} sin benefits`);
+  const forName = c.d.forName ? first(c.d.forName) : null;
+  const reasons = benefits.map((b) => `${forName ? "su" : "tu"} ${benefitReason(c, b)}`);
+  return {
+    title: forName ? `El próximo corte de ${forName} tiene ${percent} % de descuento` : `Tu próximo corte tiene ${percent} % de descuento`,
+    body: `Por ${listOf(reasons)}. Tocá para reservar.`,
+  };
+}
+
+/** RF-35: el día sale de `windowEnd` (un LocalDate: el último día de la ventana), nunca de un instante. */
+function birthdayWeek(c: Ctx): Text {
+  const percent = need(c.kind, c.d, "percent");
+  const until = formatWeekdayDay(need(c.kind, c.d, "windowEnd"));
+  const forName = c.d.forName ? first(c.d.forName) : null;
+  return {
+    title: forName ? `El cumpleaños de ${forName} tiene descuento` : "Tu cumpleaños tiene descuento",
+    body: `${forName ? `El corte de ${forName}` : "Tu corte"} tiene ${percent} % de descuento hasta el ${until}. Tocá para reservar.`,
   };
 }
 
@@ -206,6 +242,8 @@ const RENDER: Record<NoticeKind, (c: Ctx, audience: NoticeAudience) => Text> = {
     };
   },
   booking_expired: (c) => ({ title: `Colo no llegó a aprobar ${yourTurn(c.d)}`, body: `${yourTurnAt(c)} se canceló. Elegí otro horario.` }),
+  benefit_next_cut: benefitNextCut,
+  birthday_week: birthdayWeek,
 };
 
 /**

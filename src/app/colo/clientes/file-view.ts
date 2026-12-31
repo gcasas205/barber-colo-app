@@ -1,6 +1,9 @@
 import type { AppointmentStatus } from "@/modules/appointments";
-import type { CustomerFile } from "@/server/customer-file";
+import type { CustomerFile, FileBenefits } from "@/server/customer-file";
 import { formatPesos } from "@/shared/kernel";
+import { turnoPrice, type TurnoPrice } from "../turno-price";
+
+export type { FileBenefits };
 
 // Spec 008: la ficha como la muestra la pantalla (fechas en milisegundos). Va en un .ts común: un componente del
 // servidor no puede leer datos de un archivo "use client".
@@ -16,6 +19,8 @@ export type FileView = {
   eligibility: CustomerFile["eligibility"];
   block: { blockedAt: number; note: string | null } | null;
   upcoming: { start: number; serviceName: string } | null;
+  /** Spec 009, RF-32: las barras y los descuentos otorgados. Sin él (sin beneficios activos, o falló la lectura) no hay sección. */
+  benefits?: FileBenefits | null;
   items: {
     id: string;
     start: number;
@@ -23,6 +28,8 @@ export type FileView = {
     serviceName: string;
     priceCents: number;
     finalPriceCents: number | null;
+    /** Spec 009, RF-26: base, descuentos y final de un turno Asistió con descuento. Sin descuento, `null`: el precio de siempre. */
+    price?: TurnoPrice | null;
     status: AppointmentStatus;
     events: { at: number; kind: string; actor: string; late: boolean; reason: string | null; change: string | null }[];
   }[];
@@ -40,6 +47,7 @@ export function toFileView(f: CustomerFile): FileView {
     eligibility: f.eligibility,
     block: f.block ? { blockedAt: f.block.blockedAt.getTime(), note: f.block.note } : null,
     upcoming: f.upcoming ? { start: f.upcoming.start.getTime(), serviceName: f.upcoming.serviceName } : null,
+    benefits: f.benefits,
     items: f.items.map((i) => ({
       id: i.id,
       start: i.start.getTime(),
@@ -47,6 +55,11 @@ export function toFileView(f: CustomerFile): FileView {
       serviceName: i.serviceName,
       priceCents: i.priceCents,
       finalPriceCents: i.finalPriceCents,
+      // El turno guarda `final = base − descuento` (RNF-3): la base es el precio congelado del turno.
+      price:
+        i.status === "attended" && i.finalPriceCents !== null
+          ? turnoPrice({ baseCents: i.priceCents, finalCents: i.finalPriceCents, details: i.discounts ?? [] }, false)
+          : null,
       status: i.status,
       events: i.events.map((e) => ({
         at: e.at.getTime(),

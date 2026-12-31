@@ -115,6 +115,47 @@ describe("BenefitProgress: cumpleaños", () => {
   });
 });
 
+describe("BenefitProgress: cumpleaños con las palabras de la spec 009 (RF-29)", () => {
+  const BIRTHDAY = "Cumpleaños · 15 % de descuento";
+
+  it("la palabra del estado se puede mandar: «Disponible» y «Pronto» reemplazan a «Activo esta semana» y «Más adelante»", () => {
+    const active = html(<BenefitProgress status="active" title={BIRTHDAY} stateLabel="Disponible" note="Tu corte tiene 15 % de descuento hasta el sábado 9." />);
+    expect(text(active)).toBe(`${BIRTHDAY} Disponible Tu corte tiene 15 % de descuento hasta el sábado 9.`);
+    expect(active).toContain("bg-ok-fondo text-ok");
+    const scheduled = html(<BenefitProgress status="scheduled" title={BIRTHDAY} stateLabel="Pronto" />);
+    expect(text(scheduled)).toBe(`${BIRTHDAY} Pronto`);
+    expect(scheduled).toContain("bg-neutro-fondo text-neutro");
+  });
+
+  it("ya usado: chip neutro con ícono y la palabra «Usado»", () => {
+    const markup = html(<BenefitProgress status="spent" title={BIRTHDAY} note="Ya usaste el descuento de este cumpleaños." />);
+    expect(text(markup)).toBe(`${BIRTHDAY} Usado Ya usaste el descuento de este cumpleaños.`);
+    expect(markup).toMatch(/bg-neutro-fondo text-neutro[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*<\/svg>Usado<\/span>/);
+    expect(markup.match(/<svg/g)).toHaveLength(2); // regalo + ícono del chip
+  });
+
+  it("sin cumpleaños cargado: chip «Sin cargar» y el enlace de 52 px con el texto que mande la pantalla", () => {
+    const markup = html(<BenefitProgress status="missing" title={BIRTHDAY} href="/perfil" stateLabel="Sin cargar" linkLabel="Cargá tu cumpleaños en tu Perfil" />);
+    expect(text(markup)).toBe(`${BIRTHDAY} Sin cargar Cargá tu cumpleaños en tu Perfil`);
+    const anchor = markup.match(/<a [^>]*>/)![0];
+    expect(anchor).toContain('href="/perfil"');
+    expect(anchor).toContain("min-h-[52px]");
+    expect(markup).toMatch(/bg-neutro-fondo text-neutro[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*<\/svg>Sin cargar<\/span>/);
+  });
+
+  it("sin estado ni texto de enlace sigue como antes (no se rompe a quien ya lo usa)", () => {
+    const markup = html(<BenefitProgress status="missing" title={BIRTHDAY} href="/perfil" />);
+    expect(text(markup)).toBe(`${BIRTHDAY} Cargá tu cumpleaños`);
+    expect(markup).not.toContain("bg-neutro-fondo");
+  });
+
+  it("sin enlace (Colo, o una persona a cargo) el texto del cumpleaños sin cargar queda como dato, con su chip", () => {
+    const markup = html(<BenefitProgress audience="colo" status="missing" title={BIRTHDAY} href="/perfil" stateLabel="Sin cargar" />);
+    expect(text(markup)).toBe(`${BIRTHDAY} Sin cargar Todavía no cargó su cumpleaños.`);
+    expect(markup).not.toContain("<a ");
+  });
+});
+
 describe("BenefitProgress: ningún estado depende solo del color", () => {
   it.each([
     ["next", <BenefitProgress key="n" status="next" title="t" done={3} total={4} />, "Aplica en tu próximo corte"],

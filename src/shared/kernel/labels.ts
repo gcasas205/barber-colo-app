@@ -25,6 +25,11 @@ export function formatWeekdayDay(d: LocalDate): string {
   return `${WEEKDAYS[isoWeekday(d) - 1]} ${dayOfMonth(d)}`;
 }
 
+/** "enero": el mes del día, sin el número (aviso "tu 4.º corte de enero", spec 009). */
+export function monthName(d: LocalDate): string {
+  return MONTHS[Number(d.slice(5, 7)) - 1]!;
+}
+
 /** "mié 25" */
 export function formatDayShort(d: LocalDate): string {
   return `${weekdayShort(d).toLowerCase()} ${dayOfMonth(d)}`;

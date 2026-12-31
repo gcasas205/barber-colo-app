@@ -2,6 +2,7 @@
 export * from "./domain/phone";
 export * from "./domain/phone-claim";
 export * from "./domain/profile";
+export * from "./domain/loyalty";
 export * from "./application/use-cases";
 export * from "./application/dependents";
 export * from "./domain/dependent";
