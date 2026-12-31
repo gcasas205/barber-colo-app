@@ -63,8 +63,17 @@ export function appointmentsDeps(db: Database = database(), opts: { notifier?: (
         ]);
         return { ranges, config: settings.config, occupations: [...blocked, ...taken] };
       },
-      // Spec 008 (S-3): el lugar de los descuentos. Sin la 009, el precio final es el base.
-      settle: async (q) => ({ finalPriceCents: q.basePriceCents }),
+      // TRANSITORIO (spec 009, T4a; lo reemplaza T4b con `settleAttendance(loyaltyDataFor(tx))`): hasta entonces no hay
+      // descuentos, el precio final es el base y la visita no cuenta (lo mismo que escribía la 008 más el valor transitorio de T2).
+      settle: async (q) => ({
+        basePriceCents: q.basePriceCents,
+        discountCents: 0,
+        finalPriceCents: q.basePriceCents,
+        discounts: [],
+        countsForBenefits: false,
+        birthdayYear: null,
+        nextCut: [],
+      }),
       // Spec 008: Conducta decide con el bloqueo (suyo o del titular) y las marcas que le pasa Turnos.
       eligibilityOf: async (customerId) => {
         const state = await conduct.blockState(customerId);
@@ -73,7 +82,7 @@ export function appointmentsDeps(db: Database = database(), opts: { notifier?: (
       },
       service: async (id) => {
         const s = (await services.listAll()).find((x) => x.id === id);
-        return s ? { id: s.id, name: s.name, durationMinutes: s.durationMinutes, priceCents: s.priceCents, active: s.active } : null;
+        return s ? { id: s.id, name: s.name, durationMinutes: s.durationMinutes, priceCents: s.priceCents, active: s.active, countsForBenefits: s.countsForBenefits } : null;
       },
     };
   };

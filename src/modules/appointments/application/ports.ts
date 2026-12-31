@@ -3,7 +3,7 @@ import type { LocalDate } from "@/shared/kernel";
 import type { Notifier } from "@/modules/notifications";
 import type { NoticeSettings } from "../domain/deadlines";
 import type { Eligibility, Mark } from "@/modules/conduct";
-import type { ActiveStatus, AppointmentStatus, MarkStatus } from "../domain/policy";
+import type { ActiveStatus, AppointmentStatus } from "../domain/policy";
 
 export type Appointment = {
   id: string;
@@ -40,6 +40,28 @@ export type Appointment = {
 
 /** Spec 009 (RNF-8): un descuento de la liquidación de un turno Asistió, con los valores del momento en que se marcó. */
 export type SettlementDiscount = { ruleId: string; kind: string; n: number | null; percent: number; amountCents: number };
+
+/**
+ * Spec 009 (RF-33): un beneficio que cumpliría el próximo corte. La unión de `kind` se repite a propósito (como en Avisos):
+ * Turnos no importa Precios, y así el aviso se arma sin conversiones.
+ */
+export type NextCutBenefit = { kind: "nth_in_month" | "every_nth" | "birthday"; n: number | null; percent: number };
+
+/**
+ * Spec 009 (plan §4.2): la liquidación de un turno Asistió. La arma el servidor con Precios (`settleAttendance`); Turnos solo
+ * la guarda (`setMark`) y avisa el próximo corte con `nextCut`, que viene vacío si no corresponde (RF-33, RF-34, RF-37).
+ */
+export type Settlement = {
+  basePriceCents: number;
+  discountCents: number;
+  finalPriceCents: number;
+  discounts: SettlementDiscount[];
+  /** La visita suma: la persona acumula y el servicio suma (RF-7, RF-10). */
+  countsForBenefits: boolean;
+  /** Año del cumpleaños gastado, solo si el descuento de cumpleaños quedó en el detalle. */
+  birthdayYear: number | null;
+  nextCut: NextCutBenefit[];
+};
 
 /** Spec 007: un turno recién reservado o cargado (sin recordatorio, pedido ni respuesta tarde; 008: sin marca). */
 export const FRESH_MARKS = (bookedAt: Date) => ({
@@ -101,11 +123,8 @@ export type ServiceInfo = {
   durationMinutes: number;
   priceCents: number;
   active: boolean;
-  /**
-   * Spec 009 (RF-10): si el servicio suma para los beneficios. Opcional por ahora: lo llenan el servidor y `memory-deps`
-   * (T4a y T4b); mientras falte se lee como "no suma".
-   */
-  countsForBenefits?: boolean;
+  /** Spec 009 (RF-10): si el servicio suma para los beneficios, tal como está cuando se marca el turno. */
+  countsForBenefits: boolean;
 };
 
 export type AppointmentEvent = {
@@ -245,15 +264,24 @@ export interface AppointmentsTx {
   // Spec 008 (plan §4.1).
   /** Las marcas del cliente (Asistió y Faltó, por inicio) para contar las faltas seguidas (RF-6). */
   marksOf(customerId: string): Promise<Mark[]>;
-  /** RF-2, RF-3, RF-5, RF-8: guarda la marca y, si cambió el servicio, el servicio, el período y el precio base. */
+  /**
+   * RF-2, RF-3, RF-5, RF-8: guarda la marca y, si cambió el servicio, el servicio, el período y el precio base. Spec 009: Asistió
+   * guarda la liquidación completa (descuento, detalle, si cuenta y el año del cumpleaños); Faltó la borra y libera el cumpleaños
+   * (RF-19, RF-20).
+   */
   setMark(
     id: string,
-    m: { status: MarkStatus; markedAt: Date; finalPriceCents: number | null; service?: { id: string; period: Interval; priceCents: number } },
+    m:
+      | { status: "attended"; markedAt: Date; settlement: Settlement; service?: { id: string; period: Interval; priceCents: number } }
+      | { status: "no_show"; markedAt: Date },
   ): Promise<void>;
   /** RF-4: los turnos activos (con su cliente) que se superponen con `period`, sin `exclude`. */
   activeOverlapping(period: Interval, exclude: string): Promise<{ id: string; start: Date; end: Date; customerName: string }[]>;
-  /** El lugar de los descuentos (S-3): en la 008 devuelve el precio base; la 009 lo reemplaza. */
-  settle(q: { customerId: string; serviceId: string; basePriceCents: number; date: LocalDate }): Promise<{ finalPriceCents: number }>;
+  /**
+   * Spec 009 (RF-11 a RF-19, RF-33): los descuentos del turno que se marca, con las visitas previas a su inicio. Lo arma el
+   * servidor con Precios dentro de la misma transacción. `countsForBenefits` es el del servicio con que queda el turno.
+   */
+  settle(q: { customerId: string; countsForBenefits: boolean; basePriceCents: number; start: Date; now: Date }): Promise<Settlement>;
   /** RF-11, RF-19: habilitación de la persona (bloqueo propio o del titular, y faltas seguidas). Lo arma el servidor con Conducta. */
   eligibilityOf(customerId: string): Promise<{ eligibility: Eligibility; consecutiveNoShows: number }>;
   /** RF-11 (DA-5): las dos anticipaciones de los ajustes de la agenda. */

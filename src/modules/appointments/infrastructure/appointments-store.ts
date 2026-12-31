@@ -586,22 +586,24 @@ export function createAppointmentsStore(
     },
 
     async setMark(id, m) {
-      // TRANSITORIO (spec 009, T2; lo reemplaza T4b con la liquidación real): hasta entonces no hay descuentos, así que
-      // el descuento es base − final (0), la visita no cuenta y no hay cumpleaños. En Faltó todo va en null (los checks
+      // TRANSITORIO (spec 009, T2; lo reemplaza T4b con la liquidación real): T4a solo cambió la forma de lo que recibe
+      // (`settlement`) y este método sigue escribiendo lo mismo que antes: hasta T4b no hay descuentos, así que el descuento es
+      // base − final (0), la visita no cuenta y no hay cumpleaños. En Faltó todo va en null (los checks
       // `appointments_settlement_detail` y `appointments_birthday_year` lo exigen). En el `set`, `price_cents` es el valor
       // viejo: si cambió el servicio, la base es la del servicio nuevo.
-      const attended = m.status === "attended" && m.finalPriceCents !== null;
-      const basePrice = m.service ? sql<number>`${m.service.priceCents}::int` : sql<number>`price_cents`;
+      const finalPrice = m.status === "attended" ? m.settlement.finalPriceCents : null;
+      const service = m.status === "attended" ? m.service : undefined;
+      const basePrice = service ? sql<number>`${service.priceCents}::int` : sql<number>`price_cents`;
       await db
         .updateTable("app.appointments")
         .set({
           status: m.status,
           marked_at: m.markedAt,
-          final_price_cents: m.finalPriceCents,
-          discount_cents: attended ? sql<number>`${basePrice} - ${m.finalPriceCents}::int` : null,
-          counts_for_benefits: attended ? false : null,
+          final_price_cents: finalPrice,
+          discount_cents: finalPrice !== null ? sql<number>`${basePrice} - ${finalPrice}::int` : null,
+          counts_for_benefits: finalPrice !== null ? false : null,
           birthday_year: null,
-          ...(m.service ? { service_id: Number(m.service.id), period: range(m.service.period), price_cents: m.service.priceCents } : {}),
+          ...(service ? { service_id: Number(service.id), period: range(service.period), price_cents: service.priceCents } : {}),
           updated_at: new Date(),
         })
         .where("id", "=", id)
