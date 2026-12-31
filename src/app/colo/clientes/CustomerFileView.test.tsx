@@ -55,6 +55,27 @@ describe("ficha del cliente (spec 008)", () => {
     expect(html).toMatch(/<button[^>]*>Desbloquear<\/button>/);
   });
 
+  it("pulido D10: la habilitación es un Chip de estado (ícono y palabra) con el tono de cada caso", () => {
+    const chip = (over: Partial<FileView>) => renderToStaticMarkup(<CustomerFileView file={file(over)} />);
+    expect(chip({ eligibility: "normal" })).toMatch(/bg-ok-fondo[^"]*"[^>]*><svg[\s\S]*?<\/svg>Normal/);
+    expect(chip({ eligibility: "requires_approval" })).toMatch(/bg-espera-fondo[^"]*"[^>]*><svg[\s\S]*?<\/svg>Requiere aprobación/);
+    expect(chip({ eligibility: "blocked", block: { blockedAt: at("09:00"), note: null } })).toMatch(/bg-alerta-fondo[^"]*"[^>]*><svg[\s\S]*?<\/svg>Bloqueado/);
+  });
+
+  it("pulido D3: el turno que sigue reservado de un bloqueado es un aviso informativo (esmalte), con el enlace a la agenda de 52 px", () => {
+    const html = renderToStaticMarkup(
+      <CustomerFileView file={file({ eligibility: "blocked", block: { blockedAt: at("09:00"), note: null }, upcoming: { start: at("16:00", "2026-12-10"), serviceName: "Corte" } })} />,
+    );
+    expect(html).toMatch(/bg-esmalte-100[^>]*>[\s\S]*?Sigue reservado\./);
+    expect(html).not.toContain("var(--espera)");
+    expect(html).toMatch(/<a[^>]*min-h-\[52px\][^>]*href="\/colo\?dia=2026-12-10"[^>]*>Verlo en la agenda<\/a>|<a[^>]*href="\/colo\?dia=2026-12-10"[^>]*min-h-\[52px\][^>]*>Verlo en la agenda<\/a>/);
+  });
+
+  it("el precio de cada turno del historial tiene su lugar (la 009 suma ahí el desglose)", () => {
+    const html = renderToStaticMarkup(<CustomerFileView file={file({})} />);
+    expect(html).toMatch(/data-slot="precio"[^>]*>Completo · <span[^>]*>\$ 20\.000<\/span>/);
+  });
+
   it("RF-11: el aviso de aprobación con el motivo y la anticipación", () => {
     const e = { eligibility: "requires_approval" as const, consecutiveNoShows: 3, minNoticeMinutes: 120 };
     expect(renderToStaticMarkup(<ApprovalNotice name={null} e={e} />)).toContain(

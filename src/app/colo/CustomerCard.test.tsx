@@ -29,6 +29,16 @@ describe("CustomerCard (RF-19, RF-20)", () => {
     expect(html).toContain("Sin celular todavía");
   });
 
+  it("pulido D10: el celular y 'Ver ficha' van en una sola fila (la tarjeta pierde una fila de 52 px) y la ficha sigue midiendo 52 px", () => {
+    const html = renderToStaticMarkup(<CustomerCard customer={base} />);
+    const row = html.match(/<div[^>]*data-slot="contacto"[^>]*>([\s\S]*?)<\/div>/)![1]!;
+    expect(row).toContain("11 3816-3491");
+    expect(row).toContain('href="/colo/clientes/1"');
+    expect(row).toContain("min-h-[52px]");
+    expect(row).toContain("Ver ficha");
+    expect(html).not.toContain("min-h-[44px]");
+  });
+
   it("muestra lo que se le pase para vincular o desvincular (spec 005, T9)", () => {
     const html = renderToStaticMarkup(<CustomerCard customer={base} linking={<p>vincular acá</p>} />);
     expect(html).toContain("vincular acá");
