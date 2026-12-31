@@ -1,7 +1,8 @@
 import "server-only";
 import type { NoticeSettingsDeps } from "@/modules/appointments";
-import type { ServiceAdminDeps } from "@/modules/pricing";
+import type { BenefitsAdminDeps, ServiceAdminDeps } from "@/modules/pricing";
 import { createAppointmentsStore } from "@/modules/appointments/infrastructure/appointments-store";
+import { createBenefitRulesStore } from "@/modules/pricing/infrastructure/benefit-rules-store";
 import { createServiceAdmin } from "@/modules/pricing/infrastructure/service-admin";
 import type { ScheduleAdminDeps, SettingsArea } from "@/modules/schedule";
 import { createScheduleAdmin } from "@/modules/schedule/infrastructure/schedule-admin";
@@ -84,5 +85,32 @@ export function noticeSettingsDeps(db: Database = database()): NoticeSettingsDep
           },
         }),
       ),
+  };
+}
+
+/**
+ * Spec 009 (RF-2 a RF-6): beneficios de Ajustes. Leer (`read`) es una sola sentencia sobre la base directa, sin transacción
+ * ni `for update`: abrir Ajustes no puede frenar reservas ni marcas, que toman esa fila en modo compartido. Escribir sí
+ * empieza bloqueando la fila de ajustes (como el resto de Ajustes), así dos guardados a la vez se ordenan y cada uno valida con
+ * la suma del momento. La auditoría (área "beneficios") se inserta directo, como `noticeSettingsDeps`.
+ */
+export function benefitsAdminDeps(db: Database = database()): BenefitsAdminDeps {
+  return {
+    read: (fn) => fn(createBenefitRulesStore(db)),
+    transaction: (fn) =>
+      db.transaction().execute(async (tx) => {
+        await tx.selectFrom("app.schedule_settings").select("id").where("id", "=", 1).forUpdate().executeTakeFirstOrThrow();
+        return fn({
+          rules: createBenefitRulesStore(tx),
+          audit: {
+            record: async (change) => {
+              await tx
+                .insertInto("app.settings_changes")
+                .values({ area: change.area, changed_by: change.userId, detail: JSON.stringify(change.detail) })
+                .execute();
+            },
+          },
+        });
+      }),
   };
 }
